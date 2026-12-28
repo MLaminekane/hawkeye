@@ -114,8 +114,7 @@ export function SessionsPage() {
         message.type === 'event' ||
         message.type === 'drift_update' ||
         message.type === 'session_end' ||
-        message.type === 'session_pause' ||
-        message.type === 'session_resume'
+        message.type === 'session_pause'
       ) {
         scheduleRefresh();
       }

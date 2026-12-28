@@ -148,64 +148,6 @@ export interface RcaResult {
 
 // ─── Memory Diff types ───
 
-export interface MemoryItemData {
-  id: string;
-  sessionId: string;
-  sequence: number;
-  timestamp: string;
-  category: string;
-  key: string;
-  content: string;
-  evidence: string;
-  confidence: 'high' | 'medium' | 'low';
-  supersedes?: string;
-  contradicts?: string;
-}
-
-export interface MemoryDiffItemData {
-  status: 'learned' | 'forgotten' | 'retained' | 'evolved' | 'contradicted';
-  category: string;
-  key: string;
-  before?: MemoryItemData;
-  after?: MemoryItemData;
-  explanation: string;
-}
-
-export interface HallucinationItemData {
-  key: string;
-  category: string;
-  claim: string;
-  evidence: string;
-  type: 'nonexistent_file' | 'contradicted_fact' | 'recurring_error' | 'phantom_api';
-  occurrences: Array<{ sessionId: string; sequence: number; timestamp: string }>;
-}
-
-export interface MemoryDiffResultData {
-  sessionA: { id: string; objective: string; startedAt: string };
-  sessionB: { id: string; objective: string; startedAt: string };
-  learned: MemoryDiffItemData[];
-  forgotten: MemoryDiffItemData[];
-  retained: MemoryDiffItemData[];
-  evolved: MemoryDiffItemData[];
-  contradicted: MemoryDiffItemData[];
-  hallucinations: HallucinationItemData[];
-  summary: string;
-}
-
-export interface CumulativeMemoryData {
-  items: MemoryItemData[];
-  totalSessions: number;
-  firstSeen: string;
-  lastUpdated: string;
-  hallucinations: HallucinationItemData[];
-  stats: {
-    byCategory: Record<string, number>;
-    totalItems: number;
-    contradictions: number;
-    corrections: number;
-  };
-}
-
 // ─── Incident / Intelligence types ───
 
 export interface IncidentData {
@@ -220,22 +162,6 @@ export interface IncidentData {
   recentEvents: Array<{ sequence: number; type: string; timestamp: string; summary: string }>;
   errorPatterns: Array<{ pattern: string; count: number }>;
   filesChanged: string[];
-}
-
-export interface SelfAssessmentData {
-  overallRisk: 'low' | 'medium' | 'high' | 'critical';
-  drift: { score: number | null; flag: string; trend: string };
-  cost: { spent: number; budget: number | null; percentUsed: number | null };
-  errors: { total: number; recurring: number; unresolvedPatterns: string[] };
-  velocity: { actionsPerMinute: number; filesChanged: number };
-  recommendations: string[];
-}
-
-export interface AutoCorrectionData {
-  shouldCorrect: boolean;
-  urgency: string;
-  diagnosis: string;
-  corrections: Array<{ type: string; description: string; reasoning: string }>;
 }
 
 // ─── Autocorrect types ───
@@ -262,34 +188,6 @@ export interface CorrectionRecordData {
     error?: string;
   }>;
   dryRun: boolean;
-}
-
-export interface CorrectionHintData {
-  sessionId: string;
-  timestamp: string;
-  trigger: string;
-  urgency: 'low' | 'medium' | 'high' | 'critical';
-  diagnosis: string;
-  corrections: Array<{
-    type: string;
-    description: string;
-    reasoning: string;
-    executed: boolean;
-  }>;
-  agentInstructions: string;
-}
-
-export interface GitCommitData {
-  sessionId: string;
-  agent: string | null;
-  sequence: number;
-  timestamp: string;
-  commitHash: string;
-  message: string;
-  branch: string | null;
-  filesChanged: number;
-  linesAdded: number;
-  linesRemoved: number;
 }
 
 // ─── Live Agent types ───
@@ -343,68 +241,6 @@ export interface AgentEventData {
 }
 
 // ─── Swarm types ───
-
-export interface SwarmData {
-  id: string;
-  name: string;
-  objective: string;
-  config: string;
-  status: string;
-  created_at: string;
-  started_at: string | null;
-  completed_at: string | null;
-  total_cost_usd: number;
-  total_tokens: number;
-  tests_passed: number | null;
-  test_output: string | null;
-  merge_commit: string | null;
-  summary: string | null;
-}
-
-export interface SwarmAgentData {
-  id: string;
-  swarm_id: string;
-  agent_name: string;
-  persona: string;
-  task_prompt: string;
-  task_id: string;
-  status: string;
-  session_id: string | null;
-  worktree_path: string | null;
-  branch: string | null;
-  pid: number | null;
-  started_at: string | null;
-  finished_at: string | null;
-  duration_seconds: number | null;
-  exit_code: number | null;
-  output: string | null;
-  files_changed: string | null;
-  lines_added: number | null;
-  lines_removed: number | null;
-  cost_usd: number | null;
-  tokens_used: number | null;
-  final_drift_score: number | null;
-  error_count: number | null;
-  merge_status: string | null;
-  merge_conflicts: string | null;
-}
-
-export interface SwarmConflictData {
-  id: string;
-  swarm_id: string;
-  path: string;
-  agents: string;
-  type: string;
-  resolved: number;
-  resolved_by: string | null;
-  resolution: string | null;
-}
-
-export interface SwarmFullData {
-  swarm: SwarmData;
-  agents: SwarmAgentData[];
-  conflicts: SwarmConflictData[];
-}
 
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { cache: 'no-store' });
@@ -552,13 +388,6 @@ export const api = {
 
   getStats: () => fetchJson<GlobalStatsData>(`${API_BASE}/stats`),
 
-  pauseSession: (id: string) => postJson<{ ok: boolean }>(`${API_BASE}/sessions/${id}/pause`, {}),
-
-  resumeSession: (id: string) => postJson<{ ok: boolean }>(`${API_BASE}/sessions/${id}/resume`, {}),
-
-  endSession: (id: string, status: 'completed' | 'aborted' = 'completed') =>
-    postJson<{ ok: boolean }>(`${API_BASE}/sessions/${id}/end`, { status }),
-
   deleteSession: (id: string) => postJson<{ ok: boolean }>(`${API_BASE}/sessions/${id}/delete`, {}),
 
   forkSession: (sessionId: string, upToSequence: number) =>
@@ -620,8 +449,6 @@ export const api = {
   saveMcpServers: (payload: Record<string, McpServerEntry | null>) =>
     postJson<{ ok: boolean; servers: string[] }>(`${API_BASE}/mcp-servers`, payload),
 
-  getLastImpact: () => fetchJson<ImpactPreviewData | null>(`${API_BASE}/impact`),
-
   getInterceptions: () => fetchJson<InterceptionsData>(`${API_BASE}/interceptions`),
 
   getPolicies: () => fetchJson<PolicyData | null>(`${API_BASE}/policies`),
@@ -631,51 +458,6 @@ export const api = {
 
   analyzeSession: (sessionId: string) =>
     fetchJson<RcaResult>(`${API_BASE}/sessions/${sessionId}/analyze`),
-
-  getSessionMemory: (sessionId: string) =>
-    fetchJson<MemoryItemData[]>(`${API_BASE}/sessions/${sessionId}/memory`),
-
-  getMemoryDiff: (sessionA: string, sessionB: string) =>
-    fetchJson<MemoryDiffResultData>(`${API_BASE}/memory/diff?a=${sessionA}&b=${sessionB}`),
-
-  getCumulativeMemory: (limit = 20) =>
-    fetchJson<CumulativeMemoryData>(`${API_BASE}/memory/cumulative?limit=${limit}`),
-
-  getHallucinations: () => fetchJson<HallucinationItemData[]>(`${API_BASE}/memory/hallucinations`),
-
-  triggerIncident: (sessionId: string) =>
-    postJson<IncidentData>(`${API_BASE}/sessions/${sessionId}/incident`, {}),
-
-  getIncidents: (sessionId: string) =>
-    fetchJson<IncidentData[]>(`${API_BASE}/sessions/${sessionId}/incidents`),
-
-  getSelfAssessment: (sessionId: string) =>
-    fetchJson<SelfAssessmentData>(`${API_BASE}/sessions/${sessionId}/self-assess`),
-
-  getAutoCorrection: (sessionId: string) =>
-    fetchJson<AutoCorrectionData>(`${API_BASE}/sessions/${sessionId}/auto-correct`),
-
-  getCommits: (sessionId?: string) =>
-    fetchJson<GitCommitData[]>(`${API_BASE}/commits${sessionId ? `?session=${sessionId}` : ''}`),
-
-  // ─── Autocorrect ───
-
-  getCorrections: (sessionId: string) =>
-    fetchJson<CorrectionRecordData[]>(`${API_BASE}/sessions/${sessionId}/corrections`),
-
-  getAllCorrections: (limit = 50) =>
-    fetchJson<CorrectionRecordData[]>(`${API_BASE}/corrections?limit=${limit}`),
-
-  getActiveCorrection: () => fetchJson<CorrectionHintData | null>(`${API_BASE}/active-correction`),
-
-  saveAutocorrect: (config: {
-    enabled: boolean;
-    dryRun: boolean;
-    triggers: Record<string, unknown>;
-    actions: Record<string, unknown>;
-  }) => postJson<{ ok: boolean }>(`${API_BASE}/autocorrect`, config),
-
-  clearActiveCorrection: () => postJson<{ ok: boolean }>(`${API_BASE}/autocorrect/clear`, {}),
 
   // ─── CI Report ───
 
@@ -690,40 +472,9 @@ export const api = {
       failedCommands: string[];
     }>(`${API_BASE}/sessions/${sessionId}/ci-report`),
 
-  // ─── Swarm ───
-
-  listSwarms: (limit = 20) => fetchJson<SwarmData[]>(`${API_BASE}/swarms?limit=${limit}`),
-
-  getSwarm: (id: string) => fetchJson<SwarmData>(`${API_BASE}/swarms/${id}`),
-
-  getSwarmAgents: (swarmId: string) =>
-    fetchJson<SwarmAgentData[]>(`${API_BASE}/swarms/${swarmId}/agents`),
-
-  getSwarmConflicts: (swarmId: string) =>
-    fetchJson<SwarmConflictData[]>(`${API_BASE}/swarms/${swarmId}/conflicts`),
-
-  getSwarmFull: (swarmId: string) => fetchJson<SwarmFullData>(`${API_BASE}/swarms/${swarmId}/full`),
-
-  cancelSwarm: (swarmId: string) =>
-    postJson<{ ok: boolean }>(`${API_BASE}/swarms/${swarmId}/cancel`, {}),
-
-  deleteSwarm: (swarmId: string) =>
-    postJson<{ ok: boolean }>(`${API_BASE}/swarms/${swarmId}/delete`, {}),
-
-  createSwarm: (config: Record<string, unknown>) =>
-    postJson<{ ok: boolean; message: string }>(`${API_BASE}/swarms`, config),
-
-  getSwarmTemplate: async (): Promise<string> => {
-    const res = await fetch(`${API_BASE}/swarms/template`, { method: 'POST' });
-    if (!res.ok) throw new Error(`API error: ${res.status}`);
-    return res.text();
-  },
-
   // ─── Live Agents ───
 
   listAgents: () => fetchJson<LiveAgentData[]>(`${API_BASE}/agents`),
-
-  getAgent: (id: string) => fetchJson<LiveAgentData>(`${API_BASE}/agents/${id}`),
 
   spawnAgent: (
     name: string,
@@ -763,9 +514,6 @@ export const api = {
 
   getAgentMessages: () => fetchJson<AgentMessageData[]>(`${API_BASE}/agents/messages`),
 
-  getAgentInbox: (agentId: string) =>
-    fetchJson<AgentMessageData[]>(`${API_BASE}/agents/${agentId}/inbox`),
-
   sendAgentComm: (msg: {
     from?: string;
     fromName?: string;
@@ -778,11 +526,6 @@ export const api = {
       `${API_BASE}/agents/comms`,
       msg,
     ),
-
-  clearAgentMessages: () =>
-    fetch(`${API_BASE}/agents/messages`, { method: 'DELETE' }).then(
-      (r) => r.json() as Promise<{ ok: boolean }>,
-    ),
 };
 
 // ─── WebSocket client ────────────────────────────────────────
@@ -792,7 +535,6 @@ export type WsMessage =
   | { type: 'drift_update'; sessionId: string; score: number; flag: string; reason: string }
   | { type: 'session_end'; session: { id: string; status: string } }
   | { type: 'session_pause'; sessionId: string }
-  | { type: 'session_resume'; sessionId: string }
   | { type: 'review_approved'; reviewId: string; pattern: string; scope: string }
   | { type: 'review_denied'; reviewId: string; pattern: string }
   | { type: 'task_created'; task: TaskData }
@@ -817,7 +559,6 @@ export type WsMessage =
     }
   | { type: 'incident'; sessionId: string; incident: IncidentData }
   | { type: 'autocorrect'; sessionId: string; correction: CorrectionRecordData }
-  | { type: 'swarm'; event: string; swarmId: string; [key: string]: unknown }
   | { type: 'agent_spawned'; agent: LiveAgentData }
   | { type: 'agent_output'; agentId: string; chunk: string }
   | {

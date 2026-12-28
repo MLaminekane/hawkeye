@@ -79,19 +79,6 @@ describe('dashboard api', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/sessions?limit=10', { cache: 'no-store' });
   });
 
-  it('posts the default completed status when ending a session', async () => {
-    fetchMock.mockResolvedValue(createJsonResponse({ ok: true }));
-
-    const { api } = await loadApiModule();
-
-    await expect(api.endSession('session-42')).resolves.toEqual({ ok: true });
-    expect(fetchMock).toHaveBeenCalledWith('/api/sessions/session-42/end', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'completed' }),
-    });
-  });
-
   it('posts to delete a session', async () => {
     fetchMock.mockResolvedValue(createJsonResponse({ ok: true }));
 
