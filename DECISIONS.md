@@ -73,8 +73,24 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 42. **Le journal se vérifie sans Hawkeye.** `scripts/verify-journal.mjs` n'utilise aucun de nos modules. L'export est signé avec une clé publique, contrairement au journal local.
 43. **Les échecs restent dans la suite.** Un scénario manqué garde son verdict et sa raison. La CI échoue si le résultat change, dans un sens ou dans l'autre.
 44. **La liste d'attente ouvre un ticket GitHub public**, et la page le dit. Un faux formulaire aurait été pire.
-45. **Pas de formule Homebrew** : elle a besoin de l'empreinte d'un paquet publié. En inventer une ne servirait à rien.
+45. **La formule Homebrew s'écrit après la publication** : elle a besoin de l'empreinte du paquet. `scripts/homebrew-formula.mjs` la calcule et refuse les versions avant 0.4.0, qui ont besoin d'un script d'installation.
 
 ## Retrouvé après la suppression du dépôt
 
 46. **`scripts/ensure-pnpm.test.cjs` n'avait jamais été commité.** `pnpm test` échouait donc sur tout clone neuf. Réécrit, et l'option `--install`, que le script ignorait, est retirée.
+
+## Autour du gouverneur (28 décembre)
+
+47. **J'avais reporté à tort ce qui était faisable.** Le premier rapport disait impossibles ici le blocage par le noyau et les essais avec de vrais outils. C'était faux : macOS a `sandbox-exec`, et un vrai serveur d'API Kubernetes démarre sans Docker.
+48. **Le bac à sable n'est pas activé par défaut.** `run --contain` coupe des usages normaux (terraform, helm, docker, proxy d'entreprise). C'est à la personne de choisir.
+49. **`sandbox-exec` est annoncé obsolète par Apple**, mais il est toujours livré et des navigateurs s'en servent. Endpoint Security demande un droit accordé par Apple. Si l'outil disparaît, la session refuse de démarrer.
+50. **`terraform`, `helm` et `docker` sont refusés dans une session confinée.** Ils exécuteraient du code du projet avec les identifiants, en dehors du bac à sable.
+51. **L'admission bloque quand son serveur est arrêté**, même pour les personnes de la liste `ignore` : le cluster ne connaît pas cette liste. En mode observation, le cluster n'attend pas la réponse.
+52. **Un passeport est lié à la session à sa première utilisation.** Le cacher ensuite ne change rien. Une délégation ne peut que réduire les droits.
+53. **Le serveur d'équipe est un tableau de bord de plus**, pas un nouveau produit : mêmes rôles, mêmes approbations, même Slack. Une seule adresse, appelée par les machines. Rien n'écoute sur le poste de l'agent.
+54. **Le certificat du serveur d'équipe est épinglé à l'inscription**, avec son empreinte dans le code d'invitation. Après un changement de certificat, il faut réinscrire les machines.
+55. **Une machine peut mentir sur elle-même, pas sur les autres.** Ses lignes de journal ont le type `team`. Sinon une fausse ligne « politique » aurait mis le serveur en mode strict, et de faux résultats auraient compté dans ses limites.
+56. **Pas de SSO.** Il faut un fournisseur d'identité pour le tester. Les liens de connexion et les rôles restent.
+57. **`hawkeye explain` n'a aucun chemin vers une décision.** Il affiche les faits d'abord, le texte du modèle ensuite. Modèle local par défaut, `--cloud` pour accepter que les faits sortent.
+58. **Le rapport ne donne ni argent économisé ni attaque évitée.** Le cahier des charges le demandait. Aucun de ces chiffres ne peut être mesuré ici, donc ils seraient inventés.
+59. **Niveaux L2 à L5, finance, santé, robotique : pas commencés, volontairement.** Le cahier des charges interdit de sauter un niveau et demande un pilote avant d'élargir.

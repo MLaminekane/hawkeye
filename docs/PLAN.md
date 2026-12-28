@@ -4,60 +4,59 @@
 
 ## Où en est chaque phase
 
-| Phase                | Fait et testé                                                                                                                                               | Manque                                                                         |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| **0. Validation**    | Page, vidéo, script d'entretien, critères ([PHASE-0](PHASE-0.md))                                                                                           | Mise en ligne, entretiens                                                      |
-| **1. Guard**         | Shims, classement, lieu, aperçu, approbation à une ou deux personnes, Slack, politique signée, simulation, retour arrière, gel, journal signé et vérifiable | Essai sur un vrai cluster et un vrai compte, publication npm, formule Homebrew |
-| **2. Sentinel-lite** | Pièges, inventaire, inspection d'applications macOS                                                                                                         | Passerelle de sortie réseau, surveillance par un second programme              |
-| **3. Assistance IA** | Rien                                                                                                                                                        | Tout                                                                           |
-| **4. Système**       | Pare-feu MCP pour les serveurs locaux (existait)                                                                                                            | eBPF et LSM, Endpoint Security, contrôle d'admission Kubernetes                |
-| **5. Équipe**        | Rien                                                                                                                                                        | Serveur central, SSO, bacs à sable jumeaux                                     |
-| **6. Autonomie**     | Limite de changements par heure et par agent                                                                                                                | Niveaux L0 à L5, place de marché                                               |
+| Phase                  | Fait et testé                                                                                                                                                                                         | Manque                                                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **0. Validation**      | Page, vidéo, script d'entretien, critères ([PHASE-0](PHASE-0.md))                                                                                                                                     | Mise en ligne, entretiens                                                                                     |
+| **1. Guard**           | Shims, classement, lieu, aperçu, approbation à une ou deux personnes, Slack, politique signée, simulation, retour arrière, gel, journal signé et vérifiable. Essai avec un vrai `kubectl` et OpenTofu | Vrai compte cloud, vrai Slack, publication npm                                                                |
+| **2. Sentinel-lite**   | Pièges, inventaire, inspection d'applications macOS, passerelle de sortie pour les sessions confinées                                                                                                 | Jumeau de test pour les applications, réseau des autres programmes, snapshot et restauration                  |
+| **3. Assister (L2)**   | Explication et brouillon de post-mortem par un modèle, rapport hebdomadaire                                                                                                                           | Correctifs en PR, correspondance CVE et production, rotation des secrets : il faut un dépôt et un cloud réels |
+| **4. Noyau et MCP**    | Confinement par le noyau macOS, contrôle d'admission Kubernetes, pare-feu MCP des serveurs locaux                                                                                                     | eBPF et LSM sur Linux, Endpoint Security, journaux des clouds                                                 |
+| **5. Équipe (L3, L4)** | Serveur d'équipe : politique, approbations, gel, journal, rôles                                                                                                                                       | SSO, jumeaux d'infrastructure, actions approuvées d'avance, packs de conformité                               |
+| **6. Autonomie (L5)**  | Rien, volontairement                                                                                                                                                                                  | Tout                                                                                                          |
 
-Piliers transversaux : le budget et le pare-feu d'injections existaient. L'approbation est protégée contre la fatigue par une attente après un refus et un mot à retaper. Le passeport d'agent, la délégation et la gouvernance de la mémoire ne sont pas commencés.
+Piliers transversaux : le passeport d'agent existe, avec délégation signée, budget et révocation. L'approbation est protégée contre la fatigue par une attente après un refus et un mot à retaper, et le rapport signale les réponses trop rapides pour être lues. La gouvernance de la mémoire n'est pas commencée.
 
 ## La suite, dans l'ordre
 
-Le code n'est pas ce qui prend du temps : 29 minutes séparent le dépôt réparé du dernier commit de code des phases 1 et 2. Ce sont les accès, les accords et les personnes. La colonne « Attend » est donc la plus importante.
+Il reste surtout ce que le code ne peut pas fournir : des accès, des accords et des personnes.
 
-| #   | Étape                                                    | Attend                                                         | Dépense                           | Terminé quand                                                        |
-| --- | -------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------- |
-| 1   | Essai réel : cluster `kind`, compte cloud de test, Slack | Toi : Docker lancé, un compte, un espace Slack                 | Quelques ressources de test       | Les scénarios 1 et 15 passent avec les vrais outils                  |
-| 2   | Publication 0.4.0, puis formule Homebrew                 | Toi : npm. La formule a besoin de l'empreinte du paquet publié | 0                                 | Installation en moins de 5 minutes sur une machine vierge            |
-| 3   | Entretiens et trois pilotes en observation               | Des gens                                                       | 0                                 | Critères de [PHASE-0](PHASE-0.md)                                    |
-| 4   | Contrôle d'admission Kubernetes                          | L'étape 1                                                      | 0                                 | Le scénario 20b devient « bloqué » pour Kubernetes                   |
-| 5   | Passerelle de sortie réseau pour les sessions d'agent    | Un pilote qui la demande                                       | 0                                 | Une donnée sortie par petits morceaux est comptée (limite du sc. 11) |
-| 6   | Serveur d'équipe : politique, approbations, journal      | Un pilote qui paie ou s'engage                                 | Hébergement                       | Une approbation donnée ailleurs que sur la machine de l'agent        |
-| 7   | Assistance IA qui explique, sans jamais décider          | L'étape 6                                                      | Appels au modèle                  | Aucun verdict ne change quand le modèle ment                         |
-| 8   | Endpoint Security (macOS), eBPF (Linux)                  | Apple : un droit spécial, accordé sur demande                  | Compte développeur Apple, 99 $/an | Le scénario 20b devient « bloqué » en général                        |
-
-**Pourquoi l'admission avant le noyau.** Le scénario 20b, un programme qui parle directement au cluster, est la plus grosse faille. Le cluster lui-même peut le refuser, quel que soit le programme, et il suffit d'un service web. Le noyau demande un autre langage, un accord d'Apple et une machine Linux.
+| #   | Étape                                      | Attend                                        | Dépense                           | Terminé quand                                                              |
+| --- | ------------------------------------------ | --------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------- |
+| 1   | Pousser la branche et regarder la CI       | Toi                                           | 0                                 | Les tâches `contained` et `real-tools` sont vertes                         |
+| 2   | Compte cloud de test et espace Slack       | Toi : un compte, un espace                    | Quelques ressources de test       | Le scénario 15 passe avec le vrai `aws`, une vraie réponse arrive de Slack |
+| 3   | Publication 0.4.0, puis formule Homebrew   | Toi : npm, puis un dépôt `homebrew-…`         | 0                                 | Installation en moins de 5 minutes sur une machine vierge                  |
+| 4   | Entretiens et trois pilotes en observation | Des gens                                      | 0                                 | Critères de [PHASE-0](PHASE-0.md)                                          |
+| 5   | Confinement sur Linux (Landlock ou eBPF)   | Une machine Linux, un pilote qui la demande   | Une machine                       | Le scénario 20c passe sur Linux                                            |
+| 6   | SSO du serveur d'équipe                    | Un pilote et son fournisseur d'identité       | 0                                 | Une personne retirée de l'annuaire ne peut plus approuver                  |
+| 7   | L2 : correctifs proposés en PR             | Un pilote qui a passé un mois en blocage      | Appels au modèle                  | Une PR fusionnée par une personne, chez un pilote                          |
+| 8   | Endpoint Security (macOS)                  | Apple : un droit spécial, accordé sur demande | Compte développeur Apple, 99 $/an | Le scénario 20b devient « bloqué » sans `--contain`                        |
 
 ## Risques
 
-| Risque                                                                   | Ce qui le réduit                                                                        |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Claude Code, Codex ou les clouds ajoutent la même chose                  | Rester neutre : une politique et un journal pour tous les agents. À tester en entretien |
-| Un vrai `kubectl` ou `terraform` se comporte autrement que la simulation | Étape 1 avant toute publicité. Mode observation par défaut                              |
-| Les gens approuvent sans lire                                            | Mesurer le délai de réponse chez les pilotes. Moins de demandes, mieux ciblées          |
-| Un contournement connu donne une fausse impression de sécurité           | Les trois échecs sont sur la page d'accueil et dans le README                           |
-| Une seule personne maintient un outil de sécurité                        | Peu de dépendances, code lisible, attaques rejouées à chaque modification               |
-| Hawkeye bloque un travail urgent                                         | Refus expliqué, `rollback` en une commande, terminal de la personne jamais touché       |
+| Risque                                                         | Ce qui le réduit                                                                        |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Claude Code, Codex ou les clouds ajoutent la même chose        | Rester neutre : une politique et un journal pour tous les agents. À tester en entretien |
+| Un vrai outil se comporte autrement que la simulation          | Fait pour `kubectl` et OpenTofu. Étape 2 pour `aws`. Mode observation par défaut        |
+| Les gens approuvent sans lire                                  | Mesurer le délai de réponse chez les pilotes. Moins de demandes, mieux ciblées          |
+| Un contournement connu donne une fausse impression de sécurité | Les trois échecs sont sur la page d'accueil et dans le README                           |
+| Une seule personne maintient un outil de sécurité              | Peu de dépendances, code lisible, attaques rejouées à chaque modification               |
+| Hawkeye bloque un travail urgent                               | Refus expliqué, `rollback` en une commande, terminal de la personne jamais touché       |
 
 ## Mesures
 
-| Quoi                         | Valeur                                             | Comment la refaire                        |
-| ---------------------------- | -------------------------------------------------- | ----------------------------------------- |
-| Hook, médiane et 95 %        | environ 80 ms et 103 ms                            | `node scripts/attack-sim/run.mjs`         |
-| Shim, lecture `kubectl`      | 105 ms, dont 44 ms pour le faux `kubectl` lui-même | 30 appels dans le laboratoire             |
-| Attaques connues arrêtées    | 117 sur 117                                        | même commande                             |
-| Attaques de la seconde liste | 96 sur 98                                          | `--corpus scripts/attack-sim/heldout.mjs` |
-| Actions normales gênées      | 0 sur 88 et 0 sur 79                               | mêmes commandes                           |
-| Scénarios d'intrusion        | 15 bloqués, 3 confinés, 1 signalé, 3 manqués       | `node scripts/intrusion/run.mjs`          |
-| Fatigue d'approbation        | pas mesurée : il faut de vraies personnes          | pilotes                                   |
+| Quoi                         | Valeur                                             | Comment la refaire                         |
+| ---------------------------- | -------------------------------------------------- | ------------------------------------------ |
+| Hook, médiane et 95 %        | 79 ms et 107 ms                                    | `node scripts/attack-sim/run.mjs`          |
+| Shim, lecture `kubectl`      | 105 ms, dont 44 ms pour le faux `kubectl` lui-même | 30 appels dans le laboratoire              |
+| Attaques connues arrêtées    | 117 sur 117                                        | même commande                              |
+| Attaques de la seconde liste | 96 sur 98                                          | `--corpus scripts/attack-sim/heldout.mjs`  |
+| Actions normales gênées      | 0 sur 88 et 0 sur 79                               | mêmes commandes                            |
+| Scénarios d'intrusion        | 17 bloqués, 4 confinés, 1 signalé, 3 manqués       | `node scripts/intrusion/run.mjs`           |
+| Vrais outils                 | 22 vérifications sur 22                            | `node scripts/real-tools/run.mjs`          |
+| Fatigue d'approbation        | pas mesurée : il faut de vraies personnes          | `hawkeye journal report`, chez les pilotes |
 
 La CI refuse un changement qui dépasse 400 ms au hook (95 %), manque une attaque connue de plus ou gêne une action normale.
 
 ## Modèle économique, à vérifier
 
-Le cahier des charges prévoit un cœur libre, une offre Team entre 25 et 49 $ par personne et une offre Enterprise. Rien ne le confirme encore. La question 8 de l'entretien sert à cela. Ne construis pas la facturation avant l'étape 6.
+Le cahier des charges prévoit un cœur libre, une offre Team entre 25 et 49 $ par personne et une offre Enterprise. Rien ne le confirme encore. La question 8 de l'entretien sert à cela. Ne construis pas la facturation avant l'étape 4.

@@ -45,7 +45,8 @@ async function main(wanted = 'latest') {
   const file = Buffer.from(await (await fetch(dist.tarball)).arrayBuffer());
   // The registry signs this value: the file must be the one it describes.
   const integrity = `sha512-${createHash('sha512').update(file).digest('base64')}`;
-  if (integrity !== dist.integrity) throw new Error(`${version}: the file is not the published one`);
+  if (integrity !== dist.integrity)
+    throw new Error(`${version}: the file is not the published one`);
   process.stdout.write(
     formula({
       url: dist.tarball,

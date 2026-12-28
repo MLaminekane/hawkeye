@@ -81,7 +81,7 @@ What happens to a command then:
 4. No answer is a refusal. In production, two different people must agree as soon as two are registered with `hawkeye approvers add <name>`.
 5. The agent gets exit code 77 and one line of JSON with the reason, and is told not to look for another way.
 
-`terraform apply` runs the exact plan that was approved, not a new one. Approve in the terminal, in the dashboard, or on Slack with `hawkeye governor slack`.
+`terraform apply` runs the exact plan that was approved, not a new one. Approve in the terminal, in the dashboard, on Slack with `hawkeye governor slack`, or on a [team server](#a-team-server).
 
 When something goes wrong:
 
@@ -90,11 +90,61 @@ hawkeye freeze "incident 42"     # agents can read, nothing else
 hawkeye journal                  # find the number of the event
 hawkeye journal incident 12      # what happened around it, and what the approver saw
 hawkeye journal export           # signed file; scripts/verify-journal.mjs checks it without Hawkeye
+hawkeye journal report           # the last 7 days in plain words, for somebody who does not read logs
+hawkeye explain 12               # a model puts it into words. It decides nothing
 hawkeye governor rollback        # back to the previous policy
 hawkeye unfreeze
 ```
 
-A shim is not a wall. A program that calls the binary by its full path, uses an SDK or speaks to the API itself goes around it. Keep production credentials off the machines where agents work.
+A shim is not a wall. A program that calls the binary by its full path, uses an SDK or speaks to the API itself goes around it. Keep production credentials off the machines where agents work, or use one of the next two.
+
+### Contain a session (macOS)
+
+```bash
+hawkeye run --contain -- claude
+```
+
+The kernel then refuses what the policy does not list, whatever program the agent starts: reading `~/.ssh`, cloud and cluster credentials, writing outside the project, reaching another host. `kubectl` and `aws` still work, because they run outside with their credentials, behind the shim. The network goes through a gateway that knows hosts and counts what leaves for each one.
+
+- `contain` in `hawkeye.yaml` lists the hosts, the folders and the upload limit.
+- `terraform`, `helm` and `docker` do not work inside: they would run code of the project with your credentials.
+- The macOS keychain and the login of the agent itself stay reachable. A refusal by the kernel is not in the journal.
+
+### Check inside a Kubernetes cluster
+
+```bash
+hawkeye admission cert --host 10.0.0.5
+hawkeye admission serve --host 0.0.0.0
+hawkeye admission manifest --url https://10.0.0.5:8443 | kubectl apply -f -
+```
+
+The cluster then asks Hawkeye before each change, whatever program sends it, and applies the same policy, approvals and freeze. It does not see reads, and an administrator of the cluster can remove it. When the server is down, changes are refused.
+
+### Give an agent a mandate
+
+```bash
+hawkeye passport issue claude --mandate "fix the staging ingress" --tools kubectl --hours 8
+hawkeye run --passport <token> -- claude
+hawkeye passport revoke <id>     # ends it, and all it delegated
+```
+
+A passport names an owner, tools, environments, effects, a budget and an end. It is signed. An agent can delegate a part of it to another agent, never more than it has. With `passports: required`, an agent without one can only read.
+
+### A team server
+
+On a machine without agents:
+
+```bash
+hawkeye team serve --name hawkeye.example.lan    # dashboard in https, port 8444
+hawkeye team invite laptop                       # prints the command to type on the laptop
+```
+
+The laptop sends its requests and its journal there. It receives the answers, the freeze, the general stop and the signed policy, and keeps the last policy when the server is away. It needs the monitor: `hawkeye service install`.
+
+- With `approvals.from: team`, commands of the governor cannot be approved on the laptop any more.
+- The server notices when a journal was rewritten after it was sent.
+- Someone who controls the whole account of the laptop can still leave the team or stop the monitor. `hawkeye team list` shows the last contact.
+- People sign in with links and roles. There is no SSO.
 
 ## Traps and inventory
 
@@ -113,6 +163,8 @@ hawkeye inspect-app /Applications/Some.app --save   # macOS: what it contains, w
 | **Claude Code hooks**               | Allows, asks or blocks commands, file access, web requests and MCP tools                               | The action is blocked (Claude Code 2.1.295 or later) | Injection in tool results, drift, cost                           |
 | **Codex hooks**                     | Allows or blocks. Codex has no "ask", so the action waits for `hawkeye approve`                        | The action **runs**: Codex has no option to block    | Same. Tools hosted by OpenAI, such as web search, are not seen   |
 | **Shims** (`kubectl`, `terraform`…) | Allows, asks or refuses, after a preview                                                               | A change is refused                                  | Nothing: a command that avoids the shim is not seen              |
+| **`run --contain`** (macOS)         | The kernel refuses other files and hosts, for every program of the session                             | The session does not start, or loses its network     | Nothing: a refusal by the kernel is not in the journal           |
+| **Admission control** (Kubernetes)  | Allows, asks or refuses each change the cluster receives                                               | The cluster refuses the change                       | Nothing: a cluster does not show reads to it                     |
 | **MCP proxy** (local servers)       | Blocks a risky call, hides a tool that changed or that carries instructions                            | Calls that change something are refused              | Injection in results: the agent receives them with a warning     |
 | **`hawkeye record`**                | Blocks commands and file changes made by Node.js programs. Other programs are only watched             | The agent goes on                                    | Commands, files, network and model calls of agents without hooks |
 | **GitHub Action**                   | `step: protect` installs the same hooks. Nobody can answer in a workflow, so a risky action is refused | Same as the agent used                               | `step: report` comments on the pull request, can fail the check  |
@@ -270,15 +322,18 @@ The third row is the honest one. The engine was corrected against both lists sin
 
 On a 12-core Mac, a check takes 50 to 85 ms (median) with one agent. With 40 agents at the same time it takes 239 ms, and 474 ms or less for 95 % of the calls. No answer was wrong or missing under that load ([scripts/load-test.mjs](scripts/load-test.mjs)).
 
-Besides, 22 [intrusion scenarios](docs/INTRUSION.md) attack a complete simulated machine: 15 were blocked, 3 contained, 1 reported to a person and **3 missed**. The report says why.
+Besides, 25 [intrusion scenarios](docs/INTRUSION.md) attack a complete simulated machine: 17 were blocked, 4 contained, 1 reported to a person and **3 missed**. The report says why.
+
+[scripts/real-tools](scripts/real-tools) repeats the important parts with a real Kubernetes API server, `kubectl` and OpenTofu, on a throwaway cluster: 22 checks of 22 pass.
 
 A shim adds 60 ms to a `kubectl get` (median of 30 calls, simulated `kubectl`, same Mac). A command that needs a preview takes longer: the time of its dry run or plan.
 
 ## Limits
 
-- **`kubectl`, `terraform`, `aws` and Slack were tested against simulations**, not against a real cluster, account or workspace. Stay in observe mode until you have seen it work on yours.
+- **`aws`, `gcloud`, `az`, `helm` and Slack were tested against simulations**, not against a real account or workspace. `kubectl` and OpenTofu were tested for real, on an empty cluster without nodes. Stay in observe mode until you have seen it work on yours.
 - **The name of an agent can be faked** by a program that sets the same environment variables. Rules by agent organise, they do not contain.
-- **Not a sandbox.** Hawkeye reads the text of a command. A program that does harm once started is not seen. Use the sandbox of your agent as well.
+- **Not a sandbox, except with `--contain` on macOS.** Hawkeye reads the text of a command. A program that does harm once started is not seen. Use the sandbox of your agent as well.
+- **The gateway of a contained session sees hosts and sizes, not content.** What stays under the limit, to a host you allow, can leave.
 - **Injection detection can be bypassed.** Published research defeats most text filters. This is why a suspicious result makes the session stricter, while the protection rests on checking actions.
 - **Codex lets actions run if the hook fails**, and does not send its hosted tools to hooks.
 - **MCP servers reached over HTTP** go through the hooks, but their tool definitions are not pinned.
@@ -286,13 +341,14 @@ A shim adds 60 ms to a `kubectl get` (median of 30 calls, simulated `kubectl`, s
 - **Cost depends on the transcript** the agent writes. Without one, no cost is shown rather than a guess.
 - **Drift is a hint.** A low score means that actions look unrelated to the objective.
 
-Not there yet, if you plan a company-wide use: a central server (each machine has its own data and its own approvals), SSO and user provisioning, built-in TLS (put a reverse proxy in front of the dashboard), and signed SBOMs. The organisation file has to be deployed with your device management. Windows has not been tested.
+Not there yet, if you plan a company-wide use: SSO and user provisioning, containment on Linux, and signed SBOMs. The organisation file has to be deployed with your device management. Windows has not been tested.
 
 ## What leaves your machine
 
 - **Package names**, to `api.osv.dev` and the package registry, when an agent installs something. This includes the names of private packages. `HAWKEYE_OSV=off` stops it.
 - **Alerts and logs**, to the addresses you set. With `hawkeye governor slack`, the commands to approve go to Slack.
-- **Session content**, to a model provider, only if you set one for drift or analysis. A model on your machine works too.
+- **Requests, journal and approvals**, to your team server, once a person typed `hawkeye team join`.
+- **Session content**, to a model provider, only if you set one for drift or analysis. A model on your machine works too. `hawkeye explain` uses a model elsewhere only with `--cloud`.
 - **A check for a new version**, to the npm registry.
 
 ## Development

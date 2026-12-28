@@ -17,8 +17,14 @@
 - [x] Phase 0 : page, vidéo, entretiens, critères ([docs/PHASE-0.md](docs/PHASE-0.md))
 - [x] Phase 1 : shims, aperçu, approbation, politique, gel, journal signé, Slack
 - [x] Phase 2, en partie : pièges, inventaire, inspection d'applications
-- [x] Vingt scénarios d'intrusion en CI ([docs/INTRUSION.md](docs/INTRUSION.md))
-- [ ] Essai avec un vrai cluster, un vrai compte et un vrai Slack
-- [ ] Passerelle réseau, noyau, serveur d'équipe, assistance IA : [docs/PLAN.md](docs/PLAN.md)
+- [x] 25 scénarios d'intrusion ([docs/INTRUSION.md](docs/INTRUSION.md))
+- [x] Contrôle d'admission Kubernetes, essayé sur un vrai serveur d'API
+- [x] Session confinée par le noyau macOS, avec passerelle réseau
+- [x] Passeports d'agent, délégation, révocation
+- [x] Serveur d'équipe
+- [x] `hawkeye explain` et `hawkeye journal report`
+- [x] Générateur de formule Homebrew
+- [ ] Première exécution de la nouvelle CI, au premier `git push`
+- [ ] Vrai compte cloud, vrai Slack, pilotes : [docs/PLAN.md](docs/PLAN.md)
 
 Non fait : voir la partie 4 de [REPORT.md](REPORT.md).

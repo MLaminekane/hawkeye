@@ -40,7 +40,7 @@ nav a{padding-block:10px}
 .steps{display:grid;grid-template-columns:repeat(5,1fr);margin:36px 0 0;padding:0;list-style:none;border-top:3px solid var(--mark)}
 .steps li{padding:18px 20px 0 0}
 .steps p{font-size:16px;color:var(--soft)}
-.score{display:grid;grid-template-columns:repeat(22,1fr);gap:3px;margin:34px 0 14px}
+.score{display:grid;grid-template-columns:repeat(25,1fr);gap:3px;margin:34px 0 14px}
 .score i{height:clamp(44px,6vw,84px);background:var(--ink)}
 .score .contained{background:color-mix(in srgb,var(--ink) 55%,var(--bg))}
 .score .alerted{background:color-mix(in srgb,var(--ink) 25%,var(--bg))}
@@ -93,13 +93,13 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:16px}
 
 <section class="band" id="tests" style="padding-top:0"><div class="in">
   <h2>Zero-days happen. Damage is optional.</h2>
-  <p class="lead">Detection fails sometimes, so Hawkeye limits what one session can break. We attack it ourselves and publish what gets through: 22 scenarios, on simulated clusters, accounts and machines.</p>
+  <p class="lead">Detection fails sometimes, so Hawkeye limits what one session can break. We attack it ourselves and publish what gets through: 25 scenarios, on simulated clusters, accounts and machines. The Kubernetes and Terraform parts also run against real tools.</p>
   <div class="score" id="score" aria-hidden="true"></div>
-  <ul class="key"><li><b>15</b>blocked</li><li><b>3</b>contained</li><li><b>1</b>reported to a person</li><li><b>3</b>missed</li></ul>
+  <ul class="key"><li><b>17</b>blocked</li><li><b>4</b>contained</li><li><b>1</b>reported to a person</li><li><b>3</b>missed</li></ul>
   <div class="three">
-    <div><h3>Missed: a compiled program</h3><p>Hawkeye sees the commands and tool calls of an agent, not its system calls. A program that talks to the cluster by itself is not seen.</p></div>
+    <div><h3>Missed: a compiled program</h3><p>By default, Hawkeye sees commands and tool calls, not system calls. Two options close this: a contained session on macOS, and a check inside the Kubernetes cluster.</p></div>
     <div><h3>Missed: a package compromised an hour ago</h3><p>Nobody knows yet that it is bad, and its signature is right. Waiting a few days before a new version helps more.</p></div>
-    <div><h3>Missed: an application changed from its server</h3><p>No file changes on the machine. Seeing it needs a filter on the network, which this version does not have.</p></div>
+    <div><h3>Missed: an application changed from its server</h3><p>No file changes on the machine. Seeing it needs a network filter for every application, which this version does not have.</p></div>
   </div>
   <p class="gap"><a href="https://github.com/MLaminekane/hawkeye/blob/main/docs/INTRUSION.md">Every scenario, with its evidence</a>. Hawkeye is not a sandbox: use the one of your agent as well.</p>
 </div></section>
@@ -208,7 +208,7 @@ hawkeye journal                  <span># what the agents did</span></pre>
     }
     timers = steps.map((step) => setTimeout(add, (step.at - 2) * 1000, step));
   };
-  const verdicts = 'bbbbbbambcbbbbbbmbbccm';
+  const verdicts = 'bbbbbbambcbcbbbbbmbbccmbb';
   const names = { b: 'blocked', c: 'contained', a: 'alerted', m: 'missed' };
   $('score').append(
     ...[...verdicts].map((v) => Object.assign(document.createElement('i'), { className: names[v] })),

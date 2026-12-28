@@ -48,10 +48,16 @@ Codex runs the hooks only after you trust them with `/hooks`.
 | `hawkeye governor history`, `rollback` | Older policies                                                       |
 | `hawkeye governor keygen`, `sign`      | Policies signed for other machines, with `trust-signer` there        |
 | `hawkeye governor slack`               | Ask the approvers on Slack                                           |
-| `hawkeye run -- <agent>`               | Start an agent behind the shims. `--agent`, `--intent`               |
+| `hawkeye run -- <agent>`               | Start an agent behind the shims. `--agent`, `--intent`, `--passport` |
+| `hawkeye run --contain -- <agent>`     | macOS: the kernel also blocks credentials, other folders and hosts   |
+| `hawkeye passport issue <agent>`       | A signed mandate: tools, places, budget, end. `delegate`, `revoke`   |
+| `hawkeye admission serve`              | Check every change a Kubernetes cluster receives. `cert`, `manifest` |
+| `hawkeye team serve`, `invite`         | Answer and set the policy of several machines from another one       |
+| `hawkeye team join`, `status`, `leave` | On a machine with agents: follow a team server                       |
 | `hawkeye approvers add <name>`         | A person who can approve, with a code                                |
 | `hawkeye freeze`, `unfreeze`           | Block every change, let agents read                                  |
-| `hawkeye journal`                      | What happened. `incident <n>`, `export`, `verify`                    |
+| `hawkeye journal`                      | What happened. `incident <n>`, `report`, `export`, `verify`          |
+| `hawkeye explain <id>`                 | A model puts a request or an event into words. It decides nothing    |
 
 ### Watch
 
