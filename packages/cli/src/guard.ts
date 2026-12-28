@@ -468,6 +468,9 @@ export class Guard {
       }
     }
 
+    if (decision === 'ask' && request.tool.startsWith('mcp__') && !request.agent.startsWith('mcp:'))
+      store.set(this.askedKey(request.tool, request.input), String(Date.now()));
+
     this.remember(request, state, evaluation, decision);
     const notable = evaluation.signals.some((s) => s.score >= 0.3);
     if (decision !== 'allow' || notable) {
@@ -501,6 +504,22 @@ export class Guard {
       approvalId,
       stopped: false,
     };
+  }
+
+  private askedKey(tool: string, input: Record<string, unknown>): string {
+    return `asked:${fingerprint(tool, input, this.config.project)}`;
+  }
+
+  /**
+   * The hook asked a person about this MCP call and the agent then sent it, so the answer was
+   * yes. True once per question.
+   */
+  takeAsked(tool: string, input: Record<string, unknown>): boolean {
+    const key = this.askedKey(tool, input);
+    const at = Number(this.store.get(key) ?? 0);
+    if (at === 0) return false;
+    this.store.forget(key);
+    return Date.now() - at < DENIAL_WINDOW;
   }
 
   /** Keeps what later decisions need. Writes only when something changed. */

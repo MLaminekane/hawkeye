@@ -127,6 +127,7 @@ export async function inspect(store: GuardStore): Promise<string[]> {
     });
   }
 
+  store.sweep();
   if (machine.retentionDays !== null) {
     const before = new Date(Date.now() - machine.retentionDays * 24 * HOUR).toISOString();
     // Entries that a log platform has not received yet stay.

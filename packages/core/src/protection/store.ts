@@ -725,6 +725,21 @@ export class GuardStore {
     return row?.value ?? null;
   }
 
+  forget(key: string): void {
+    this.db.prepare('DELETE FROM kv WHERE key = ?').run(key);
+  }
+
+  /** Drops questions nobody answered and old answers about packages. */
+  sweep(): void {
+    const old = Date.now() - 24 * 60 * 60_000;
+    this.db
+      .prepare(`DELETE FROM kv WHERE key LIKE 'asked:%' AND CAST(value AS INTEGER) < ?`)
+      .run(old);
+    this.db
+      .prepare(`DELETE FROM kv WHERE key LIKE 'osv:%' AND json_extract(value, '$.at') < ?`)
+      .run(old - 29 * 24 * 60 * 60_000);
+  }
+
   set(key: string, value: string): void {
     this.db
       .prepare('INSERT INTO kv VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
