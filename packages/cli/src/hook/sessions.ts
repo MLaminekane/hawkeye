@@ -35,7 +35,7 @@ export interface HookSession {
 
 type Sessions = Record<string, HookSession>;
 
-const INACTIVITY_MS = 30 * 60 * 1000;
+export const INACTIVITY_MS = 30 * 60 * 1000;
 const LOCK_TIMEOUT_MS = 5000;
 
 function pause(ms: number): void {

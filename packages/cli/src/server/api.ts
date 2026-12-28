@@ -7,7 +7,6 @@ import type { ServerResponse } from 'node:http';
 import { dirname, join, resolve, sep } from 'node:path';
 import {
   analyzeRootCause,
-  createIncidentSnapshot,
   type RcaDriftSnapshot,
   type RcaEvent,
   type RcaSession,
@@ -523,69 +522,6 @@ export function handlePostApi(
         res.writeHead(500);
         res.end(JSON.stringify({ error: 'Failed to end session' }));
       }
-      return;
-    }
-
-    // POST /api/sessions/:id/incident
-    const incidentMatch = url.match(/^\/api\/sessions\/([^/]+)\/incident$/);
-    if (incidentMatch) {
-      const sResult = storage.getSession(incidentMatch[1]);
-      if (!sResult.ok || !sResult.value) {
-        res.writeHead(404);
-        res.end(JSON.stringify({ error: 'Session not found' }));
-        return;
-      }
-      const sess = sResult.value;
-      const evtsResult = storage.getEvents(sess.id);
-      const events = (evtsResult.ok ? evtsResult.value : []).map((e) => ({
-        sequence: e.sequence,
-        type: e.type,
-        timestamp: e.timestamp,
-        data: typeof e.data === 'string' ? e.data : JSON.stringify(e.data),
-        cost_usd: e.cost_usd ?? 0,
-      }));
-      const driftResult = storage.getDriftSnapshots(sess.id);
-      const drifts = driftResult.ok ? driftResult.value : [];
-      const latestDrift = drifts[drifts.length - 1];
-
-      const liveStats = storage.getSessionStats(sess.id);
-      const stats = liveStats.ok ? liveStats.value : null;
-
-      const incidentId = `inc_${Date.now().toString(36)}`;
-      const incident = createIncidentSnapshot(
-        incidentId,
-        {
-          sessionId: sess.id,
-          objective: sess.objective ?? '',
-          status: sess.status,
-          driftScore: latestDrift?.score ?? sess.final_drift_score ?? null,
-          driftFlag: latestDrift?.flag ?? null,
-          driftReason: latestDrift?.reason ?? null,
-          totalCost: stats?.total_cost_usd ?? sess.total_cost_usd ?? 0,
-          totalActions: stats?.total_events ?? sess.total_actions ?? 0,
-        },
-        events,
-        'manual',
-      );
-
-      storage.insertIncident({
-        id: incident.id,
-        sessionId: sess.id,
-        triggeredAt: incident.triggeredAt,
-        trigger: incident.trigger,
-        severity: incident.severity,
-        driftScore: incident.driftScore,
-        driftFlag: incident.driftFlag,
-        summary: incident.summary,
-        snapshot: JSON.stringify(incident),
-      });
-
-      storage.pauseSession(sess.id);
-      broadcast({ type: 'incident', sessionId: sess.id, incident });
-      broadcast({ type: 'session_pause', sessionId: sess.id });
-
-      res.writeHead(200);
-      res.end(JSON.stringify(incident));
       return;
     }
 

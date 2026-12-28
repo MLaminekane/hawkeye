@@ -702,7 +702,7 @@ async function runWatchLoop(db: Storage, session: SessionRow): Promise<void> {
   console.log(
     `  ${chalk.dim(session.agent || '?')}  ${chalk.dim('drift:—')}  ${chalk.dim('$0.00')}  ${chalk.dim(`${allEvents.length} actions`)}`,
   );
-  console.log(`  ${chalk.dim('[q]uit  [p]ause/resume')}`);
+  console.log(`  ${chalk.dim('[q]uit')}`);
   console.log(chalk.dim('━'.repeat(w)));
 
   // Show last 10 events as initial context
@@ -730,19 +730,6 @@ async function runWatchLoop(db: Storage, session: SessionRow): Promise<void> {
           watching = false;
           cleanup();
           return;
-        }
-        if (key.name === 'char' && key.ch === 'p') {
-          // Toggle pause/resume
-          const freshSession = db.getSession(session.id);
-          if (!freshSession.ok || !freshSession.value) return;
-          const current = freshSession.value;
-          if (current.status === 'recording') {
-            db.pauseSession(session.id);
-            console.log(`  ${chalk.blue('\u23f8')} ${chalk.blue('Session paused')}`);
-          } else if (current.status === 'paused') {
-            db.resumeSession(session.id);
-            console.log(`  ${o('\u25cf')} ${chalk.green('Session resumed')}`);
-          }
         }
       }
     };

@@ -8,11 +8,11 @@ import type {
   Decision,
   GuardStore,
 } from '@mklamine/hawkeye-core/protection';
-import { diagnose } from '../commands/control.js';
+import { diagnose, findSessionId } from '../commands/control.js';
 import { loadGuardConfig } from '../guard.js';
 import { hookStates } from '../hook-config.js';
 import { acceptTools } from '../mcp-proxy.js';
-import { readSessions } from '../hook/sessions.js';
+import { INACTIVITY_MS, readSessions } from '../hook/sessions.js';
 import { monitorAlive } from '../monitor.js';
 import type { Identity } from './access.js';
 
@@ -79,14 +79,16 @@ export class GuardApi {
         limit: 50,
         ...(scope ? { project: scope } : {}),
       }),
-      sessions: Object.entries(sessions).map(([id, s]) => ({
-        id,
-        hawkeyeId: s.hawkeyeSessionId,
-        objective: s.objective,
-        lastActivityAt: s.lastActivityAt,
-        costUsd: s.totalCostUsd,
-        drift: s.driftScores.at(-1) ?? null,
-      })),
+      sessions: Object.entries(sessions)
+        .filter(([, s]) => Date.now() - Date.parse(s.lastActivityAt) < INACTIVITY_MS)
+        .map(([id, s]) => ({
+          id,
+          hawkeyeId: s.hawkeyeSessionId,
+          objective: s.objective,
+          lastActivityAt: s.lastActivityAt,
+          costUsd: s.totalCostUsd,
+          drift: s.driftScores.at(-1) ?? null,
+        })),
     });
   }
 
@@ -167,8 +169,14 @@ export class GuardApi {
     if (path === '/api/stop') {
       const target = body.target;
       if (typeof target !== 'string' || !target) return bad('target must be a session id or *');
+      let session = target;
+      try {
+        if (target !== '*') session = findSessionId(this.project, target);
+      } catch {
+        return bad('This session is not active', 404);
+      }
       const reason = typeof body.reason === 'string' ? body.reason.slice(0, 300) : '';
-      store.stop(target, reason || 'stopped from the dashboard', who.name);
+      store.stop(session, reason || 'stopped from the dashboard', who.name);
       return ok({ ok: true });
     }
     if (path === '/api/mcp/accept') {

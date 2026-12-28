@@ -39,18 +39,6 @@ export interface EventRow {
   duration_ms: number;
 }
 
-export interface IncidentRow {
-  id: string;
-  session_id: string;
-  triggered_at: string;
-  trigger: string;
-  severity: string;
-  drift_score: number | null;
-  drift_flag: string | null;
-  summary: string;
-  snapshot: string;
-}
-
 /**
  * Hook sessions bill an LLM response on its `llm_call` event only, so that summing
  * events gives the real total. The tool event keeps its share as `attributedCostUsd`.
@@ -357,51 +345,6 @@ export class Storage {
       const row = this.db.prepare('SELECT * FROM events WHERE id = ?').get(eventId) as
         EventRow | undefined;
       return { ok: true, value: row ?? null };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  getRecentBlocks(limit = 50): EventRow[] {
-    try {
-      return this.db
-        .prepare(
-          `SELECT * FROM events WHERE type IN ('guardrail_block', 'guardrail_trigger')
-           ORDER BY timestamp DESC LIMIT ?`,
-        )
-        .all(limit) as EventRow[];
-    } catch {
-      return [];
-    }
-  }
-
-  getRecentEvents(limit = 100): Result<EventRow[]> {
-    try {
-      const rows = this.db
-        .prepare(
-          `SELECT * FROM events
-           WHERE type IN (
-             'command',
-             'file_read',
-             'file_write',
-             'file_delete',
-             'file_rename',
-             'api_call',
-             'llm_call',
-             'git_commit',
-             'git_checkout',
-             'git_push',
-             'git_pull',
-             'git_merge',
-             'error',
-             'guardrail_trigger',
-             'guardrail_block'
-           )
-           ORDER BY timestamp DESC
-           LIMIT ?`,
-        )
-        .all(limit) as EventRow[];
-      return { ok: true, value: rows };
     } catch (e) {
       return { ok: false, error: e as Error };
     }
@@ -858,100 +801,6 @@ export class Storage {
 
       // 6. Return new session ID
       return { ok: true, value: newSessionId };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  // ─── Incidents ───
-
-  insertIncident(incident: {
-    id: string;
-    sessionId: string;
-    triggeredAt: string;
-    trigger: string;
-    severity: string;
-    driftScore: number | null;
-    driftFlag: string | null;
-    summary: string;
-    snapshot: string;
-  }): Result<string> {
-    try {
-      this.db
-        .prepare(
-          `INSERT INTO incidents (id, session_id, triggered_at, trigger, severity, drift_score, drift_flag, summary, snapshot)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          incident.id,
-          incident.sessionId,
-          incident.triggeredAt,
-          incident.trigger,
-          incident.severity,
-          incident.driftScore,
-          incident.driftFlag,
-          incident.summary,
-          incident.snapshot,
-        );
-      return { ok: true, value: incident.id };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  getIncidents(sessionId: string): Result<IncidentRow[]> {
-    try {
-      const rows = this.db
-        .prepare('SELECT * FROM incidents WHERE session_id = ? ORDER BY triggered_at DESC')
-        .all(sessionId) as IncidentRow[];
-      return { ok: true, value: rows };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  getAllIncidents(limit = 50): Result<IncidentRow[]> {
-    try {
-      const rows = this.db
-        .prepare('SELECT * FROM incidents ORDER BY triggered_at DESC LIMIT ?')
-        .all(limit) as IncidentRow[];
-      return { ok: true, value: rows };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  // ─── Git Intelligence ───
-
-  getGitCommits(sessionId?: string): Result<
-    Array<{
-      session_id: string;
-      agent: string | null;
-      sequence: number;
-      timestamp: string;
-      data: string;
-    }>
-  > {
-    try {
-      const sql = sessionId
-        ? `SELECT e.session_id, s.agent, e.sequence, e.timestamp, e.data FROM events e JOIN sessions s ON e.session_id = s.id WHERE e.type = 'git_commit' AND e.session_id = ? ORDER BY e.timestamp DESC`
-        : `SELECT e.session_id, s.agent, e.sequence, e.timestamp, e.data FROM events e JOIN sessions s ON e.session_id = s.id WHERE e.type = 'git_commit' ORDER BY e.timestamp DESC LIMIT 100`;
-      const rows = sessionId
-        ? (this.db.prepare(sql).all(sessionId) as Array<{
-            session_id: string;
-            agent: string | null;
-            sequence: number;
-            timestamp: string;
-            data: string;
-          }>)
-        : (this.db.prepare(sql).all() as Array<{
-            session_id: string;
-            agent: string | null;
-            sequence: number;
-            timestamp: string;
-            data: string;
-          }>);
-      return { ok: true, value: rows };
     } catch (e) {
       return { ok: false, error: e as Error };
     }

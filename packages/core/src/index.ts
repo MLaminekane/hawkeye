@@ -28,7 +28,6 @@ export type {
   SessionStats,
   SessionComparison,
   DeveloperAnalytics,
-  IncidentRow,
   CorrectionRow,
 } from './storage/sqlite.js';
 
@@ -136,24 +135,6 @@ export type {
   DriftAnalysis,
   RcaLlmResult,
 } from './analysis/rca.js';
-
-export {
-  createIncidentSnapshot,
-  selfAssess,
-  generateAutoCorrection,
-  extractGitCommits,
-} from './analysis/incident.js';
-export type {
-  IncidentSnapshot,
-  IncidentEvent,
-  IncidentInput,
-  IncidentEventInput,
-  SelfAssessment,
-  SelfAssessInput,
-  AutoCorrection,
-  CorrectionAction,
-  GitCommitInfo,
-} from './analysis/incident.js';
 
 export {
   evaluateAndCorrect,
