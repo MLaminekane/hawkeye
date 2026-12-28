@@ -401,6 +401,17 @@ export function readGovernorPolicy(raw: unknown): PolicyReading {
       approvers: Object.fromEntries(Object.entries(people).map(([id, who]) => [id, String(who)])),
     };
   }
+  if (top.admission !== undefined && top.admission !== null) {
+    const a = fields(top.admission, 'admission', ['agents', 'ignore']);
+    if (a.agents !== undefined && !isMap(a.agents))
+      errors.push('admission.agents must link Kubernetes users to agent names');
+    for (const [user, agent] of Object.entries(isMap(a.agents) ? a.agents : {}))
+      if (typeof agent === 'string' && agent) policy.admission.agents[user] = agent;
+      else errors.push(`admission.agents.${user} must be the name of an agent`);
+    policy.admission.ignore = strings(a.ignore, 'admission.ignore') ?? [];
+    if (policy.admission.ignore.includes('*'))
+      warnings.push('admission.ignore contains *: only the users in admission.agents are governed');
+  }
   return { policy, errors, warnings };
 }
 

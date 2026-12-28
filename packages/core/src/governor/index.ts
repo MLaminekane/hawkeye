@@ -1,3 +1,10 @@
+export {
+  admissionAgent,
+  admissionProof,
+  classifyAdmission,
+  readAdmissionReview,
+  type AdmissionRequest,
+} from './admission.js';
 export { globMatch } from './args.js';
 export { classify, classifySql, GOVERNED_TOOLS } from './classify.js';
 export { readManifests, readPlan, type ContentReport, type PlanReport } from './content.js';

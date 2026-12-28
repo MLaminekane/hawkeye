@@ -86,6 +86,13 @@ export interface GovernorPolicy {
   /** For every agent together. `null` for no limit. */
   changesPerHour: number | null;
   slack: { channel: string; approvers: Record<string, string> } | null;
+  /** Used by the admission control of a cluster, which only knows the credential of the caller. */
+  admission: {
+    /** Pattern of a Kubernetes user, then the name of the agent that uses it. */
+    agents: Record<string, string>;
+    /** Users that are not governed: people, or a deployment system. */
+    ignore: string[];
+  };
 }
 
 /** Used until a person applies a policy: watches and records, blocks nothing. */
@@ -135,4 +142,5 @@ export const DEFAULT_GOVERNOR_POLICY: GovernorPolicy = {
   agents: {},
   changesPerHour: null,
   slack: null,
+  admission: { agents: {}, ignore: [] },
 };

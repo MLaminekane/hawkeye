@@ -52,5 +52,10 @@ approvals:
 # All agents together.
 # changesPerHour: 100
 
+# For \`hawkeye admission\`, which only sees the Kubernetes user behind a request.
+# admission:
+#   agents: { 'system:serviceaccount:agents:*': deploy-bot }
+#   ignore: [lea@example.com] # people who work without the governor
+
 # slack: { channel: '#ops', approvers: { U0123ABCD: lea } }
 `;

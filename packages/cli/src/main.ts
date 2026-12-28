@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
+import { admissionCommand } from './commands/admission.js';
 import { analyzeCommand } from './commands/analyze.js';
 import {
   approveCommand,
@@ -63,6 +64,7 @@ program
 
 [
   accessCommand,
+  admissionCommand,
   analyzeCommand,
   approveCommand,
   approversCommand,

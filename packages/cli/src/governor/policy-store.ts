@@ -45,7 +45,9 @@ export function activePolicy(store: GuardStore): ActivePolicy {
     const text = store.unseal(ACTIVE);
     if (text !== null) {
       const version = JSON.parse(text) as PolicyVersion;
-      return { policy: version.policy, version, altered: null };
+      // A policy accepted before a setting existed gets the default of that setting.
+      const policy = { ...DEFAULT_GOVERNOR_POLICY, ...version.policy };
+      return { policy, version, altered: null };
     }
     // Deleting the policy must not bring back the observe mode.
     if (store.entries({ kind: 'policy', limit: 1000 }).some((e) => e.tool === 'governor'))

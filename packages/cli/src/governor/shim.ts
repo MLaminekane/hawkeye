@@ -219,6 +219,7 @@ class Run {
     const detail = {
       run: this.id,
       effect: call.effect,
+      verb: call.verb,
       environment: target.environment,
       ...(target.assumed && needsPlace ? { assumed: true } : {}),
       facts: target.facts,
