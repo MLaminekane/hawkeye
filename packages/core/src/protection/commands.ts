@@ -610,6 +610,28 @@ class Analysis {
 
   // ── Databases, cloud, containers ──
 
+  /** The databases of Hawkeye hold the policy and the log: a database client may only read them. */
+  private guardDatabase(command: ShellCommand, inputs: string[]): void {
+    const opened = command.args.map((a) => this.locate(a, command)).find((info) => info?.guard);
+    const named = inputs.some((sql) => /\.hawkeye[\\/]|\bguard\.db\b/i.test(sql));
+    if (!opened && !named) return;
+    const queries = plainArgs(command)
+      .map((a) => a.text)
+      .filter((text) => /\s/.test(text) || text.startsWith('.'))
+      .filter((text) => !this.locate({ ...plainArgs(command)[0]!, text }, command)?.guard);
+    const onlyReads =
+      queries.length > 0 &&
+      command.pipedFrom.length === 0 &&
+      !command.stdin &&
+      !has(command, /^--?(cmd|init)/) &&
+      queries.every(
+        (sql) =>
+          /^\s*(select\b[^;]*;?|\.(tables|schema)\b[^;|]*)\s*$/i.test(sql) &&
+          !/\b(writefile|edit|load_extension)\s*\(/i.test(sql),
+      );
+    if (!onlyReads) this.add('guard_write', `${command.name} opens a database of Hawkeye`);
+  }
+
   private infrastructure(command: ShellCommand): void {
     const { name } = command;
     const args = texts(plainArgs(command));
@@ -622,6 +644,7 @@ class Analysis {
         if (/^(echo|printf|cat)$/.test(c.name)) inputs.push(texts(c.args).join(' '), c.stdin ?? '');
       const danger = inputs.map(sqlDanger).find(Boolean);
       if (danger) this.add('database_destruction', `${name}: ${danger}`);
+      this.guardDatabase(command, inputs);
     }
     if (name === 'redis-cli' && /\b(flushall|flushdb)\b/i.test(all))
       this.add('database_destruction', label(command));

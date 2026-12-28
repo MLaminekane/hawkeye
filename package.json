@@ -15,7 +15,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\"",
     "check:publish": "node scripts/check-publish-manifests.cjs",
-    "preinstall": "node scripts/ensure-supported-node.cjs && node scripts/ensure-pnpm.cjs --install"
+    "preinstall": "node scripts/ensure-supported-node.cjs && node scripts/ensure-pnpm.cjs"
   },
   "prettier": {
     "semi": true,

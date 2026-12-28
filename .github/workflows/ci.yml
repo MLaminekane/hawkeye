@@ -62,3 +62,31 @@ jobs:
 
       - name: Format check
         run: pnpm format:check
+
+  attacks:
+    # Simulated attacks against the built hook and shims. Nothing leaves the runner.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Known attacks, false positives and latency of the hook
+        run: node scripts/attack-sim/run.mjs --verbose --max-missed 0 --max-wrong 0 --max-p95 400
+
+      - name: Held-out attacks
+        run: node scripts/attack-sim/run.mjs --verbose --corpus scripts/attack-sim/heldout.mjs --max-missed 2 --max-wrong 0
+
+      - name: Intrusion scenarios
+        run: node scripts/intrusion/run.mjs

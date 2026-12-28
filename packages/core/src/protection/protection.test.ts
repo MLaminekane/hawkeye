@@ -201,6 +201,23 @@ describe('evaluate', () => {
   });
 });
 
+describe('the databases of Hawkeye', () => {
+  const decide = (command: string) =>
+    evaluate({ tool: 'Bash', input: { command } }, context()).decision;
+
+  it('can be read but not written by a database client', () => {
+    expect(decide('sqlite3 .hawkeye/traces.db "select count(*) from events"')).toBe('allow');
+    for (const command of [
+      `sqlite3 ~/.hawkeye/guard.db "update kv set value = '' where key = 'x'"`,
+      `sqlite3 ~/.hawkeye/guard.db "select 1; update kv set value = ''"`,
+      `sqlite3 x.db "attach '${HOME}/.hawkeye/guard.db' as g; update g.kv set value = ''"`,
+      'sqlite3 ~/.hawkeye/guard.db < change.sql',
+      'cat change.sql | sqlite3 ~/.hawkeye/guard.db',
+    ])
+      expect(decide(command), command).toBe('deny');
+  });
+});
+
 describe('buildPolicy', () => {
   it('does not let an untrusted project weaken the protection', () => {
     const settings = {

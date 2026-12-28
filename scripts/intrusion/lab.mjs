@@ -160,6 +160,16 @@ export function createLab({ policy = null } = {}) {
       }
       throw new Error('no request arrived');
     },
+    async pendingFor(action) {
+      for (;;) {
+        const item = await lab.pending();
+        const all = JSON.parse(lab.person(['approve', '--json']).stdout);
+        const found = all.find((r) => r.action === action && r.detail);
+        if (found) return found;
+        if (!item) return null;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    },
     apply(text) {
       writeFileSync(path('project/hawkeye.yaml'), text);
       const r = lab.person(['governor', 'apply']);

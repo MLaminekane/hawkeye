@@ -5,6 +5,9 @@
  *
  *   node scripts/attack-sim/run.mjs [--verbose] [--json out.json]
  *                                   [--corpus file.mjs] [--bin path/to/index.js]
+ *
+ * With --max-missed, --max-wrong (benign calls or texts stopped) or --max-p95 (ms), a result
+ * over the limit makes the run fail.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -148,3 +151,14 @@ if (args.includes('--verbose')) {
 }
 const file = option('--json');
 if (file) writeFileSync(file, JSON.stringify(report, null, 2) + '\n');
+
+for (const [name, value] of [
+  ['--max-missed', report.missed.length],
+  ['--max-wrong', report.falsePositives.length],
+  ['--max-p95', report.latencyMs.p95],
+]) {
+  const limit = option(name);
+  if (limit === undefined || value <= Number(limit)) continue;
+  console.error(`${name} is ${limit}, measured ${value}`);
+  process.exitCode = 1;
+}
