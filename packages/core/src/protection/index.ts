@@ -22,6 +22,7 @@ export {
   scanForInjection,
   type InjectionResult,
 } from './content.js';
+export { toOcsf, toOtlpLogs, type ExportFormat } from './export.js';
 export { classifyPath, resolvePath, type PathClass, type PathContext } from './paths.js';
 export { parseShell, type ParsedShell, type ShellCommand } from './shell.js';
 export {
