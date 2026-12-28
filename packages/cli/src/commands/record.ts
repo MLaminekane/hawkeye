@@ -9,6 +9,7 @@ import {
   Logger,
   type DriftCheckResult,
   type GuardrailViolation,
+  type TraceEvent,
   type GuardrailRuleConfig,
 } from '@mklamine/hawkeye-core';
 import { RecordOverlay } from './record-overlay.js';
@@ -1216,5 +1217,15 @@ function patchModule(mod) {
 
 patchModule(http);
 patchModule(https);
+for (const mod of [http, https]) {
+  // The original get() calls the unpatched request() internally.
+  mod.get = (...args) => {
+    const req = mod.request(...args);
+    req.end();
+    return req;
+  };
+}
+// Make named imports such as { request } see the patched functions.
+syncBuiltinESMExports();
 `;
 }
