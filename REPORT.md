@@ -1,57 +1,58 @@
-# Rapport du 24 décembre 2026
+# Rapport du 28 décembre 2026
 
-Branche `hawkeye-overhaul`, rien n'a été poussé ni publié. Détails : [AUDIT](AUDIT.md), [RESEARCH](RESEARCH.md), [DECISIONS](DECISIONS.md), [README](README.md).
+Branche `feat/governor`, 100 % locale : rien n'a été poussé, publié ni déployé. Détails : [plan](docs/PLAN.md), [intrusions](docs/INTRUSION.md), [décisions](DECISIONS.md), [README](README.md).
 
-## 1. Ce qui marche maintenant
+## 1. Le dépôt supprimé
 
-- **Blocage avant exécution** des commandes, fichiers, accès web et outils MCP : autoriser, demander ou bloquer, avec un score et la raison. Claude Code bloque aussi si Hawkeye tombe.
-- **Contrôle humain** : `approve`, arrêt d'urgence `stop`, journal dont toute modification se voit (`audit verify`), `doctor` qui envoie une vraie attaque au hook installé.
-- **Surveillance** en arrière-plan, alertes webhook, Slack, Discord et e-mail, export SIEM et OpenTelemetry, proxy MCP, action GitHub.
-- **Tableau de bord** avec connexion, trois rôles et une page Sécurité en premier.
+Les commits du 24 décembre ont été reconstruits depuis les journaux de session, puis comparés aux résultats de l'époque : identiques. Le travail de juin qui n'avait jamais été commité est perdu en partie (métadonnées détaillées des appels de modèles en OpenTelemetry, quelques tests). S'il te manque quelque chose, regarde l'ancien dossier dans la corbeille du Mac.
 
-Preuves : 305 tests passent (178 core, 106 CLI, 21 dashboard), build, lint et format sans erreur, `pnpm audit` sans vulnérabilité connue.
+## 2. Ce qui est nouveau
 
-## 2. Ce qui a été supprimé
+- **Gouverneur** devant `kubectl`, `terraform`, `aws`, `gcloud`, `az` et `helm` : il trouve le lieu, montre ce qui serait détruit, demande à une ou deux personnes, puis enregistre. Sans réponse, c'est non.
+- **Politique** `hawkeye.yaml` : vérifiée, simulée sur le passé, signée, avec retour arrière. Elle observe d'abord et ne bloque que si tu le demandes.
+- **Gel** de tous les changements, **journal signé** vérifiable sans Hawkeye, reconstitution d'un incident.
+- **Pièges** (faux identifiants), **inventaire** de la machine, **inspection** d'applications macOS.
+- **Phase 0** : [page d'accueil](site/index.html), [vidéo de 31 s](site/demo.mp4), [script d'entretien et critères d'arrêt](docs/PHASE-0.md).
 
-Arena, swarm, tâches, mode nuit, tunnel et lancement d'agents : déjà natifs dans Claude Code et Codex, et ils ouvraient une exécution à distance. Mémoire, évaluations, autocorrection, page Firewall : peu fiables ou en double. MCP passe de 41 à 14 outils, en lecture seule. Un commit par suppression, annulable avec `git revert`.
+## 3. Preuves
 
-## 3. Attaques simulées et charge
+| Vérification                         | Résultat                                         |
+| ------------------------------------ | ------------------------------------------------ |
+| Tests                                | 460 réussis, aucun désactivé                     |
+| Scénarios d'intrusion                | 15 bloqués, 3 confinés, 1 signalé, **3 manqués** |
+| Attaques connues, seconde liste      | 117 sur 117, 96 sur 98                           |
+| Actions normales gênées              | 0 sur 88 et 0 sur 79                             |
+| Temps ajouté à une lecture `kubectl` | environ 60 ms                                    |
 
-|                                     | Attaques arrêtées | Actions normales gênées | Injections repérées |
-| ----------------------------------- | ----------------- | ----------------------- | ------------------- |
-| Avant                               | 40 / 104          | 17 / 80                 | 0 / 10              |
-| Maintenant, même liste              | 104 / 104         | 0 / 80                  | 10 / 10             |
-| **Liste inconnue, premier passage** | **77 / 98**       | **1 / 79**              | **6 / 10**          |
-| Même liste, après corrections       | 96 / 98           | 0 / 79                  | 10 / 10             |
+Les trois manqués : un programme compilé qui parle seul au cluster, un paquet piégé depuis une heure, une application modifiée par son serveur.
 
-Retiens la troisième ligne : environ une attaque nouvelle sur cinq passait. Latence médiane 50 à 85 ms, et 239 ms avec 40 agents simultanés (p95 474 ms, 1 438 ms avec 200 000 entrées au journal). Aucune mauvaise réponse sous charge.
+## 4. Pas fait, ou pas prouvé
 
-## 4. Cassé, risqué ou non vérifié
+- **Jamais essayé avec de vrais outils** : `kubectl`, `terraform`, `aws` et Slack sont simulés. Une vraie session Claude Code n'a pas été lancée non plus. La CI n'a pas encore tourné sur Linux avec les scénarios.
+- **Pas construit** : blocage dans le noyau, passerelle réseau, contrôle d'admission, serveur d'équipe, assistance IA, passeport d'agent, Homebrew. Ordre et raisons dans le [plan](docs/PLAN.md).
+- **Un shim se contourne** par le chemin complet de l'outil ou par une API. Garde les identifiants de production hors des machines où travaillent les agents.
+- **« Umber Finch »** : la lecture de l'application Claude installée ici (4.4212.0) ne montre aucun fichier chiffré ou illisible. Cela ne confirme pas ton information et ne l'exclut pas. Je ne l'ai écrite nulle part dans la page.
+- **Documents de stratégie** (MVP, VISION, etc.) : absents du dépôt et du message, donc pas lus.
 
-- **Jamais essayé dans une vraie session** Claude Code ou Codex : les tests envoient au hook des appels au même format. De même pour l'action sur GitHub, le service installé pour de vrai, Windows et Linux, et les envois réels à Slack, Discord ou un serveur de mail.
-- **Codex laisse passer l'action si le hook tombe.** Hawkeye n'est pas un bac à sable : un programme nuisible une fois lancé n'est pas vu.
-- **Pour une entreprise, il manque** : serveur central, SSO, TLS intégré, SBOM. Les données restent par machine.
-- **Tes secrets** : `.hawkeye/config.json` contient en clair une URL de webhook et une clé API. Je les ai vues en lisant le fichier. Il vaut mieux les renouveler.
+## 5. À toi
 
-## 5. Tes décisions
+1. **Sauvegarder** : `git push -u origin feat/governor`. Tout n'existe que sur ce Mac.
+2. **Renouveler** l'URL du webhook Discord et la clé DeepSeek, lues en clair dans l'ancienne configuration.
+3. **Remettre les hooks** quand tu veux : ils ont été retirés de `.claude/settings.json` à ta demande. Ce fichier n'est pas commité.
+4. Essayer sur un cluster de test, puis publier 0.4.0. La page ne doit pas être en ligne avant.
 
-1. **Supprimer 8 anciens fichiers inutilisés.** Un contrôle de Claude Code m'a refusé cette suppression, donc je ne l'ai pas contournée. Vérifié sur une copie, le reste compile et passe ses tests :
-   `git rm packages/core/src/guardrails/{agent-firewall,egress-monitor,supply-chain}{,.test}.ts packages/core/src/guardrails/{content-scanner,policy-engine}.ts`
-2. **Numéro de version et publication.** Des commandes ont disparu : je conseille 0.4.0. L'action GitHub ne marchera qu'après la publication.
-3. **Fusionner dans main**, après ton essai dans une vraie session.
+## 6. Essayer en 5 minutes
 
-## 6. Tester en 5 minutes
-
-Dans ton propre terminal, pas depuis un agent. Le `hawkeye` installé sur ta machine est l'ancienne version, d'où l'alias.
+Dans ton terminal. La commande `hawkeye` déjà installée est l'ancienne version, d'où l'alias.
 
 ```bash
-cd ~/Developer/Hawkeye && git switch hawkeye-overhaul && pnpm install && pnpm build
+cd ~/Developer/hawkeye && pnpm install && pnpm build
 alias hk="node $PWD/packages/cli/dist/index.js"
-hk hooks install && hk doctor             # puis redémarre Claude Code ; dans Codex, tape /hooks
-hk policy trust                           # accepte ton webhook actuel, sinon il ne reçoit plus rien
-hk policy test -- "terraform apply"        # montre la décision, n'exécute rien
-node scripts/attack-sim/run.mjs           # rejoue les attaques simulées
+open site/index.html site/demo.mp4
+node scripts/intrusion/run.mjs            # les 22 attaques, sur une machine simulée
+hk governor shims install && hk governor init && hk governor apply   # observe, ne bloque rien
+hk hooks install && hk doctor             # puis redémarre Claude Code
 hk serve                                  # tableau de bord
 ```
 
-Pour revenir en arrière : `git switch chore/refresh-2026-12 && pnpm install && pnpm build`, puis réinstalle les hooks.
+Pour tout retirer : `hk hooks uninstall && hk governor shims remove`.

@@ -38,6 +38,21 @@ Codex runs the hooks only after you trust them with `/hooks`.
 | `hawkeye mcp-tools`                     | See the MCP tools held back, and accept them                            |
 | `hawkeye shield scan`                   | Look for known malicious packages in the lockfile                       |
 
+### Govern the infrastructure
+
+| Command                                | Purpose                                                              |
+| -------------------------------------- | -------------------------------------------------------------------- |
+| `hawkeye governor shims install`       | Stand in front of kubectl, terraform, tofu, aws, gcloud, az and helm |
+| `hawkeye governor init`, `apply`       | Write `hawkeye.yaml`, put it in force. It observes first             |
+| `hawkeye governor lint`, `simulate`    | Check the file, compare it with the commands already seen            |
+| `hawkeye governor history`, `rollback` | Older policies                                                       |
+| `hawkeye governor keygen`, `sign`      | Policies signed for other machines, with `trust-signer` there        |
+| `hawkeye governor slack`               | Ask the approvers on Slack                                           |
+| `hawkeye run -- <agent>`               | Start an agent behind the shims. `--agent`, `--intent`               |
+| `hawkeye approvers add <name>`         | A person who can approve, with a code                                |
+| `hawkeye freeze`, `unfreeze`           | Block every change, let agents read                                  |
+| `hawkeye journal`                      | What happened. `incident <n>`, `export`, `verify`                    |
+
 ### Watch
 
 | Command                        | Purpose                                                    |
@@ -49,6 +64,9 @@ Codex runs the hooks only after you trust them with `/hooks`.
 | `hawkeye audit export`         | `--format jsonl\|ocsf\|otlp`                               |
 | `hawkeye service install`      | Keep the monitor running (macOS, Linux)                    |
 | `hawkeye monitor --test-alert` | Send a test to every alert target                          |
+| `hawkeye honeytokens plant`    | Fake credentials that stop the session that reads them     |
+| `hawkeye inventory`            | What changed on this machine since you accepted it         |
+| `hawkeye inspect-app <app>`    | What a macOS application contains, without running it      |
 
 ### Sessions
 
@@ -69,24 +87,27 @@ Commands that lower the protection refuse to run from inside an agent.
 
 ## Files
 
-| Path                     | Content                                       |
-| ------------------------ | --------------------------------------------- |
-| `.hawkeye/config.json`   | Rules and settings of the project             |
-| `.hawkeye/policies.yml`  | The same rules, if you prefer YAML            |
-| `.hawkeye/traces.db`     | Recorded sessions                             |
-| `~/.hawkeye/policy.json` | Rules, alerts and retention for this user     |
-| `~/.hawkeye/guard.db`    | Audit log, approvals, stops, dashboard access |
+| Path                     | Content                                             |
+| ------------------------ | --------------------------------------------------- |
+| `.hawkeye/config.json`   | Rules and settings of the project                   |
+| `.hawkeye/policies.yml`  | The same rules, if you prefer YAML                  |
+| `.hawkeye/traces.db`     | Recorded sessions                                   |
+| `~/.hawkeye/policy.json` | Rules, alerts and retention for this user           |
+| `~/.hawkeye/guard.db`    | Audit log, approvals, stops, dashboard access       |
+| `hawkeye.yaml`           | Infrastructure policy, without effect until applied |
+| `~/.hawkeye/shims/`      | The shims                                           |
 
 ## Environment
 
-| Variable                 | Effect                                                      |
-| ------------------------ | ----------------------------------------------------------- |
-| `HAWKEYE_HOME`           | Another folder than `~/.hawkeye`                            |
-| `HAWKEYE_ORG_POLICY`     | Another path for the organisation file                      |
-| `HAWKEYE_OSV=off`        | Never send package names to OSV.dev                         |
-| `HAWKEYE_SMTP_URL`       | Mail server for e-mail alerts, `smtps://user:password@host` |
-| `HAWKEYE_REMOTE_MODEL=1` | Allow an Ollama or LM Studio address outside your network   |
-| `HAWKEYE_LOG_LEVEL`      | `debug`, `info`, `warn` or `error`                          |
+| Variable                                             | Effect                                                      |
+| ---------------------------------------------------- | ----------------------------------------------------------- |
+| `HAWKEYE_HOME`                                       | Another folder than `~/.hawkeye`                            |
+| `HAWKEYE_ORG_POLICY`                                 | Another path for the organisation file                      |
+| `HAWKEYE_OSV=off`                                    | Never send package names to OSV.dev                         |
+| `HAWKEYE_SLACK_BOT_TOKEN`, `HAWKEYE_SLACK_APP_TOKEN` | For `governor slack`                                        |
+| `HAWKEYE_SMTP_URL`                                   | Mail server for e-mail alerts, `smtps://user:password@host` |
+| `HAWKEYE_REMOTE_MODEL=1`                             | Allow an Ollama or LM Studio address outside your network   |
+| `HAWKEYE_LOG_LEVEL`                                  | `debug`, `info`, `warn` or `error`                          |
 
 ## License
 

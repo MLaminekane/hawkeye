@@ -11,4 +11,14 @@
   - [x] Authentification, rôles et vue Sécurité du tableau de bord
 - [x] Phase 5 : attaques, charge, audit de sécurité, README, [REPORT.md](REPORT.md)
 
+## Gouverneur et boîte noire (28 décembre)
+
+- [x] Réparer le dépôt après sa suppression
+- [x] Phase 0 : page, vidéo, entretiens, critères ([docs/PHASE-0.md](docs/PHASE-0.md))
+- [x] Phase 1 : shims, aperçu, approbation, politique, gel, journal signé, Slack
+- [x] Phase 2, en partie : pièges, inventaire, inspection d'applications
+- [x] Vingt scénarios d'intrusion en CI ([docs/INTRUSION.md](docs/INTRUSION.md))
+- [ ] Essai avec un vrai cluster, un vrai compte et un vrai Slack
+- [ ] Passerelle réseau, noyau, serveur d'équipe, assistance IA : [docs/PLAN.md](docs/PLAN.md)
+
 Non fait : voir la partie 4 de [REPORT.md](REPORT.md).

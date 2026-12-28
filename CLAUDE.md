@@ -7,6 +7,7 @@ Guidance for Claude Code when working in this repository.
 Hawkeye checks what AI agents are about to do, blocks the dangerous part and records the rest.
 
 - protection engine: allow, ask or deny, before a tool call runs
+- governor: shims in front of kubectl, terraform, aws and others, with preview, approval and freeze
 - tamper-evident audit log, approvals, emergency stop
 - session recording, replay, drift, cost, root cause
 - MCP proxy, CI report, alerts, OCSF and OpenTelemetry export
@@ -19,6 +20,8 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/core`: protection engine and state (`src/protection`), recorder, interceptors, drift, SQLite
 - `packages/cli`: commands, hook, MCP proxy and server, monitor, dashboard server
 - `packages/dashboard`: React and Vite, served by `hawkeye serve`
+- `site`: landing page and demo video. Nothing publishes them
+- `scripts/intrusion`: attack scenarios on a simulated machine, `lab.mjs` builds it. `scripts/demo`: records and films the demo
 - `scripts/attack-sim`: simulated attacks sent to the real hook. `scripts/load-test.mjs`: many agents at once
 
 ## Most Important Files
@@ -32,6 +35,9 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/cli/src/commands/hook-handler.ts`, `packages/cli/src/hook/`: what agents call
 - `packages/cli/src/hook-config.ts`: the hooks written in the settings of the agents
 - `packages/cli/src/server/`: dashboard API, access and roles, live updates
+- `packages/core/src/governor/classify.ts`, `policy.ts`: what an infrastructure command does, and what `hawkeye.yaml` says about it
+- `packages/cli/src/governor/shim.ts`: what runs in place of the tool. `place.ts` finds the cluster or account, `look.ts` makes the preview
+- `packages/core/src/governor/journal.ts`: signed export. `scripts/verify-journal.mjs` checks it without our code: change both
 - `packages/cli/src/monitor.ts`, `alerts.ts`: background work
 - `packages/cli/src/config.ts`: project settings
 - `packages/cli/src/interactive.ts`: terminal interface
@@ -44,7 +50,8 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 2. `Guard` loads the policy and the state of the session, then asks `evaluate()`.
 3. The answer goes back to the agent. Anything but a plain allow goes into the audit log.
 4. After the tool, the event is stored in `.hawkeye/traces.db` and the result is scanned for injections.
-5. `hawkeye serve` and `hawkeye monitor` read both databases.
+5. A governed tool runs through its shim: classify, find the place, apply the policy, preview, ask, run, record. The hook leaves the decision to the shim only when it has seen that shim in this session and the policy enforces.
+6. `hawkeye serve` and `hawkeye monitor` read both databases.
 
 Two databases, two purposes: `.hawkeye/traces.db` belongs to the project, `~/.hawkeye/guard.db` holds what a project or an agent must not control.
 
@@ -55,6 +62,7 @@ Two databases, two purposes: `.hawkeye/traces.db` belongs to the project, `~/.ha
 - A project file can make the policy stricter, never weaker, unless a person trusted it.
 - Text from an agent, a tool or a project is hostile. No shell with a value in it: use `execFile` with a list of arguments.
 - A command that lowers the protection uses the people-only check, so an agent cannot run it.
+- A destructive, exposing or unknown infrastructure command can never be allowed by a policy without a person.
 - Redact secrets before storing or sending text.
 - Say what is only detected. Never write that Hawkeye blocks everything.
 
@@ -64,7 +72,10 @@ After a change to the engine, run both lists and report both numbers:
 pnpm build
 node scripts/attack-sim/run.mjs
 node scripts/attack-sim/run.mjs --corpus scripts/attack-sim/heldout.mjs
+node scripts/intrusion/run.mjs --report docs/INTRUSION.md
 ```
+
+`expected` in a scenario is what this version does. A missed one stays in the report with its reason.
 
 Do not correct a list to make it pass. A new kind of attack goes into the list with the fix.
 

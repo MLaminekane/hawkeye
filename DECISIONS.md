@@ -60,3 +60,21 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 ## Blocages rencontrés
 
 34. **Huit fichiers supprimés plus tard.** Un contrôle de sécurité de Claude Code avait refusé la suppression des anciens modules de `packages/core/src/guardrails`. Elle a été faite après ton accord.
+
+## Gouverneur (28 décembre)
+
+35. **TypeScript pour les shims, pas Go.** Go démarrerait plus vite, mais il faudrait réécrire et retester l'analyse des commandes, la base et le journal, et garder deux versions identiques. Mesuré : 60 ms ajoutées à une lecture. À revoir si un pilote s'en plaint.
+36. **Une seconde couche, un seul état.** Le hook juge la commande, le shim juge l'infrastructure. Les deux lisent la même base, le même gel et les mêmes approbations. Le hook laisse la décision au shim seulement s'il l'a déjà vu dans cette session et que la politique bloque.
+37. **Observation par défaut.** `governor init` écrit `mode: observe`. Bloquer est un choix, après avoir vu ce que ça changerait (`governor simulate`).
+38. **La politique appartient à la machine, pas au projet.** `hawkeye.yaml` n'a aucun effet avant `governor apply`, réservé à une personne. Elle est scellée dans la base : modifiée ou retirée, les règles strictes s'appliquent.
+39. **Aucune politique ne peut autoriser en silence** une commande destructrice, une exposition ou une commande incomprise. Un lieu inconnu compte comme la production.
+40. **Terraform applique le plan approuvé**, pas un nouveau plan calculé après l'accord.
+41. **Deux personnes en production seulement quand deux existent.** Sinon la règle bloquerait tout pour une personne seule. `governor status` le dit.
+42. **Le journal se vérifie sans Hawkeye.** `scripts/verify-journal.mjs` n'utilise aucun de nos modules. L'export est signé avec une clé publique, contrairement au journal local.
+43. **Les échecs restent dans la suite.** Un scénario manqué garde son verdict et sa raison. La CI échoue si le résultat change, dans un sens ou dans l'autre.
+44. **La liste d'attente ouvre un ticket GitHub public**, et la page le dit. Un faux formulaire aurait été pire.
+45. **Pas de formule Homebrew** : elle a besoin de l'empreinte d'un paquet publié. En inventer une ne servirait à rien.
+
+## Retrouvé après la suppression du dépôt
+
+46. **`scripts/ensure-pnpm.test.cjs` n'avait jamais été commité.** `pnpm test` échouait donc sur tout clone neuf. Réécrit, et l'option `--install`, que le script ignorait, est retirée.

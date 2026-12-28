@@ -227,7 +227,10 @@ function Request({ item }: { item: Approval }) {
               )}
             </div>
             <p className="text-xs text-hawk-text2">
-              It covers this exact action only. Then tell the agent to try again.
+              It covers this exact action only.{' '}
+              {detail
+                ? 'The command goes on by itself if it still waits. Otherwise, tell the agent to try again.'
+                : 'Then tell the agent to try again.'}
             </p>
           </>
         )}

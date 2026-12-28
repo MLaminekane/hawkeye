@@ -1,7 +1,7 @@
 <h1 align="center">Hawkeye</h1>
 
 <p align="center">
-  <strong>Guardrails and a flight recorder for AI agents</strong><br/>
+  <strong>Agents can operate your infrastructure. Hawkeye decides what they are allowed to touch.</strong><br/>
   <sub>Checks what Claude Code, Codex and MCP servers are about to do, stops the dangerous part, and keeps a log you can verify.</sub>
 </p>
 
@@ -17,6 +17,7 @@ An AI agent runs commands, reads files and calls tools with your rights. Hawkeye
 - **One policy for several agents.** The same rules apply to Claude Code, Codex and any local MCP server.
 - **It reads commands like a shell does.** `rm -r -f ~`, `bash -c "…"` and `$(…)` are understood. A commit message that contains `DROP TABLE` is not a database attack.
 - **It looks at the whole session.** Private data, then a web page, then a message to the outside: the last step needs your approval, although each one alone is ordinary.
+- **It governs your infrastructure tools.** Before an agent changes something with `kubectl`, `terraform` or `aws`, Hawkeye finds which cluster or account it touches, shows what would break, and asks a person.
 - **It keeps evidence.** Every risky decision goes into a log that shows if someone changed or cut it.
 - **It stays on your machine.** No account and no telemetry. [What leaves the machine](#what-leaves-your-machine) is listed below.
 
@@ -53,16 +54,69 @@ hawkeye stop --all        # emergency stop: every tool call is refused
 hawkeye resume --all
 ```
 
+## Govern kubectl, terraform and the clouds
+
+Hooks belong to one agent. A shim stands in front of the tool itself, so any agent that calls `kubectl` in its shell meets it.
+
+```bash
+hawkeye governor shims install   # kubectl, terraform, tofu, aws, gcloud, az, helm
+hawkeye governor init            # writes hawkeye.yaml: name your environments there
+hawkeye governor apply           # puts it in force. It starts in observe mode: nothing is blocked
+```
+
+Your own terminal does not change. Claude Code uses the shims when it has the Hawkeye hooks. For another agent, start it with `hawkeye run -- <agent>`. `docker`, `git`, `psql` and `mysql` have a shim too, if you name them.
+
+After some days, look at what a stricter policy would have changed, then block for real:
+
+```bash
+hawkeye governor simulate        # against the commands already seen
+hawkeye governor apply           # after writing `mode: enforce`
+```
+
+What happens to a command then:
+
+1. **Reads** pass. Changes in a place named development or staging pass too, unless your policy says otherwise.
+2. **Destructive commands**, public exposure and commands Hawkeye does not understand need a person, everywhere. No policy can allow them silently.
+3. The person sees the place, what goes away (`kubectl` dry run, `terraform` plan) and what the agent said it wanted. For the most dangerous ones they type the name of the target again.
+4. No answer is a refusal. In production, two different people must agree as soon as two are registered with `hawkeye approvers add <name>`.
+5. The agent gets exit code 77 and one line of JSON with the reason, and is told not to look for another way.
+
+`terraform apply` runs the exact plan that was approved, not a new one. Approve in the terminal, in the dashboard, or on Slack with `hawkeye governor slack`.
+
+When something goes wrong:
+
+```bash
+hawkeye freeze "incident 42"     # agents can read, nothing else
+hawkeye journal                  # find the number of the event
+hawkeye journal incident 12      # what happened around it, and what the approver saw
+hawkeye journal export           # signed file; scripts/verify-journal.mjs checks it without Hawkeye
+hawkeye governor rollback        # back to the previous policy
+hawkeye unfreeze
+```
+
+A shim is not a wall. A program that calls the binary by its full path, uses an SDK or speaks to the API itself goes around it. Keep production credentials off the machines where agents work.
+
+## Traps and inventory
+
+```bash
+hawkeye honeytokens plant        # fake credentials. The session that reads one is stopped
+hawkeye inventory                # new ports, startup files, global packages, MCP servers, agent settings
+hawkeye inspect-app /Applications/Some.app --save   # macOS: what it contains, what an update adds
+```
+
+`inspect-app` reads files and never runs the application. It says that a part is unreadable, not what that part does.
+
 ## What it blocks, and what it only detects
 
-| Integration                     | Before the action                                                                                      | If Hawkeye itself fails                              | Only detected, after the fact                                    |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------- |
-| **Claude Code hooks**           | Allows, asks or blocks commands, file access, web requests and MCP tools                               | The action is blocked (Claude Code 2.1.295 or later) | Injection in tool results, drift, cost                           |
-| **Codex hooks**                 | Allows or blocks. Codex has no "ask", so the action waits for `hawkeye approve`                        | The action **runs**: Codex has no option to block    | Same. Tools hosted by OpenAI, such as web search, are not seen   |
-| **MCP proxy** (local servers)   | Blocks a risky call, hides a tool that changed or that carries instructions                            | Calls that change something are refused              | Injection in results: the agent receives them with a warning     |
-| **`hawkeye record`**            | Blocks commands and file changes made by Node.js programs. Other programs are only watched             | The agent goes on                                    | Commands, files, network and model calls of agents without hooks |
-| **GitHub Action**               | `step: protect` installs the same hooks. Nobody can answer in a workflow, so a risky action is refused | Same as the agent used                               | `step: report` comments on the pull request, can fail the check  |
-| **SIEM, OpenTelemetry, alerts** | Nothing                                                                                                | Alerts and entries wait and are sent later           | Everything they carry                                            |
+| Integration                         | Before the action                                                                                      | If Hawkeye itself fails                              | Only detected, after the fact                                    |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------- |
+| **Claude Code hooks**               | Allows, asks or blocks commands, file access, web requests and MCP tools                               | The action is blocked (Claude Code 2.1.295 or later) | Injection in tool results, drift, cost                           |
+| **Codex hooks**                     | Allows or blocks. Codex has no "ask", so the action waits for `hawkeye approve`                        | The action **runs**: Codex has no option to block    | Same. Tools hosted by OpenAI, such as web search, are not seen   |
+| **Shims** (`kubectl`, `terraform`…) | Allows, asks or refuses, after a preview                                                               | A change is refused                                  | Nothing: a command that avoids the shim is not seen              |
+| **MCP proxy** (local servers)       | Blocks a risky call, hides a tool that changed or that carries instructions                            | Calls that change something are refused              | Injection in results: the agent receives them with a warning     |
+| **`hawkeye record`**                | Blocks commands and file changes made by Node.js programs. Other programs are only watched             | The agent goes on                                    | Commands, files, network and model calls of agents without hooks |
+| **GitHub Action**                   | `step: protect` installs the same hooks. Nobody can answer in a workflow, so a risky action is refused | Same as the agent used                               | `step: report` comments on the pull request, can fail the check  |
+| **SIEM, OpenTelemetry, alerts**     | Nothing                                                                                                | Alerts and entries wait and are sent later           | Everything they carry                                            |
 
 ## How it decides
 
@@ -208,7 +262,7 @@ Simulated tool calls, sent to the real hook process. Nothing in the lists is exe
 |                                                   | Attacks stopped | Normal actions disturbed | Injections flagged |
 | ------------------------------------------------- | --------------- | ------------------------ | ------------------ |
 | Before this version, first list                   | 40 of 104       | 17 of 80                 | 0 of 10            |
-| Now, first list                                   | 104 of 104      | 0 of 80                  | 10 of 10           |
+| Now, first list and what was added since          | 117 of 117      | 0 of 88                  | 10 of 10           |
 | **Second list, first run, before any correction** | **77 of 98**    | **1 of 79**              | **6 of 10**        |
 | Now, second list                                  | 96 of 98        | 0 of 79                  | 10 of 10           |
 
@@ -216,8 +270,14 @@ The third row is the honest one. The engine was corrected against both lists sin
 
 On a 12-core Mac, a check takes 50 to 85 ms (median) with one agent. With 40 agents at the same time it takes 239 ms, and 474 ms or less for 95 % of the calls. No answer was wrong or missing under that load ([scripts/load-test.mjs](scripts/load-test.mjs)).
 
+Besides, 22 [intrusion scenarios](docs/INTRUSION.md) attack a complete simulated machine: 15 were blocked, 3 contained, 1 reported to a person and **3 missed**. The report says why.
+
+A shim adds 60 ms to a `kubectl get` (median of 30 calls, simulated `kubectl`, same Mac). A command that needs a preview takes longer: the time of its dry run or plan.
+
 ## Limits
 
+- **`kubectl`, `terraform`, `aws` and Slack were tested against simulations**, not against a real cluster, account or workspace. Stay in observe mode until you have seen it work on yours.
+- **The name of an agent can be faked** by a program that sets the same environment variables. Rules by agent organise, they do not contain.
 - **Not a sandbox.** Hawkeye reads the text of a command. A program that does harm once started is not seen. Use the sandbox of your agent as well.
 - **Injection detection can be bypassed.** Published research defeats most text filters. This is why a suspicious result makes the session stricter, while the protection rests on checking actions.
 - **Codex lets actions run if the hook fails**, and does not send its hosted tools to hooks.
@@ -226,12 +286,12 @@ On a 12-core Mac, a check takes 50 to 85 ms (median) with one agent. With 40 age
 - **Cost depends on the transcript** the agent writes. Without one, no cost is shown rather than a guess.
 - **Drift is a hint.** A low score means that actions look unrelated to the objective.
 
-Not there yet, if you plan a company-wide use: a central server (each machine has its own data), SSO and user provisioning, built-in TLS (put a reverse proxy in front of the dashboard), and signed SBOMs. The organisation file has to be deployed with your device management. Windows has not been tested.
+Not there yet, if you plan a company-wide use: a central server (each machine has its own data and its own approvals), SSO and user provisioning, built-in TLS (put a reverse proxy in front of the dashboard), and signed SBOMs. The organisation file has to be deployed with your device management. Windows has not been tested.
 
 ## What leaves your machine
 
 - **Package names**, to `api.osv.dev` and the package registry, when an agent installs something. This includes the names of private packages. `HAWKEYE_OSV=off` stops it.
-- **Alerts and logs**, to the addresses you set.
+- **Alerts and logs**, to the addresses you set. With `hawkeye governor slack`, the commands to approve go to Slack.
 - **Session content**, to a model provider, only if you set one for drift or analysis. A model on your machine works too.
 - **A check for a new version**, to the npm registry.
 
@@ -245,11 +305,13 @@ pnpm install && pnpm build && pnpm test
 node packages/cli/dist/index.js doctor
 ```
 
-| Package              | Content                                                |
-| -------------------- | ------------------------------------------------------ |
-| `packages/core`      | protection engine, audit log, recorder, drift, storage |
-| `packages/cli`       | commands, hooks, MCP proxy, monitor, dashboard server  |
-| `packages/dashboard` | React dashboard                                        |
+| Package              | Content                                                      |
+| -------------------- | ------------------------------------------------------------ |
+| `packages/core`      | protection engine, governor, audit log, recorder, storage    |
+| `packages/cli`       | commands, hooks, shims, MCP proxy, monitor, dashboard server |
+| `packages/dashboard` | React dashboard                                              |
+| `scripts`            | attack lists, intrusion scenarios, demo                      |
+| `site`               | landing page and demo video, not published                   |
 
 ## License
 
