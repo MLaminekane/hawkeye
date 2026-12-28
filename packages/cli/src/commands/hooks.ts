@@ -1,239 +1,153 @@
-/**
- * hawkeye hooks install   — Configure Claude Code hooks for automatic event capture
- * hawkeye hooks status    — Check if hooks are installed
- * hawkeye hooks uninstall — Remove Hawkeye hooks from Claude Code settings
- */
+/** hawkeye hooks install | status | uninstall | print */
 
-import { Command } from 'commander';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import chalk from 'chalk';
+import { Command, Option } from 'commander';
+import {
+  buildHookConfig,
+  hookFile,
+  hookProgram,
+  hookStates,
+  installHooks,
+  readSettings,
+  removeHooks,
+  writeSettings,
+  type HookScope,
+  type HookTarget,
+} from '../hook-config.js';
 
-const compareCommands = (left: Command, right: Command) => left.name().localeCompare(right.name());
-
-function getClaudeSettingsPath(): string {
-  return join(process.cwd(), '.claude', 'settings.json');
+interface Options {
+  target: 'claude' | 'codex' | 'all';
+  scope: HookScope;
+  local?: boolean;
+  guardrailsOnly?: boolean;
 }
 
-function getLocalClaudeSettingsPath(): string {
-  return join(process.cwd(), '.claude', 'settings.local.json');
-}
+const targetOption = (): Option =>
+  new Option('--target <target>', 'agent to configure')
+    .choices(['claude', 'codex', 'all'])
+    .default('all');
+const scopeOption = (): Option =>
+  new Option('--scope <scope>', 'project (shared through git), local, or user (every project)')
+    .choices(['project', 'local', 'user'])
+    .default('project');
 
-function readSettings(filePath: string): Record<string, unknown> {
-  if (!existsSync(filePath)) return {};
+const targets = ({ target }: Options): HookTarget[] =>
+  target === 'all' ? ['claude', 'codex'] : [target];
+
+function attempt(action: () => void): void {
   try {
-    return JSON.parse(readFileSync(filePath, 'utf-8'));
-  } catch {
-    return {};
+    action();
+  } catch (error) {
+    console.error(chalk.red(`  ${(error as Error).message}`));
+    process.exitCode = 1;
   }
 }
 
-function writeSettings(filePath: string, settings: Record<string, unknown>): void {
-  const dir = join(filePath, '..');
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  writeFileSync(filePath, JSON.stringify(settings, null, 2) + '\n');
+/** Older versions wrote a block in `.codex/config.toml` that names tools that no longer exist. */
+function removeOldCodexBlock(): string | null {
+  const file = join(process.cwd(), '.codex', 'config.toml');
+  if (!existsSync(file)) return null;
+  const content = readFileSync(file, 'utf8');
+  const next = content.replace(
+    /\n?# >>> hawkeye codex integration >>>[\s\S]*?# <<< hawkeye codex integration <<<\n?/,
+    '\n',
+  );
+  if (next === content) return null;
+  writeFileSync(file, next.trim() ? `${next.trim()}\n` : '');
+  return file;
 }
 
-// Resolve the hawkeye binary path (works with npm link, global install, etc.)
-function getHawkeyeBin(): string {
-  // Use the same binary that's currently running
-  const argv0 = process.argv[1];
-  if (argv0 && argv0.includes('hawkeye')) {
-    // Running as `hawkeye` — use the binary name directly
-    return 'hawkeye';
-  }
-  // Fallback: use node + script path
-  return `node ${argv0}`;
-}
+const install = new Command('install')
+  .description('check every tool call before it runs, and record it')
+  .addOption(targetOption())
+  .addOption(scopeOption())
+  .option('--local', 'same as --scope local')
+  .option('--guardrails-only', 'check tool calls without recording sessions')
+  .action((options: Options) =>
+    attempt(() => {
+      const scope = options.local ? 'local' : options.scope;
+      console.log('');
+      for (const target of targets(options)) {
+        const file = installHooks(target, scope, options);
+        console.log(`  ${chalk.green('●')} ${target}: ${chalk.cyan(file)}`);
+      }
+      const cleaned = options.target !== 'claude' ? removeOldCodexBlock() : null;
+      if (cleaned) {
+        console.log(chalk.dim(`  Old Hawkeye block removed from ${cleaned}.`));
+        console.log(chalk.dim('  For the MCP tools: codex mcp add hawkeye -- hawkeye mcp'));
+      }
+      console.log('');
+      console.log('  Restart the agent, then check with `hawkeye doctor`.');
+      if (options.target !== 'claude')
+        console.log(
+          chalk.yellow('  Codex runs a hook only after you trust it: type /hooks in Codex.'),
+        );
+      console.log('');
+    }),
+  );
 
-function buildHookConfig(guardrailsOnly?: boolean) {
-  const bin = getHawkeyeBin();
+const uninstall = new Command('uninstall')
+  .description('remove the hooks of Hawkeye and keep the others')
+  .addOption(targetOption())
+  .addOption(scopeOption())
+  .option('--local', 'same as --scope local')
+  .action((options: Options) =>
+    attempt(() => {
+      for (const target of targets(options)) {
+        const file = hookFile(target, options.local ? 'local' : options.scope);
+        if (!existsSync(file)) continue;
+        const settings = readSettings(file);
+        const removed = removeHooks(settings);
+        if (removed > 0) writeSettings(file, settings);
+        console.log(`  ${target}: ${removed} hooks removed from ${chalk.cyan(file)}`);
+      }
+      if (options.target !== 'claude') removeOldCodexBlock();
+    }),
+  );
 
-  const config: Record<
-    string,
-    Array<{ matcher: string; hooks: Array<{ type: string; command: string }> }>
-  > = {
-    PreToolUse: [
-      {
-        matcher: '',
-        hooks: [
-          {
-            type: 'command',
-            command: `${bin} hook-handler --event PreToolUse`,
-          },
-        ],
-      },
-    ],
-  };
-
-  if (!guardrailsOnly) {
-    config.PostToolUse = [
-      {
-        matcher: '',
-        hooks: [
-          {
-            type: 'command',
-            command: `${bin} hook-handler --event PostToolUse`,
-          },
-        ],
-      },
-    ];
-    config.Stop = [
-      {
-        matcher: '',
-        hooks: [
-          {
-            type: 'command',
-            command: `${bin} hook-handler --event Stop`,
-          },
-        ],
-      },
-    ];
-  }
-
-  return config;
-}
-
-function isHawkeyeHook(hook: Record<string, unknown>): boolean {
-  const cmd = String(hook.command || '');
-  return cmd.includes('hawkeye') && cmd.includes('hook-handler');
-}
-
-const installCommand = new Command('install')
-  .description('Install Claude Code hooks for automatic event capture & guardrails')
-  .option('--local', 'Write to settings.local.json instead of settings.json')
-  .option('--guardrails-only', 'Only install PreToolUse guardrail hooks')
-  .action((options) => {
-    const settingsPath = options.local ? getLocalClaudeSettingsPath() : getClaudeSettingsPath();
-
-    const settings = readSettings(settingsPath);
-    const hookConfig = buildHookConfig(options.guardrailsOnly);
-
-    // Merge with existing hooks (don't overwrite non-Hawkeye hooks)
-    const existing = (settings.hooks || {}) as Record<string, unknown[]>;
-
-    for (const [eventType, newHooks] of Object.entries(hookConfig)) {
-      const existingForType = (existing[eventType] || []) as Array<Record<string, unknown>>;
-
-      // Remove any existing Hawkeye hooks
-      const filtered = existingForType.filter((entry) => {
-        const entryHooks = (entry.hooks || []) as Array<Record<string, unknown>>;
-        return !entryHooks.some(isHawkeyeHook);
-      });
-
-      // Add our hooks
-      filtered.push(...(newHooks as Array<Record<string, unknown>>));
-      existing[eventType] = filtered;
-    }
-
-    settings.hooks = existing;
-    writeSettings(settingsPath, settings);
-
-    console.log('');
-    console.log(chalk.green('  Hawkeye hooks installed'));
-    console.log(chalk.dim('  ─'.repeat(25)));
-    console.log(`  ${chalk.dim('Config:')} ${chalk.cyan(settingsPath)}`);
-    console.log('');
-
-    console.log(
-      `  ${chalk.green('●')} ${chalk.bold('PreToolUse')}   — Guardrails block dangerous actions`,
-    );
-    if (!options.guardrailsOnly) {
-      console.log(
-        `  ${chalk.green('●')} ${chalk.bold('PostToolUse')}  — Records actions + LLM cost estimation`,
-      );
-      console.log(
-        `  ${chalk.green('●')} ${chalk.bold('Stop')}         — Closes session with drift score`,
-      );
+const status = new Command('status')
+  .description('show which hooks are installed for this project')
+  .option('--json', 'print JSON')
+  .action(({ json }: { json?: boolean }) => {
+    const states = hookStates();
+    if (json) {
+      console.log(JSON.stringify(states, null, 2));
+      return;
     }
     console.log('');
-    console.log(
-      chalk.dim(
-        '  Captures: commands, file ops, git operations, errors, LLM costs, drift detection',
-      ),
-    );
-    console.log(chalk.dim('  Guards:   .env, *.pem, *.key | rm -rf, sudo rm, DROP TABLE'));
-    console.log('');
-    console.log(chalk.dim('  Sessions auto-created per Claude Code session.'));
-    console.log(chalk.dim('  View: hawkeye serve'));
+    for (const target of ['claude', 'codex'] as const) {
+      const active = states.filter((s) => s.target === target && (s.guards || s.problem));
+      if (active.length === 0) console.log(`  ${chalk.dim('○')} ${target}: not installed`);
+      for (const state of active) {
+        const details = [
+          state.guards ? 'checks before' : null,
+          state.records ? 'records after' : null,
+          state.guards && target === 'claude' && !state.failsClosed
+            ? chalk.yellow('tools run if the hook fails, reinstall')
+            : null,
+          state.problem ? chalk.red(state.problem) : null,
+        ].filter(Boolean);
+        const dot = state.problem ? chalk.red('●') : chalk.green('●');
+        console.log(`  ${dot} ${target} (${state.scope}): ${details.join(', ')}`);
+      }
+    }
     console.log('');
   });
 
-const uninstallCommand = new Command('uninstall')
-  .description('Remove Hawkeye hooks from Claude Code settings')
-  .option('--local', 'Remove from settings.local.json')
-  .action((options) => {
-    const settingsPath = options.local ? getLocalClaudeSettingsPath() : getClaudeSettingsPath();
-
-    const settings = readSettings(settingsPath);
-    const hooks = (settings.hooks || {}) as Record<string, unknown[]>;
-
-    let removed = 0;
-    for (const [eventType, entries] of Object.entries(hooks)) {
-      const filtered = (entries as Array<Record<string, unknown>>).filter((entry) => {
-        const entryHooks = (entry.hooks || []) as Array<Record<string, unknown>>;
-        const hasHawkeye = entryHooks.some(isHawkeyeHook);
-        if (hasHawkeye) removed++;
-        return !hasHawkeye;
-      });
-      hooks[eventType] = filtered;
-
-      // Clean up empty arrays
-      if (filtered.length === 0) {
-        delete hooks[eventType];
-      }
-    }
-
-    if (Object.keys(hooks).length === 0) {
-      delete settings.hooks;
-    } else {
-      settings.hooks = hooks;
-    }
-
-    writeSettings(settingsPath, settings);
-
-    if (removed > 0) {
-      console.log(chalk.green(`  Removed ${removed} Hawkeye hook(s) from ${settingsPath}`));
-    } else {
-      console.log(chalk.dim('  No Hawkeye hooks found to remove.'));
-    }
+const print = new Command('print')
+  .description('print the hooks as JSON, for managed settings pushed by an administrator')
+  .addOption(targetOption().default('claude').choices(['claude', 'codex']))
+  .option('--program <command>', 'how to start hawkeye on the target machines', undefined)
+  .action(({ target, program }: { target: HookTarget; program?: string }) => {
+    const hooks = buildHookConfig(target, program ?? hookProgram('project'));
+    console.log(JSON.stringify({ hooks }, null, 2));
   });
 
-const statusCommand = new Command('status')
-  .description('Check if Hawkeye hooks are installed')
-  .action(() => {
-    const settingsPath = getClaudeSettingsPath();
-    const localPath = getLocalClaudeSettingsPath();
-
-    const checkFile = (path: string, label: string) => {
-      const settings = readSettings(path);
-      const hooks = (settings.hooks || {}) as Record<string, unknown[]>;
-      let found = 0;
-
-      for (const entries of Object.values(hooks)) {
-        for (const entry of entries as Array<Record<string, unknown>>) {
-          const entryHooks = (entry.hooks || []) as Array<Record<string, unknown>>;
-          if (entryHooks.some(isHawkeyeHook)) found++;
-        }
-      }
-
-      if (found > 0) {
-        console.log(`  ${chalk.green('●')} ${label}: ${found} hook(s) active`);
-      } else {
-        console.log(`  ${chalk.dim('○')} ${label}: no hooks`);
-      }
-    };
-
-    console.log('');
-    checkFile(settingsPath, 'settings.json');
-    checkFile(localPath, 'settings.local.json');
-    console.log('');
-  });
-
-export const hooksCommand = new Command('hooks').description(
-  'Manage Claude Code hooks integration',
-);
-
-[installCommand, statusCommand, uninstallCommand]
-  .sort(compareCommands)
-  .forEach((command) => hooksCommand.addCommand(command));
+export const hooksCommand = new Command('hooks')
+  .description('connect Hawkeye to Claude Code and Codex')
+  .addCommand(install)
+  .addCommand(print)
+  .addCommand(status)
+  .addCommand(uninstall);
