@@ -2,8 +2,9 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { CLI_ENTRY } from './guard.js';
+import { refusesAttack } from './hook-check.js';
 
 export type HookTarget = 'claude' | 'codex';
 /** `project` is shared through git, `local` is this project on this machine, `user` is every project. */
@@ -73,13 +74,11 @@ function shellQuote(value: string): string {
 
 /**
  * The absolute path cannot be replaced by another program placed earlier in PATH. A file shared
- * through git needs the plain name, because other machines have other paths.
+ * through git needs the plain name, because other machines have other paths. The name is only used
+ * if it protects: an older Hawkeye in PATH would check much less.
  */
 export function hookProgram(scope: HookScope): string {
-  const onPath = (process.env.PATH ?? '')
-    .split(delimiter)
-    .some((dir) => dir && existsSync(join(dir, 'hawkeye')));
-  return scope === 'project' && onPath
+  return scope === 'project' && refusesAttack('hawkeye')
     ? 'hawkeye'
     : `${shellQuote(getStableNodePath())} ${shellQuote(CLI_ENTRY)}`;
 }

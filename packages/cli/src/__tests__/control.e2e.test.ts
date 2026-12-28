@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer as createHttp, type Server } from 'node:http';
 import { createServer as createTcp, type AddressInfo, type Server as TcpServer } from 'node:net';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { GuardStore } from '@mklamine/hawkeye-core/protection';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -189,6 +189,37 @@ describe('hawkeye hooks', () => {
       state: 'ok',
       detail: 'a destructive command is refused',
     });
+    // The test of the hook leaves nothing behind.
+    expect(box.cli(['audit', 'verify']).stdout).toContain('0 entries');
+  });
+
+  it('does not rely on an older Hawkeye found in PATH', () => {
+    const bin = join(box.root, 'bin');
+    const old = join(bin, 'hawkeye');
+    mkdirSync(bin);
+    box.env.PATH = `${bin}${delimiter}${box.env.PATH}`;
+    const install = () => {
+      box.cli(['hooks', 'install', '--target', 'claude']);
+      return JSON.parse(readFileSync(settings(), 'utf8')).hooks.PreToolUse[0].hooks[0].command;
+    };
+    const hooks = () =>
+      JSON.parse(box.cli(['doctor', '--json']).stdout).find(
+        (c: { name: string }) => c.name === 'Hooks',
+      );
+
+    writeFileSync(old, `#!/bin/sh\nexec "${process.execPath}" "${CLI}" "$@"\n`, { mode: 0o755 });
+    expect(install()).toMatch(/^hawkeye /);
+    expect(hooks()).toMatchObject({ state: 'ok' });
+
+    writeFileSync(old, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    expect(hooks()).toMatchObject({ state: 'error' });
+    expect(install()).toContain(CLI);
+    expect(hooks()).toMatchObject({ state: 'ok' });
+
+    const edited = JSON.parse(readFileSync(settings(), 'utf8'));
+    edited.hooks.PreToolUse[0].hooks[0].command += ' || true';
+    writeFileSync(settings(), JSON.stringify(edited));
+    expect(hooks()).toMatchObject({ state: 'error' });
   });
 });
 

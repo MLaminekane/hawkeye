@@ -55,6 +55,8 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 31. **Les règles de fichiers couvrent tous les moyens de modifier.** En testant les exemples du README, j'ai vu que `rm -r infra` ou `git rm` passaient malgré une règle sur `infra/prod/**`. Corrigé, avec 24 cas testés.
 32. **Version laissée à 0.3.2.** Ces changements cassent des usages. Le numéro et la publication te reviennent.
 
+33. **`doctor` envoie une vraie commande destructrice au hook installé** et vérifie le refus. Avant, il lisait seulement le fichier : avec une ancienne version de `hawkeye` dans le PATH, comme sur ta machine, il disait que tout allait bien.
+
 ## Blocages rencontrés
 
-33. **Huit fichiers à supprimer par toi.** Un contrôle de sécurité de Claude Code a refusé la suppression des anciens modules de `packages/core/src/guardrails`. Ils ne sont plus exportés ni utilisés, leurs tests passent encore. La commande est dans REPORT.md.
+34. **Huit fichiers à supprimer par toi.** Un contrôle de sécurité de Claude Code a refusé la suppression des anciens modules de `packages/core/src/guardrails`. Ils ne sont plus exportés ni utilisés, leurs tests passent encore. La commande est dans REPORT.md.

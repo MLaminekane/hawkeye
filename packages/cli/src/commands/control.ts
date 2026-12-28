@@ -14,6 +14,7 @@ import {
   type ExportFormat,
 } from '@mklamine/hawkeye-core/protection';
 import { findProject, Guard, loadGuardConfig, version } from '../guard.js';
+import { hookProblem } from '../hook-check.js';
 import { hookStates } from '../hook-config.js';
 import { readSessions } from '../hook/sessions.js';
 import { monitorAlive } from '../monitor.js';
@@ -328,14 +329,13 @@ export async function diagnose(project: string): Promise<Check[]> {
     add('Hooks', 'error', 'No agent is checked here. Run `hawkeye hooks install`.');
   for (const state of guards) {
     const label = `${state.target} (${state.scope})`;
-    const file = /^'?(\/[^']+?)'? (?:'([^']+)'|(\S+)) hook-handler/.exec(state.command);
-    const missing = file && [file[1]!, file[2] ?? file[3]!].find((f) => !existsSync(f));
-    if (missing) add('Hooks', 'error', `${label}: ${missing} does not exist. Reinstall the hooks.`);
+    const problem = hookProblem(state.command);
+    if (problem) add('Hooks', 'error', `${label}: ${problem}.`);
     else if (state.target === 'codex')
       add('Hooks', 'warning', `${label}: Codex runs the tool if the hook fails, and needs /hooks`);
     else if (!state.failsClosed)
       add('Hooks', 'warning', `${label}: tools run if the hook fails. Reinstall the hooks.`);
-    else add('Hooks', 'ok', `${label}: checked, blocked if the hook fails`);
+    else add('Hooks', 'ok', `${label}: tested, blocks if the hook fails`);
   }
   for (const target of ['claude', 'codex'])
     if (guards.filter((s) => s.target === target).length > 1)
