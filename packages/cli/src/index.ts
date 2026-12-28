@@ -38,7 +38,6 @@ Commands:
   init              initialize Hawkeye in this repo
   inspect           inspect a session
   mcp               start the MCP server
-  memory            inspect session memory
   otel-export       export OpenTelemetry data
   policy            manage policies
   record            record a command

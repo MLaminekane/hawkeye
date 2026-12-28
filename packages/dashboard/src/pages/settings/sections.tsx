@@ -559,8 +559,8 @@ export function WebhooksSection({
         <div className="px-5 py-6 text-center">
           <p className="font-mono text-xs text-hawk-text3">No webhooks configured</p>
           <p className="mt-1 font-mono text-[10px] text-hawk-text3/60">
-            Add a webhook to receive Slack/Discord notifications for session, drift, and
-            autocorrect events
+            Add a webhook to receive Slack/Discord notifications for session, drift, and autocorrect
+            events
           </p>
         </div>
       ) : (

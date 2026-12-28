@@ -121,8 +121,6 @@ export interface RcaResult {
   confidence: 'high' | 'medium' | 'low';
 }
 
-// ─── Memory Diff types ───
-
 // ─── Incident / Intelligence types ───
 
 export interface IncidentData {

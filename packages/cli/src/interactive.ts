@@ -9,15 +9,8 @@ import chalk from 'chalk';
 import {
   Storage,
   analyzeRootCause,
-  extractMemories,
-  diffMemories,
-  detectHallucinations,
-  buildCumulativeMemory,
   type SessionRow,
   type EventRow,
-  type RcaResult,
-  type CausalStep,
-  type MemoryItem,
   DEFAULT_CLAUDE_MODEL,
   DEFAULT_DRIFT_MODELS,
 } from '@mklamine/hawkeye-core';
@@ -40,7 +33,6 @@ import {
   printBanner,
   printCommands,
   printSession,
-  timeAgo,
   tw,
 } from './interactive-display.js';
 import {
@@ -52,7 +44,7 @@ import {
   pickLocalProvider,
   type AgentDef,
 } from './interactive-models.js';
-import type { Key, LocalProviderState, SlashCommand } from './interactive-types.js';
+import type { Key, SlashCommand } from './interactive-types.js';
 import {
   loadPolicy,
   savePolicy,
@@ -507,8 +499,6 @@ async function executeCommand(cmd: string, dbPath: string, cwd: string): Promise
     await cmdFirewall(dbPath);
   } else if (c === 'analyze') {
     await cmdAnalyze(dbPath, cwd, args);
-  } else if (c === 'memory') {
-    await cmdMemory(dbPath, cwd, args);
   } else if (c === 'autocorrect') {
     await cmdAutocorrect(dbPath, cwd, args);
   } else if (c === 'ci') {
@@ -1835,312 +1825,6 @@ async function cmdAnalyze(dbPath: string, cwd: string, args: string): Promise<vo
   }
 
   console.log(`\n${hr2}\n`);
-}
-
-function loadOrExtractMem(storage: Storage, session: SessionRow): MemoryItem[] {
-  const cached = storage.getMemoryItems(session.id);
-  if (cached.ok && cached.value && cached.value.length > 0) {
-    return cached.value.map((r) => ({
-      id: r.id,
-      sessionId: r.session_id,
-      sequence: r.sequence,
-      timestamp: r.timestamp,
-      category: r.category as MemoryItem['category'],
-      key: r.key,
-      content: r.content,
-      evidence: r.evidence,
-      confidence: r.confidence as MemoryItem['confidence'],
-      supersedes: r.supersedes ?? undefined,
-      contradicts: r.contradicts ?? undefined,
-    }));
-  }
-
-  const eventsResult = storage.getEvents(session.id);
-  const events = (eventsResult.ok && eventsResult.value ? eventsResult.value : []).map((e) => ({
-    id: e.id,
-    sequence: e.sequence,
-    timestamp: e.timestamp,
-    type: e.type,
-    data: e.data,
-    drift_score: e.drift_score,
-    cost_usd: e.cost_usd,
-  }));
-
-  const memSession = {
-    id: session.id,
-    objective: session.objective,
-    agent: session.agent,
-    status: session.status,
-    started_at: session.started_at,
-    ended_at: session.ended_at,
-  };
-  const memories = extractMemories(memSession, events);
-
-  storage.upsertMemoryItems(
-    session.id,
-    memories.map((m) => ({
-      id: m.id,
-      session_id: m.sessionId,
-      sequence: m.sequence,
-      timestamp: m.timestamp,
-      category: m.category,
-      key: m.key,
-      content: m.content,
-      evidence: m.evidence,
-      confidence: m.confidence,
-      supersedes: m.supersedes ?? null,
-      contradicts: m.contradicts ?? null,
-    })),
-  );
-
-  return memories;
-}
-
-async function cmdMemory(dbPath: string, cwd: string, args: string): Promise<void> {
-  const storage = new Storage(dbPath);
-  const sessionsResult = storage.listSessions();
-  if (!sessionsResult.ok || !sessionsResult.value || sessionsResult.value.length === 0) {
-    console.log(chalk.yellow('  No sessions found.'));
-    storage.close();
-    return;
-  }
-
-  const parts = args.trim().split(/\s+/);
-  const sub = parts[0]?.toLowerCase() || '';
-
-  // /memory diff <sidA> <sidB>
-  if (sub === 'diff') {
-    const argA = parts[1] || '';
-    const argB = parts[2] || '';
-    const sA = argA
-      ? sessionsResult.value.find(
-          (s: SessionRow) => s.id === argA || (argA.length >= 4 && s.id.startsWith(argA)),
-        )
-      : sessionsResult.value[1]; // second most recent
-    const sB = argB
-      ? sessionsResult.value.find(
-          (s: SessionRow) => s.id === argB || (argB.length >= 4 && s.id.startsWith(argB)),
-        )
-      : sessionsResult.value[0]; // most recent
-
-    if (!sA || !sB) {
-      console.log(chalk.yellow('  Need two sessions. Usage: /memory diff <sessionA> <sessionB>'));
-      storage.close();
-      return;
-    }
-
-    const memA = loadOrExtractMem(storage, sA);
-    const memB = loadOrExtractMem(storage, sB);
-
-    const msA = {
-      id: sA.id,
-      objective: sA.objective,
-      agent: sA.agent,
-      status: sA.status,
-      started_at: sA.started_at,
-      ended_at: sA.ended_at,
-    };
-    const msB = {
-      id: sB.id,
-      objective: sB.objective,
-      agent: sB.agent,
-      status: sB.status,
-      started_at: sB.started_at,
-      ended_at: sB.ended_at,
-    };
-
-    const result = diffMemories(memA, memB, msA, msB);
-    const memBySession = new Map<string, MemoryItem[]>();
-    memBySession.set(sA.id, memA);
-    memBySession.set(sB.id, memB);
-    result.hallucinations = detectHallucinations(memBySession);
-
-    const w = tw();
-    const hr2 = o('─'.repeat(w));
-    console.log(`\n${hr2}`);
-    console.log(o('  Memory Diff'));
-    console.log(chalk.gray(`  A: ${sA.id.slice(0, 8)} — ${sA.objective.slice(0, 50)}`));
-    console.log(chalk.gray(`  B: ${sB.id.slice(0, 8)} — ${sB.objective.slice(0, 50)}`));
-    console.log(hr2);
-    console.log(chalk.white(`\n  ${result.summary}\n`));
-
-    if (result.learned.length > 0) {
-      console.log(chalk.green(`  LEARNED (${result.learned.length})`));
-      for (const item of result.learned.slice(0, 10))
-        console.log(chalk.green('    + ') + chalk.white(item.after?.content || ''));
-      console.log();
-    }
-    if (result.forgotten.length > 0) {
-      console.log(chalk.red(`  FORGOTTEN (${result.forgotten.length})`));
-      for (const item of result.forgotten.slice(0, 10))
-        console.log(chalk.red('    - ') + chalk.white(item.before?.content || ''));
-      console.log();
-    }
-    if (result.evolved.length > 0) {
-      console.log(chalk.hex('#f0a830')(`  EVOLVED (${result.evolved.length})`));
-      for (const item of result.evolved.slice(0, 5)) {
-        console.log(chalk.gray('    Before: ') + chalk.white(item.before?.content || ''));
-        console.log(chalk.hex('#f0a830')('    After:  ') + chalk.white(item.after?.content || ''));
-      }
-      console.log();
-    }
-    if (result.contradicted.length > 0) {
-      console.log(chalk.red.bold(`  CONTRADICTED (${result.contradicted.length})`));
-      for (const item of result.contradicted.slice(0, 5))
-        console.log(chalk.red('    ✗ ') + chalk.white(item.explanation));
-      console.log();
-    }
-    if (result.hallucinations.length > 0) {
-      console.log(chalk.magenta(`  HALLUCINATIONS (${result.hallucinations.length})`));
-      for (const h of result.hallucinations.slice(0, 5)) {
-        console.log(chalk.magenta('    ⚠ ') + chalk.white(`[${h.type}] ${h.claim.slice(0, 70)}`));
-        console.log(chalk.gray(`      ${h.evidence}`));
-      }
-      console.log();
-    }
-    console.log(`${hr2}\n`);
-    storage.close();
-    return;
-  }
-
-  // /memory hallucinations
-  if (sub === 'hallucinations') {
-    const memBySession = new Map<string, MemoryItem[]>();
-    for (const s of sessionsResult.value.slice(0, 20)) {
-      memBySession.set(s.id, loadOrExtractMem(storage, s));
-    }
-    const hallu = detectHallucinations(memBySession);
-    if (hallu.length === 0) {
-      console.log(chalk.green('  No hallucinations detected.'));
-    } else {
-      console.log(chalk.magenta(`\n  HALLUCINATIONS (${hallu.length})`));
-      for (const h of hallu) {
-        console.log(chalk.magenta('    ⚠ ') + chalk.white(`[${h.type}] ${h.claim.slice(0, 70)}`));
-        console.log(chalk.gray(`      ${h.evidence}`));
-        console.log(chalk.gray(`      Across ${h.occurrences.length} sessions`));
-      }
-    }
-    storage.close();
-    return;
-  }
-
-  // /memory <session-id> or /memory (show cumulative)
-  if (sub && sub !== 'cumulative') {
-    // Try to resolve as session ID
-    const session = sessionsResult.value.find(
-      (s: SessionRow) => s.id === sub || (sub.length >= 4 && s.id.startsWith(sub)),
-    );
-    if (session) {
-      const memories = loadOrExtractMem(storage, session);
-      const w = tw();
-      const hr2 = o('─'.repeat(w));
-      console.log(`\n${hr2}`);
-      console.log(
-        o('  Agent Memory') + chalk.gray(` — ${session.id.slice(0, 8)} — ${memories.length} items`),
-      );
-      console.log(hr2);
-
-      const byCat = new Map<string, MemoryItem[]>();
-      for (const m of memories) {
-        const list = byCat.get(m.category) || [];
-        list.push(m);
-        byCat.set(m.category, list);
-      }
-      for (const [cat, items] of byCat) {
-        const label: Record<string, string> = {
-          file_knowledge: 'Files',
-          error_lesson: 'Error Lessons',
-          correction: 'Corrections',
-          tool_pattern: 'Tool Patterns',
-          decision: 'Decisions',
-          dependency_fact: 'Dependencies',
-          api_knowledge: 'API Knowledge',
-        };
-        console.log(`\n  ${o(label[cat] || cat)} ${chalk.gray(`(${items.length})`)}`);
-        for (const item of items.slice(0, 8)) {
-          const conf =
-            item.confidence === 'high'
-              ? chalk.green('●')
-              : item.confidence === 'medium'
-                ? chalk.yellow('◐')
-                : chalk.red('○');
-          console.log(`    ${conf} ${chalk.white(item.content)}`);
-        }
-        if (items.length > 8) console.log(chalk.gray(`    ... and ${items.length - 8} more`));
-      }
-      console.log(`\n${hr2}\n`);
-      storage.close();
-      return;
-    }
-  }
-
-  // Default: cumulative
-  const sessionMemories = sessionsResult.value.slice(0, 20).map((s: SessionRow) => ({
-    session: {
-      id: s.id,
-      objective: s.objective,
-      agent: s.agent,
-      status: s.status,
-      started_at: s.started_at,
-      ended_at: s.ended_at,
-    },
-    memories: loadOrExtractMem(storage, s),
-  }));
-
-  const cumulative = buildCumulativeMemory(sessionMemories);
-  const w = tw();
-  const hr2 = o('─'.repeat(w));
-  console.log(`\n${hr2}`);
-  console.log(o('  Cumulative Agent Memory'));
-  console.log(hr2);
-  console.log(
-    chalk.gray(
-      `  ${cumulative.totalSessions} sessions, ${cumulative.stats.totalItems} unique memories`,
-    ),
-  );
-  console.log(
-    chalk.gray(
-      `  ${cumulative.stats.corrections} corrections, ${cumulative.stats.contradictions} contradictions`,
-    ),
-  );
-
-  const byCat = new Map<string, MemoryItem[]>();
-  for (const item of cumulative.items) {
-    const list = byCat.get(item.category) || [];
-    list.push(item);
-    byCat.set(item.category, list);
-  }
-  for (const [cat, items] of byCat) {
-    const label: Record<string, string> = {
-      file_knowledge: 'Files',
-      error_lesson: 'Error Lessons',
-      correction: 'Corrections',
-      tool_pattern: 'Tool Patterns',
-      decision: 'Decisions',
-      dependency_fact: 'Dependencies',
-      api_knowledge: 'API Knowledge',
-    };
-    console.log(`\n  ${o(label[cat] || cat)} ${chalk.gray(`(${items.length})`)}`);
-    for (const item of items.slice(0, 5)) {
-      const conf =
-        item.confidence === 'high'
-          ? chalk.green('●')
-          : item.confidence === 'medium'
-            ? chalk.yellow('◐')
-            : chalk.red('○');
-      console.log(`    ${conf} ${chalk.white(item.content)}`);
-    }
-    if (items.length > 5) console.log(chalk.gray(`    ... and ${items.length - 5} more`));
-  }
-
-  if (cumulative.hallucinations.length > 0) {
-    console.log(chalk.magenta(`\n  HALLUCINATIONS (${cumulative.hallucinations.length})`));
-    for (const h of cumulative.hallucinations.slice(0, 5)) {
-      console.log(chalk.magenta('    ⚠ ') + chalk.white(`[${h.type}] ${h.claim.slice(0, 70)}`));
-    }
-  }
-  console.log(`\n${hr2}\n`);
-  storage.close();
 }
 
 async function cmdAutocorrect(dbPath: string, cwd: string, args: string): Promise<void> {

@@ -319,9 +319,7 @@ export function renderTerminalReport(report: Report): void {
   console.log('');
 
   // Summary
-  console.log(
-    `  ${chalk.dim('Period:')}      ${report.startedAt} → ${report.endedAt}`,
-  );
+  console.log(`  ${chalk.dim('Period:')}      ${report.startedAt} → ${report.endedAt}`);
   console.log(`  ${chalk.dim('Duration:')}    ${report.totalDurationMinutes} minutes`);
   console.log(`  ${chalk.dim('Sessions:')}    ${report.totalSessions}`);
   console.log(`  ${chalk.dim('Total cost:')}  ${chalk.cyan('$' + report.totalCostUsd.toFixed(4))}`);

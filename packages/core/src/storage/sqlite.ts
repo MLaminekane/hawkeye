@@ -50,20 +50,6 @@ export interface IncidentRow {
   snapshot: string;
 }
 
-export interface MemoryItemRow {
-  id: string;
-  session_id: string;
-  sequence: number;
-  timestamp: string;
-  category: string;
-  key: string;
-  content: string;
-  evidence: string;
-  confidence: string;
-  supersedes: string | null;
-  contradicts: string | null;
-}
-
 export interface CorrectionRow {
   id: string;
   session_id: string;
@@ -79,6 +65,8 @@ export interface CorrectionRow {
  * events gives the real total. The tool event keeps its share as `attributedCostUsd`.
  */
 const ATTRIBUTED_COST_SQL = `CASE WHEN cost_usd > 0 THEN cost_usd ELSE COALESCE(json_extract(data, '$.attributedCostUsd'), 0) END`;
+
+const LEGACY_SESSION_TABLES = ['memory_items'];
 
 export class Storage {
   private db: Database.Database;
@@ -118,32 +106,6 @@ export class Storage {
             snapshot TEXT NOT NULL
           );
           CREATE INDEX IF NOT EXISTS idx_incidents_session ON incidents(session_id);
-        `);
-      }
-    } catch {}
-    // Add memory_items table if missing
-    try {
-      const tables = this.db
-        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='memory_items'")
-        .all();
-      if (tables.length === 0) {
-        this.db.exec(`
-          CREATE TABLE IF NOT EXISTS memory_items (
-            id TEXT PRIMARY KEY,
-            session_id TEXT NOT NULL REFERENCES sessions(id),
-            sequence INTEGER NOT NULL,
-            timestamp TEXT NOT NULL,
-            category TEXT NOT NULL,
-            key TEXT NOT NULL,
-            content TEXT NOT NULL,
-            evidence TEXT NOT NULL,
-            confidence TEXT NOT NULL,
-            supersedes TEXT,
-            contradicts TEXT
-          );
-          CREATE INDEX IF NOT EXISTS idx_memory_session ON memory_items(session_id);
-          CREATE INDEX IF NOT EXISTS idx_memory_key ON memory_items(key);
-          CREATE INDEX IF NOT EXISTS idx_memory_category ON memory_items(category);
         `);
       }
     } catch {}
@@ -538,12 +500,23 @@ export class Storage {
     }
   }
 
+  private hasTable(name: string): boolean {
+    return Boolean(
+      this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name),
+    );
+  }
+
   deleteSession(sessionId: string): Result<void> {
     try {
       // Delete in FK-safe order: children first, then parents
       this.db.prepare('DELETE FROM corrections WHERE session_id = ?').run(sessionId);
       this.db.prepare('DELETE FROM incidents WHERE session_id = ?').run(sessionId);
-      this.db.prepare('DELETE FROM memory_items WHERE session_id = ?').run(sessionId);
+      // Rows left by features that no longer exist would block the foreign keys.
+      for (const table of LEGACY_SESSION_TABLES) {
+        if (this.hasTable(table)) {
+          this.db.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(sessionId);
+        }
+      }
       this.db.prepare('DELETE FROM drift_snapshots WHERE session_id = ?').run(sessionId);
       this.db.prepare('DELETE FROM guardrail_violations WHERE session_id = ?').run(sessionId);
       this.db.prepare('DELETE FROM events WHERE session_id = ?').run(sessionId);
@@ -926,84 +899,6 @@ export class Storage {
             timestamp: string;
             data: string;
           }>);
-      return { ok: true, value: rows };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  // ─── Memory Items ───
-
-  upsertMemoryItems(sessionId: string, items: MemoryItemRow[]): Result<void> {
-    try {
-      const doUpsert = this.db.transaction(() => {
-        this.db.prepare('DELETE FROM memory_items WHERE session_id = ?').run(sessionId);
-        const insert = this.db.prepare(
-          `INSERT INTO memory_items (id, session_id, sequence, timestamp, category, key, content, evidence, confidence, supersedes, contradicts)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        );
-        for (const item of items) {
-          insert.run(
-            item.id || uuid(),
-            sessionId,
-            item.sequence,
-            item.timestamp,
-            item.category,
-            item.key,
-            item.content,
-            item.evidence,
-            item.confidence,
-            item.supersedes ?? null,
-            item.contradicts ?? null,
-          );
-        }
-      });
-      doUpsert();
-      return { ok: true, value: undefined };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  getMemoryItems(sessionId: string, category?: string): Result<MemoryItemRow[]> {
-    try {
-      const sql = category
-        ? 'SELECT * FROM memory_items WHERE session_id = ? AND category = ? ORDER BY sequence ASC'
-        : 'SELECT * FROM memory_items WHERE session_id = ? ORDER BY sequence ASC';
-      const rows = category
-        ? (this.db.prepare(sql).all(sessionId, category) as MemoryItemRow[])
-        : (this.db.prepare(sql).all(sessionId) as MemoryItemRow[]);
-      return { ok: true, value: rows };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  getMemoryItemsByKey(key: string): Result<MemoryItemRow[]> {
-    try {
-      const rows = this.db
-        .prepare('SELECT * FROM memory_items WHERE key = ? ORDER BY timestamp ASC')
-        .all(key) as MemoryItemRow[];
-      return { ok: true, value: rows };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  getAllMemoryItems(options?: { limit?: number; since?: string }): Result<MemoryItemRow[]> {
-    try {
-      let sql = 'SELECT * FROM memory_items';
-      const params: unknown[] = [];
-      if (options?.since) {
-        sql += ' WHERE timestamp >= ?';
-        params.push(options.since);
-      }
-      sql += ' ORDER BY timestamp ASC';
-      if (options?.limit) {
-        sql += ' LIMIT ?';
-        params.push(options.limit);
-      }
-      const rows = this.db.prepare(sql).all(...params) as MemoryItemRow[];
       return { ok: true, value: rows };
     } catch (e) {
       return { ok: false, error: e as Error };

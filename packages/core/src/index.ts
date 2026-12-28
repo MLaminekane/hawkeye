@@ -28,7 +28,6 @@ export type {
   SessionStats,
   SessionComparison,
   DeveloperAnalytics,
-  MemoryItemRow,
   IncidentRow,
   CorrectionRow,
 } from './storage/sqlite.js';
@@ -178,13 +177,6 @@ export type {
 } from './analysis/rca.js';
 
 export {
-  extractMemories,
-  diffMemories,
-  detectHallucinations,
-  buildCumulativeMemory,
-} from './analysis/memory-diff.js';
-
-export {
   createIncidentSnapshot,
   selfAssess,
   generateAutoCorrection,
@@ -201,16 +193,6 @@ export type {
   CorrectionAction,
   GitCommitInfo,
 } from './analysis/incident.js';
-export type {
-  MemoryItem,
-  MemoryCategory,
-  MemoryEvent,
-  MemorySession,
-  MemoryDiffItem,
-  MemoryDiffResult,
-  HallucinationItem,
-  CumulativeMemory,
-} from './analysis/memory-diff.js';
 
 export {
   evaluateAndCorrect,

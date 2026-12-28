@@ -277,7 +277,6 @@ export const serveCommand = new Command('serve')
 
     const storage = new Storage(dbPath);
 
-
     const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
       const url = req.url || '/';
       const clientIp = req.socket.remoteAddress || '127.0.0.1';

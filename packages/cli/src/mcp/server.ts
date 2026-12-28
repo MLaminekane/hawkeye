@@ -3,10 +3,9 @@ import { z } from 'zod';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Storage, EventType } from '@mklamine/hawkeye-core';
-import { analyzeRootCause, extractMemories } from '@mklamine/hawkeye-core';
-import type { MemoryItem } from '@mklamine/hawkeye-core';
-import { loadConfig, getDefaultConfig } from '../config.js';
-import type { GuardrailRuleSetting, HawkeyeConfig } from '../config.js';
+import { analyzeRootCause } from '@mklamine/hawkeye-core';
+import { loadConfig } from '../config.js';
+import type { GuardrailRuleSetting } from '../config.js';
 
 /**
  * Create and configure the Hawkeye MCP server.
@@ -651,74 +650,6 @@ export function createMcpServer(storage: Storage, cwd?: string): McpServer {
     },
   );
 
-  // ─── Memory helper ───
-
-  function loadOrExtractMemories(session: {
-    id: string;
-    objective: string;
-    agent: string | null;
-    status: string;
-    started_at: string;
-    ended_at: string | null;
-  }): MemoryItem[] {
-    const cached = storage.getMemoryItems(session.id);
-    if (cached.ok && cached.value && cached.value.length > 0) {
-      return cached.value.map((r) => ({
-        id: r.id,
-        sessionId: r.session_id,
-        sequence: r.sequence,
-        timestamp: r.timestamp,
-        category: r.category as MemoryItem['category'],
-        key: r.key,
-        content: r.content,
-        evidence: r.evidence,
-        confidence: r.confidence as MemoryItem['confidence'],
-        supersedes: r.supersedes ?? undefined,
-        contradicts: r.contradicts ?? undefined,
-      }));
-    }
-
-    const eventsResult = storage.getEvents(session.id);
-    const events = (eventsResult.ok ? eventsResult.value : []).map((e) => ({
-      id: e.id,
-      sequence: e.sequence,
-      timestamp: e.timestamp,
-      type: e.type,
-      data: e.data,
-      drift_score: e.drift_score,
-      cost_usd: e.cost_usd,
-    }));
-
-    const memSession = {
-      id: session.id,
-      objective: session.objective,
-      agent: session.agent,
-      status: session.status,
-      started_at: session.started_at,
-      ended_at: session.ended_at,
-    };
-    const memories = extractMemories(memSession, events);
-
-    storage.upsertMemoryItems(
-      session.id,
-      memories.map((m) => ({
-        id: m.id,
-        session_id: m.sessionId,
-        sequence: m.sequence,
-        timestamp: m.timestamp,
-        category: m.category,
-        key: m.key,
-        content: m.content,
-        evidence: m.evidence,
-        confidence: m.confidence,
-        supersedes: m.supersedes ?? null,
-        contradicts: m.contradicts ?? null,
-      })),
-    );
-
-    return memories;
-  }
-
   server.tool(
     'get_error_summary',
     'Get a summary of errors in a session — recurring patterns, failure rate, last error, and commands that failed. Use this to quickly understand what went wrong.',
@@ -1033,27 +964,12 @@ function loadConfigSafe(cwd: string) {
   };
 }
 
-function loadFullConfigSafe(cwd: string): HawkeyeConfig {
-  try {
-    if (existsSync(join(cwd, '.hawkeye', 'config.json'))) {
-      return loadConfig(cwd);
-    }
-  } catch {}
-  return getDefaultConfig();
-}
-
 function matchesPattern(command: string, pattern: string): boolean {
   if (pattern.includes('*')) {
     const regex = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
     return new RegExp(regex, 'i').test(command);
   }
   return command.toLowerCase().includes(pattern.toLowerCase());
-}
-
-function shortenPath(p: string): string {
-  const parts = p.split('/');
-  if (parts.length <= 3) return p;
-  return '…/' + parts.slice(-3).join('/');
 }
 
 function matchesGlob(filePath: string, pattern: string): boolean {

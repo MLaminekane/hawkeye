@@ -16,7 +16,6 @@ import { hookHandlerCommand } from './commands/hook-handler.js';
 import { hooksCommand } from './commands/hooks.js';
 import { inspectCommand } from './commands/inspect.js';
 import { mcpCommand } from './commands/mcp.js';
-import { memoryCommand } from './commands/memory.js';
 import { otelExportCommand } from './commands/otel-export.js';
 import { policyCommand } from './commands/policy.js';
 import { recordCommand } from './commands/record.js';
@@ -56,7 +55,6 @@ program.name('hawkeye').description('The flight recorder for AI agents').version
   initCommand,
   inspectCommand,
   mcpCommand,
-  memoryCommand,
   otelExportCommand,
   policyCommand,
   recordCommand,

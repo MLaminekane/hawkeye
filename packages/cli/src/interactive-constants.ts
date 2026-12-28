@@ -21,7 +21,6 @@ export const COMMANDS: SlashCommand[] = [
   { name: 'settings', desc: 'Configure Hawkeye' },
   { name: 'firewall', desc: 'Show recent interceptions & impact previews' },
   { name: 'analyze', desc: 'Root cause analysis — find why a session failed' },
-  { name: 'memory', desc: 'Memory diff — what an agent remembers across sessions' },
   { name: 'autocorrect', desc: 'Autonomous control — auto-correct agent behavior' },
   { name: 'ci', desc: 'Post session report to GitHub PR (Check Run + comment)' },
   { name: 'policy', desc: 'Manage security policies (init/check/show)' },
