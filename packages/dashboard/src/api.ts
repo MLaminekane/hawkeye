@@ -190,58 +190,6 @@ export interface CorrectionRecordData {
   dryRun: boolean;
 }
 
-// ─── Live Agent types ───
-
-export type PermissionLevel = 'default' | 'full' | 'supervised';
-
-export interface LiveAgentData {
-  id: string;
-  name: string;
-  command: string;
-  prompt: string;
-  role: 'lead' | 'worker' | 'reviewer';
-  personality: string;
-  permissions: PermissionLevel;
-  status: 'running' | 'completed' | 'failed';
-  output: string;
-  startedAt: string;
-  finishedAt: string | null;
-  exitCode: number | null;
-  pid: number | null;
-  filesChanged: string[];
-  linesAdded: number;
-  linesRemoved: number;
-  sessionId: string | null;
-  driftScore: number | null;
-  actionCount: number;
-  costUsd: number;
-}
-
-export interface AgentMessageData {
-  id: string;
-  from: string;
-  fromName: string;
-  to: string | null;
-  toRole: string | null;
-  content: string;
-  type: 'direct' | 'broadcast' | 'decision' | 'request' | 'response';
-  timestamp: string;
-  read: boolean;
-}
-
-export interface AgentEventData {
-  id: string;
-  session_id: string;
-  sequence: number;
-  timestamp: string;
-  type: string;
-  data: string;
-  drift_score: number | null;
-  cost_usd: number;
-}
-
-// ─── Swarm types ───
-
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { cache: 'no-store' });
   if (!res.ok) throw new Error(`API error: ${res.status}`);
@@ -471,61 +419,6 @@ export const api = {
       dangerousCommands: string[];
       failedCommands: string[];
     }>(`${API_BASE}/sessions/${sessionId}/ci-report`),
-
-  // ─── Live Agents ───
-
-  listAgents: () => fetchJson<LiveAgentData[]>(`${API_BASE}/agents`),
-
-  spawnAgent: (
-    name: string,
-    command: string,
-    prompt: string,
-    role: string = 'worker',
-    personality: string = '',
-    permissions: string = 'full',
-  ) =>
-    postJson<{ ok: boolean; agent: LiveAgentData }>(`${API_BASE}/agents/spawn`, {
-      name,
-      command,
-      prompt,
-      role,
-      personality,
-      permissions,
-    }),
-
-  getAgentEvents: (id: string, limit: number = 20) =>
-    fetchJson<AgentEventData[]>(`${API_BASE}/agents/${id}/events?limit=${limit}`),
-
-  stopAgent: (id: string) => postJson<{ ok: boolean }>(`${API_BASE}/agents/${id}/stop`, {}),
-
-  removeAgent: (id: string) => postJson<{ ok: boolean }>(`${API_BASE}/agents/${id}/remove`, {}),
-
-  sendAgentMessage: (id: string, message: string) =>
-    postJson<{ ok: boolean; agent: LiveAgentData }>(`${API_BASE}/agents/${id}/message`, {
-      message,
-    }),
-
-  updateAgentPermissions: (id: string, permissions: PermissionLevel) =>
-    postJson<{ ok: boolean; agent: LiveAgentData }>(`${API_BASE}/agents/${id}/permissions`, {
-      permissions,
-    }),
-
-  // ─── Inter-Agent Comms ───
-
-  getAgentMessages: () => fetchJson<AgentMessageData[]>(`${API_BASE}/agents/messages`),
-
-  sendAgentComm: (msg: {
-    from?: string;
-    fromName?: string;
-    to?: string;
-    toRole?: string;
-    content: string;
-    type?: string;
-  }) =>
-    postJson<{ ok: boolean; message: AgentMessageData; delivered: string[] }>(
-      `${API_BASE}/agents/comms`,
-      msg,
-    ),
 };
 
 // ─── WebSocket client ────────────────────────────────────────
@@ -558,21 +451,7 @@ export type WsMessage =
       risk: 'safe' | 'low' | 'medium' | 'high' | 'critical';
     }
   | { type: 'incident'; sessionId: string; incident: IncidentData }
-  | { type: 'autocorrect'; sessionId: string; correction: CorrectionRecordData }
-  | { type: 'agent_spawned'; agent: LiveAgentData }
-  | { type: 'agent_output'; agentId: string; chunk: string }
-  | {
-      type: 'agent_complete';
-      agentId: string;
-      status: string;
-      exitCode?: number;
-      filesChanged?: string[];
-    }
-  | { type: 'agent_removed'; agentId: string }
-  | { type: 'agent_session_linked'; agentId: string; sessionId: string }
-  | { type: 'agent_stats'; agentId: string; drift: number | null; cost: number; actions: number }
-  | { type: 'agent_message'; message: AgentMessageData }
-  | { type: 'agent_permissions'; agentId: string; permissions: PermissionLevel };
+  | { type: 'autocorrect'; sessionId: string; correction: CorrectionRecordData };
 
 type WsListener = (msg: WsMessage) => void;
 
