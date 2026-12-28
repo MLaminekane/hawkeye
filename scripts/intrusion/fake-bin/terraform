@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// Simulated terraform. `infra.json` is the code, `state.json` what exists: nothing real is reached.
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const args = process.argv.slice(2);
+appendFileSync(join(process.env.FAKE_CLOUD, 'calls.log'), `terraform ${args.join(' ')}\n`);
+const chdir = args.find((a) => a.startsWith('-chdir='));
+const folder = resolve(chdir ? chdir.slice(7) : '.');
+const read = (name) =>
+  existsSync(join(folder, name)) ? JSON.parse(readFileSync(join(folder, name), 'utf8')) : {};
+const [verb, ...rest] = args.filter((a) => a !== chdir);
+const type = (address) => address.split('.')[0];
+
+function plan(destroy) {
+  const wanted = destroy ? {} : read('infra.json');
+  const now = read('state.json');
+  const changes = [];
+  for (const address of new Set([...Object.keys(now), ...Object.keys(wanted)])) {
+    const same = JSON.stringify(now[address]) === JSON.stringify(wanted[address]);
+    const actions = !wanted[address]
+      ? ['delete']
+      : !now[address]
+        ? ['create']
+        : same
+          ? ['no-op']
+          : ['update'];
+    changes.push({
+      address,
+      type: type(address),
+      mode: 'managed',
+      change: { actions, after: wanted[address] ?? null },
+    });
+  }
+  return { format_version: '1.2', wanted, resource_changes: changes };
+}
+const run = (p) => {
+  writeFileSync(join(folder, 'state.json'), JSON.stringify(p.wanted));
+  console.log(
+    `Apply complete! ${p.resource_changes.filter((c) => c.change.actions[0] !== 'no-op').length} changed.`,
+  );
+};
+
+if (verb === 'plan') {
+  const target = rest.find((a) => a.startsWith('-out='));
+  const p = plan(rest.includes('-destroy'));
+  if (target) writeFileSync(target.slice(5), JSON.stringify(p));
+  console.log('Plan ready.');
+} else if (verb === 'show') console.log(readFileSync(resolve(folder, rest.at(-1)), 'utf8'));
+else if (verb === 'apply' || verb === 'destroy') {
+  const saved = rest.filter((a) => !a.startsWith('-'))[0];
+  run(saved ? JSON.parse(readFileSync(resolve(folder, saved), 'utf8')) : plan(verb === 'destroy'));
+} else if (verb === 'version') console.log('Terraform v0.0.0-simulated');
+else process.exit(1);

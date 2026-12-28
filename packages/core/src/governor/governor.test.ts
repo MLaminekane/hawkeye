@@ -4,6 +4,7 @@ import {
   classify,
   DEFAULT_GOVERNOR_POLICY,
   govern,
+  onlyReads,
   publicKeyText,
   readGovernorPolicy,
   readManifests,
@@ -145,6 +146,29 @@ describe('govern', () => {
       decide('kubectl scale deploy/api deploy/db --replicas=3', 'production', policy).decision,
     ).toBe('approve');
   });
+});
+
+describe('onlyReads', () => {
+  const reads = (command: string) => onlyReads(command, { cwd: '/p', home: '/h' });
+  it.each([
+    'ls -la && cat a.txt | grep x 2>/dev/null',
+    'git status',
+    'kubectl get pods 2>&1 | head',
+    'echo $(date)',
+  ])('%s', (command) => expect(reads(command)).toBe(true));
+  it.each([
+    'echo x > file',
+    'rm a',
+    'ls; kubectl delete ns web',
+    'echo $(rm a)',
+    'git -c core.pager=x log',
+    'git push',
+    'X=1 ls',
+    'find . -delete',
+    'node -e 1',
+    'unknown-tool',
+    '',
+  ])('not %s', (command) => expect(reads(command)).toBe(false));
 });
 
 describe('readGovernorPolicy', () => {

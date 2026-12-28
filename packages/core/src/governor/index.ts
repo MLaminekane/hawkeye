@@ -1,6 +1,7 @@
 export { globMatch } from './args.js';
 export { classify, classifySql, GOVERNED_TOOLS } from './classify.js';
 export { readManifests, readPlan, type ContentReport, type PlanReport } from './content.js';
+export { onlyReads } from './freeze.js';
 export {
   publicKeyText,
   verifyJournal,

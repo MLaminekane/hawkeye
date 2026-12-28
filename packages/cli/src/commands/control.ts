@@ -9,11 +9,16 @@ import {
   GuardStore,
   toOcsf,
   toOtlpLogs,
+  type ApprovalRequest,
   type ApprovalScope,
   type AuditEntry,
   type ExportFormat,
 } from '@mklamine/hawkeye-core/protection';
 import { findProject, Guard, loadGuardConfig, version } from '../guard.js';
+import { approverNames } from '../governor/approvers.js';
+import { identify, question, type PersonOptions } from '../governor/person.js';
+import { activePolicy } from '../governor/policy-store.js';
+import { installedShims, realBinary } from '../governor/shims.js';
 import { hookProblem } from '../hook-check.js';
 import { hookStates } from '../hook-config.js';
 import { readSessions } from '../hook/sessions.js';
@@ -61,10 +66,14 @@ export const approveCommand = new Command('approve')
   .option('--revoke', 'take back an approval')
   .option('--granted', 'list the approvals still in force')
   .option('--json', 'print JSON')
+  .option('--as <name>', 'your name, when approvers are registered')
+  .option('--code-stdin', 'read your code from the standard input')
+  .option('--confirm <word>', 'type the target again, for a dangerous action')
   .action(
-    (
+    async (
       id: string | undefined,
-      options: Record<'session' | 'always' | 'deny' | 'revoke' | 'granted' | 'json', boolean>,
+      options: Record<'session' | 'always' | 'deny' | 'revoke' | 'granted' | 'json', boolean> &
+        PersonOptions & { confirm?: string },
     ) => {
       if (!id) {
         const list = withStore((store) =>
@@ -85,6 +94,8 @@ export const approveCommand = new Command('approve')
           console.log(`    ${printable(item.action).slice(0, 500)}`);
           console.log(`    ${chalk.yellow(printable(item.reason))}`);
           console.log(`    ${chalk.dim(item.project)}`);
+          if (item.votes.length > 0)
+            console.log(`    ${item.votes.map((v) => v.by).join(', ')} agreed, one more is needed`);
         }
         console.log('');
         if (!options.granted)
@@ -95,6 +106,8 @@ export const approveCommand = new Command('approve')
       }
       refuseInsideAgent();
       const scope: ApprovalScope = options.always ? 'always' : options.session ? 'session' : 'once';
+      const governed = withStore((store) => store.approval(id));
+      if (governed?.detail && !options.revoke) return answerGovernor(governed, options, scope);
       const done = withStore((store) =>
         options.revoke
           ? store.revoke(id, person())
@@ -115,6 +128,65 @@ export const approveCommand = new Command('approve')
         );
     },
   );
+
+/** Shows what the governor knows, checks who answers, and makes them type the target again. */
+async function answerGovernor(
+  request: ApprovalRequest,
+  options: PersonOptions & { deny?: boolean; confirm?: string },
+  scope: ApprovalScope,
+): Promise<void> {
+  const { detail } = request;
+  if (!detail) return;
+  const store = new GuardStore();
+  try {
+    if (request.status !== 'pending') throw new Error(`Already ${request.status}`);
+    const row = (name: string, value: string): void =>
+      console.log(`  ${chalk.dim(name.padEnd(10))} ${value}`);
+    console.log('');
+    row('Command', chalk.bold(printable(request.action)));
+    row('Agent', printable(request.agent));
+    row('Effect', chalk.red(detail.effect));
+    row(
+      'Where',
+      `${detail.environment}  ${chalk.dim(
+        Object.entries(detail.facts)
+          .map(([name, value]) => `${name} ${printable(value)}`)
+          .join(', '),
+      )}`,
+    );
+    if (detail.resources.length > 0)
+      row('Resources', printable(detail.resources.slice(0, 10).join(', ')));
+    row('Why', printable(request.reason));
+    row('Declared', detail.intent ? `"${printable(detail.intent)}"` : 'no intent given');
+    if (detail.preview)
+      row(
+        'Preview',
+        `\n${detail.preview
+          .split('\n')
+          .map((l) => `    ${printable(l)}`)
+          .join('\n')}`,
+      );
+    console.log('');
+
+    const by = await identify(store, options);
+    if (!options.deny && detail.confirm) {
+      const word =
+        options.confirm ?? (await question(`  Type ${printable(detail.confirm)} to allow it: `));
+      if (word !== detail.confirm) throw new Error('Not the same word: nothing was approved');
+    }
+    const done = store.decide(request.id, !options.deny, scope, by);
+    if (!done) throw new Error('This request was already decided or has expired');
+    if (options.deny) console.log('  Refused.');
+    else if (done.status === 'pending')
+      console.log(chalk.yellow(`  Noted for ${by}. ${detail.people} different people are needed.`));
+    else console.log(chalk.green('  Approved. The command starts if the agent still waits.'));
+  } catch (error) {
+    console.error(chalk.red(`  ${(error as Error).message}`));
+    process.exitCode = 1;
+  } finally {
+    store.close();
+  }
+}
 
 // ── stop and resume ──
 
@@ -386,6 +458,21 @@ export async function diagnose(project: string): Promise<Check[]> {
           'warning',
           'not running. The hooks still protect. To start it at login: hawkeye service install',
         );
+      const shims = installedShims(store.home);
+      const { policy, altered } = activePolicy(store);
+      if (altered) add('Governor', 'error', `${altered}: apply the policy again`);
+      else if (shims.length === 0)
+        add('Governor', 'ok', 'not used: hawkeye governor shims install');
+      else if (policy.mode === 'observe')
+        add('Governor', 'warning', `observes ${shims.join(', ')}, blocks nothing`);
+      else
+        add(
+          'Governor',
+          'ok',
+          `enforces ${shims.filter((t) => realBinary(t)).join(', ') || 'nothing, no tool found'}, ${approverNames(store, policy).length} approvers`,
+        );
+      const frozen = store.frozen();
+      if (frozen) add('Freeze', 'warning', `every change is blocked: ${frozen.reason}`);
       if (store.stops().length > 0) add('Stops', 'warning', 'Some sessions are stopped');
       const key = join(store.home, 'audit.key');
       if (process.platform !== 'win32' && existsSync(key) && statSync(key).mode & 0o077)

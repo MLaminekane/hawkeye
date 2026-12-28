@@ -90,6 +90,8 @@ export interface EvaluationContext {
   badPackages?: ReadonlySet<string>;
   /** Findings that need the disk or the network, collected by the caller. */
   extra?: Signal[];
+  /** Tools whose real start goes through the governor, which decides on them with more facts. */
+  governed?: ReadonlySet<string>;
 }
 
 export interface Evaluation {
@@ -190,6 +192,9 @@ export function evaluate(call: ToolCall, given: EvaluationContext): Evaluation {
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
+const CHANGES_LOOKUP =
+  /\b(PATH|alias|hash|function|env|command|exec|eval|source|sudo|su|sh|bash|zsh|fish|dash|xargs|HAWKEYE_\w+)\b|\(\)|(^|[\s;&|])\.\s/;
+
 function shell(command: string, ctx: EvaluationContext, draft: Draft, cwd = ctx.cwd): void {
   const context: CommandContext = {
     project: ctx.project,
@@ -199,6 +204,8 @@ function shell(command: string, ctx: EvaluationContext, draft: Draft, cwd = ctx.
     dashboardPort: ctx.policy.dashboardPort,
     trustedHosts: ctx.policy.trustedHosts,
     badPackages: ctx.badPackages ?? new Set(),
+    // Anything that can change which program a name means brings the usual checks back.
+    governed: CHANGES_LOOKUP.test(command) ? new Set() : (ctx.governed ?? new Set()),
   };
   const facts = analyzeShell(command, context);
   draft.signals.push(...facts.signals);

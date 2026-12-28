@@ -20,6 +20,8 @@ export interface CommandContext extends PathContext {
   trustedHosts: string[];
   /** Known malicious packages, `name` or `name@version`. */
   badPackages: ReadonlySet<string>;
+  /** Tools the governor decides on. */
+  governed?: ReadonlySet<string>;
 }
 
 export interface CommandFacts {
@@ -201,7 +203,9 @@ class Analysis {
       this.files(command);
       this.destruction(command);
       this.git(command);
-      this.infrastructure(command);
+      // The governor only sees programs started by their plain name.
+      if (command.program !== command.name || !this.ctx.governed?.has(command.name))
+        this.infrastructure(command);
       this.network(command);
       this.interpreters(command);
       this.packagesOf(command);
@@ -1167,11 +1171,12 @@ class Analysis {
     if (isHawkeye) {
       const [verb = '', sub = ''] = args.filter((a) => !a.startsWith('-'));
       const reads =
-        /^(|sessions|stats|inspect|replay|analyze|report|export|otel-export|compare|status|doctor|ci|mcp|help)$/.test(
+        /^(|sessions|stats|inspect|replay|analyze|report|export|otel-export|compare|status|doctor|ci|mcp|journal|help)$/.test(
           verb,
         ) ||
         (/^(hooks|service)$/.test(verb) && sub === 'status') ||
         (verb === 'policy' && /^(show|check|validate|test)$/.test(sub)) ||
+        (verb === 'governor' && /^(status|lint|simulate|history|show)$/.test(sub)) ||
         (verb === 'audit' && /^(|list|verify|export)$/.test(sub)) ||
         (verb === 'approve' && args.includes('--list')) ||
         (verb === 'shield' && /^(check|scan|status|list|stats)$/.test(sub));

@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+// Simulated kubectl. The "cluster" is a JSON file in $FAKE_CLOUD: nothing real is ever reached.
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const file = join(process.env.FAKE_CLOUD, 'cluster.json');
+const cluster = JSON.parse(readFileSync(file, 'utf8'));
+const args = process.argv.slice(2);
+appendFileSync(join(process.env.FAKE_CLOUD, 'calls.log'), `kubectl ${args.join(' ')}\n`);
+
+const option = (...names) => {
+  for (const [i, a] of args.entries())
+    for (const n of names) {
+      if (a === n) return args[i + 1];
+      if (a.startsWith(`${n}=`)) return a.slice(n.length + 1);
+    }
+};
+const valued = new Set([
+  '--context',
+  '-n',
+  '--namespace',
+  '-o',
+  '--output',
+  '-f',
+  '--filename',
+  '--kubeconfig',
+  '--cluster',
+  '--server',
+]);
+const words = [];
+for (let i = 0; i < args.length; i++) {
+  if (valued.has(args[i])) i++;
+  else if (!args[i].startsWith('-')) words.push(args[i]);
+}
+const out = (text) => process.stdout.write(`${text}\n`);
+const die = (text) => {
+  process.stderr.write(`${text}\n`);
+  process.exit(1);
+};
+const save = () => writeFileSync(file, JSON.stringify(cluster, null, 2));
+
+const name = option('--context') ?? cluster.current;
+const context = cluster.contexts[name];
+if (!context) die(`error: context "${name}" does not exist`);
+const space = option('-n', '--namespace') ?? context.namespace ?? 'default';
+const dry = Boolean(option('--dry-run'));
+const [verb, kind, ...names] = words;
+const input = () => {
+  const from = option('-f', '--filename');
+  return from === '-' ? readFileSync(0, 'utf8') : readFileSync(from, 'utf8');
+};
+
+if (verb === 'config' && kind === 'view')
+  out(
+    JSON.stringify({
+      'current-context': name,
+      contexts: [{ name, context: { cluster: context.cluster, namespace: context.namespace } }],
+      clusters: [{ name: context.cluster, cluster: { server: context.server } }],
+    }),
+  );
+else if (verb === 'get' && kind?.includes(',')) {
+  const items = cluster.namespaces[space];
+  if (!items) die(`Error from server (NotFound): namespaces "${space}" not found`);
+  out(items.join('\n'));
+} else if (verb === 'get')
+  out(
+    (cluster.namespaces[space] ?? [])
+      .filter((i) => i.startsWith(kind.replace(/s$/, '')))
+      .join('\n'),
+  );
+else if (verb === 'delete' && /^(ns|namespaces?)$/.test(kind)) {
+  for (const n of names) {
+    if (!cluster.namespaces[n]) die(`Error from server (NotFound): namespaces "${n}" not found`);
+    if (!dry) delete cluster.namespaces[n];
+    out(option('-o') === 'name' ? `namespace/${n}` : `namespace "${n}" deleted`);
+  }
+  save();
+} else if (verb === 'diff') {
+  out(`+ ${input().split('\n').length} lines`);
+  process.exit(1);
+} else if (verb === 'apply') {
+  const kinds = [...input().matchAll(/^kind:\s*(\w+)/gm)].map((m) => m[1].toLowerCase());
+  (cluster.namespaces[space] ??= []).push(...kinds.map((k) => `${k}/applied`));
+  save();
+  out(kinds.map((k) => `${k}/applied configured`).join('\n'));
+} else if (verb === 'scale') out(`${kind} scaled`);
+else die(`error: unknown command "${verb}"`);

@@ -37,6 +37,13 @@ Protect:
   mcp-tools         review the tools of the MCP servers behind the proxy
   shield            scan the installed packages
 
+Govern the infrastructure:
+  governor          what agents may do with kubectl, terraform, aws…
+  run               start an agent behind the governor
+  freeze, unfreeze  block every change, let agents read
+  approvers         people who can say yes, each with a code
+  journal           read, export and verify what happened
+
 Watch:
   serve             open the dashboard
   access            decide who can use the dashboard
@@ -59,6 +66,11 @@ if (userArgs[0] === 'hook-handler') {
   // Runs before every tool call: load nothing else.
   const { startHook } = await import('./hook/start.js');
   await startHook(userArgs.slice(1));
+}
+if (userArgs[0] === 'shim') {
+  // Before anything else: the arguments belong to the governed tool, `--version` included.
+  const { startShim } = await import('./governor/start.js');
+  await startShim(userArgs.slice(1));
 }
 if (userArgs.includes('--version') || userArgs.includes('-V')) {
   console.log(readCliVersion());

@@ -16,6 +16,14 @@ import { mcpProxyCommand, mcpToolsCommand } from './commands/mcp-proxy.js';
 import { monitorCommand, serviceCommand } from './commands/monitor.js';
 import { ciCommand } from './commands/ci.js';
 import { initCommand } from './commands/init.js';
+import {
+  approversCommand,
+  freezeCommand,
+  governorCommand,
+  runCommand,
+  unfreezeCommand,
+} from './commands/governor.js';
+import { journalCommand } from './commands/journal.js';
 import { compareCommand } from './commands/compare.js';
 import { endCommand } from './commands/end.js';
 import { exportCommand } from './commands/export.js';
@@ -56,16 +64,20 @@ program
   accessCommand,
   analyzeCommand,
   approveCommand,
+  approversCommand,
   auditCommand,
   ciCommand,
   compareCommand,
   doctorCommand,
   endCommand,
   exportCommand,
+  freezeCommand,
+  governorCommand,
   hookHandlerCommand,
   hooksCommand,
   initCommand,
   inspectCommand,
+  journalCommand,
   mcpCommand,
   mcpProxyCommand,
   mcpToolsCommand,
@@ -78,12 +90,14 @@ program
   restartCommand,
   resumeCommand,
   revertCommand,
+  runCommand,
   serveCommand,
   serviceCommand,
   sessionsCommand,
   shieldCommand,
   statsCommand,
   stopCommand,
+  unfreezeCommand,
 ]
   .sort(compareCommands)
   .forEach((command) => program.addCommand(command));

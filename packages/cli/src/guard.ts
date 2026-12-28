@@ -399,6 +399,7 @@ export class Guard {
         ...this.overBudget(state),
       },
       extra: secretsInPush(request, project),
+      governed: await this.governed(state),
     };
     const first = evaluate(request, context);
     if (first.facts.packages.length === 0 || first.decision === 'deny') return first;
@@ -436,6 +437,19 @@ export class Guard {
       const reason = `This session was stopped by ${stop.by}: ${stop.reason}. Only a person can resume it, with \`hawkeye resume\`.`;
       store.append({ ...entry, decision: 'deny', score: 1, reason });
       return { decision: 'deny', reason, evaluation: null, approvalId: null, stopped: true };
+    }
+
+    const frozen = store.frozen();
+    if (frozen && (await this.changes(request))) {
+      const reason = `Every change is frozen by ${frozen.by}: ${frozen.reason}. Reading is still possible. Only a person can resume, with \`hawkeye unfreeze\`.`;
+      store.append({ ...entry, decision: 'deny', score: 1, reason });
+      return {
+        decision: 'deny',
+        reason: `Hawkeye: ${reason}`,
+        evaluation: null,
+        approvalId: null,
+        stopped: false,
+      };
     }
 
     const state = store.session(request.session);
@@ -506,6 +520,28 @@ export class Guard {
       approvalId,
       stopped: false,
     };
+  }
+
+  /** Anything that is not known to only read counts as a change. */
+  private async changes(request: GuardRequest): Promise<boolean> {
+    if (!isCriticalTool(request.tool)) return false;
+    if (request.tool !== 'Bash') return true;
+    const { onlyReads } = await import('@mklamine/hawkeye-core/governor');
+    return !onlyReads(text(request.input.command), { cwd: request.cwd, home: homedir() });
+  }
+
+  /**
+   * Tools the governor decides on for this session, so that a person is not asked twice. Only when
+   * a shim already ran in its shell, and only while the governor really blocks.
+   */
+  private async governed(state: SessionState): Promise<Set<string>> {
+    if (!state.shimAt || Date.now() - state.shimAt > 12 * 60 * MINUTE) return new Set();
+    const [{ activePolicy }, { installedShims }] = await Promise.all([
+      import('./governor/policy-store.js'),
+      import('./governor/shims.js'),
+    ]);
+    const { policy, altered } = activePolicy(this.store);
+    return new Set(altered || policy.mode !== 'enforce' ? [] : installedShims(this.store.home));
   }
 
   private askedKey(tool: string, input: Record<string, unknown>): string {

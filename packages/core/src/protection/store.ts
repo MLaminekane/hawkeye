@@ -126,6 +126,8 @@ export interface SessionState extends SessionTaint {
   cost?: number;
   /** Last multiple of the budget a human accepted. */
   budgetSteps?: number;
+  /** Last time a governor shim ran for this session: its shell really uses them. */
+  shimAt?: number;
 }
 
 export interface OutboxItem {
@@ -468,6 +470,17 @@ export class GuardStore {
       injections: count('injection'),
       byCategory,
     };
+  }
+
+  /** Governed commands that ran and could change something. */
+  changesSince(since: string, agent?: string): number {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM audit WHERE time >= ? AND kind = 'result'
+         AND (? IS NULL OR agent = ?)`,
+      )
+      .get(since, agent ?? null, agent ?? null) as { n: number };
+    return row.n;
   }
 
   /** Drops entries older than `before` and keeps the chain verifiable from there. */
