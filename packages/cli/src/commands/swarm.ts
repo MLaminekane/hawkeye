@@ -8,14 +8,13 @@
  *   hawkeye swarm --config swarm.json
  *   hawkeye swarm --list
  *   hawkeye swarm --show <id>
- *   hawkeye swarm init                    # Generate template config
- *   hawkeye swarm run --config swarm.json # Execute swarm
+ *   hawkeye swarm --init                  # Generate template config
  */
 
 import { Command } from 'commander';
 import { join } from 'node:path';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
-import { spawn, execSync } from 'node:child_process';
+import { spawn, execFileSync, execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import chalk from 'chalk';
 import { loadConfig } from '../config.js';
@@ -41,8 +40,6 @@ import { Storage } from '@mklamine/hawkeye-core';
 
 const o = chalk.hex('#ff5f1f');
 
-// ─── Known agents (shared with arena) ────────────────────────
-
 // ─── Git worktree helpers ────────────────────────────────────
 
 function createWorktree(cwd: string, path: string, branch: string): boolean {
@@ -54,13 +51,36 @@ function createWorktree(cwd: string, path: string, branch: string): boolean {
   }
 }
 
-function removeWorktree(cwd: string, path: string, branch: string): void {
+function removeWorktree(cwd: string, path: string, branch?: string): void {
   try {
     execSync(`git worktree remove "${path}" --force`, { cwd, stdio: 'pipe', timeout: 10000 });
   } catch {}
+  if (!branch) return;
   try {
     execSync(`git branch -D "${branch}"`, { cwd, stdio: 'pipe', timeout: 5000 });
   } catch {}
+}
+
+/**
+ * Agents usually leave their edits uncommitted, and only commits can be merged.
+ * Returns false when changes remain that could not be committed.
+ */
+function commitAgentWork(worktreePath: string, agentName: string): boolean {
+  const git = (args: string[]) =>
+    execFileSync('git', args, {
+      cwd: worktreePath,
+      encoding: 'utf-8',
+      timeout: 60000,
+      stdio: 'pipe',
+    }).trim();
+  try {
+    git(['add', '-A']);
+    if (!git(['status', '--porcelain'])) return true;
+    git(['commit', '-m', `swarm: ${agentName}`]);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function getInitialHash(worktreePath: string): string {
@@ -224,19 +244,6 @@ function mergeAgent(
       execSync('git merge --abort', { cwd, stdio: 'pipe', timeout: 5000 });
     } catch {}
     return { success: false, output: (e.stdout || e.stderr || String(err)).slice(0, 5000) };
-  }
-}
-
-function getConflictFiles(cwd: string): string[] {
-  try {
-    const output = execSync('git diff --name-only --diff-filter=U', {
-      cwd,
-      encoding: 'utf-8',
-      timeout: 5000,
-    }).trim();
-    return output ? output.split('\n') : [];
-  } catch {
-    return [];
   }
 }
 
@@ -543,20 +550,6 @@ function persistSwarm(cwd: string, result: SwarmResult): void {
   }
 }
 
-// ─── WebSocket broadcast helper ──────────────────────────────
-
-let wsBroadcast: ((msg: Record<string, unknown>) => void) | null = null;
-
-export function setSwarmBroadcast(fn: (msg: Record<string, unknown>) => void): void {
-  wsBroadcast = fn;
-}
-
-function broadcast(type: string, data: Record<string, unknown>): void {
-  if (wsBroadcast) {
-    wsBroadcast({ type: 'swarm', event: type, ...data });
-  }
-}
-
 // ─── Main orchestrator ──────────────────────────────────────
 
 export async function runSwarm(config: SwarmConfig, cwd: string): Promise<SwarmResult> {
@@ -649,20 +642,12 @@ export async function runSwarm(config: SwarmConfig, cwd: string): Promise<SwarmR
   result.status = 'running';
   result.startedAt = new Date().toISOString();
   persistSwarm(cwd, result);
-  broadcast('swarm_created', {
-    swarmId,
-    config: config.name,
-    agents: result.agents.map((a) => a.name),
-  });
 
   // Print banner
   const lineCount = printBanner(config);
 
-  // Track initial hashes
   const initialHashes = new Map<string, string>();
-  for (const agent of result.agents) {
-    initialHashes.set(agent.name, getInitialHash(agent.worktreePath!));
-  }
+  const uncommitted = new Set<string>();
 
   // ─── Execute agents respecting dependency order ────────
 
@@ -703,8 +688,6 @@ export async function runSwarm(config: SwarmConfig, cwd: string): Promise<SwarmR
       agent.status = 'running';
       agent.startedAt = new Date().toISOString();
 
-      broadcast('agent_started', { swarmId, agent: agent.name, task: agent.task.id });
-
       const timeoutMs = (agent.persona.timeout || config.timeout || 3600) * 1000;
 
       // Build context from completed dependency outputs
@@ -721,6 +704,15 @@ export async function runSwarm(config: SwarmConfig, cwd: string): Promise<SwarmR
       }
 
       const promise = (async () => {
+        // Start from the work of the agents this one depends on
+        for (const dep of agent.task.dependsOn || []) {
+          const depAgent = agentByTask.get(dep);
+          if (depAgent?.status === 'completed' && depAgent.branch) {
+            mergeAgent(agent.worktreePath!, depAgent.branch, depAgent.name);
+          }
+        }
+        initialHashes.set(agent.name, getInitialHash(agent.worktreePath!));
+
         const result = await runAgent(
           agent.persona,
           agent.task.prompt,
@@ -738,6 +730,8 @@ export async function runSwarm(config: SwarmConfig, cwd: string): Promise<SwarmR
           (new Date(agent.finishedAt).getTime() - new Date(agent.startedAt!).getTime()) / 1000,
         );
 
+        if (!commitAgentWork(agent.worktreePath!, agent.name)) uncommitted.add(agent.name);
+
         // Get diff stats
         const hash = initialHashes.get(agent.name) || '';
         if (hash) {
@@ -753,24 +747,11 @@ export async function runSwarm(config: SwarmConfig, cwd: string): Promise<SwarmR
           const violations = agent.filesChanged.filter((f) => !isInScope(f, agent.persona.scope));
           if (violations.length > 0) {
             agent.errorCount = (agent.errorCount || 0) + violations.length;
-            broadcast('agent_progress', {
-              swarmId,
-              agent: agent.name,
-              warning: `Scope violations: ${violations.join(', ')}`,
-            });
           }
         }
 
         runningAgents.delete(agent.name);
         completedTasks.add(agent.task.id);
-
-        broadcast(agent.status === 'completed' ? 'agent_completed' : 'agent_failed', {
-          swarmId,
-          agent: agent.name,
-          exitCode: agent.exitCode,
-          filesChanged: agent.filesChanged?.length || 0,
-          duration: agent.durationSeconds,
-        });
       })();
 
       promises.push(promise);
@@ -807,17 +788,12 @@ export async function runSwarm(config: SwarmConfig, cwd: string): Promise<SwarmR
   result.conflicts = detectConflicts(completedAgents);
 
   if (result.conflicts.length > 0) {
-    broadcast('conflict_detected', {
-      swarmId,
-      conflicts: result.conflicts.map((c) => ({ path: c.path, agents: c.agents })),
-    });
   }
 
   // ─── Merge phase ───────────────────────────────────────
 
-  if (completedAgents.length > 0 && (config.autoMerge || result.conflicts.length === 0)) {
+  if (completedAgents.length > 0 && config.autoMerge) {
     result.status = 'merging';
-    broadcast('merge_started', { swarmId, strategy: config.mergeStrategy });
     updateProgress(result.agents, lineCount, 'merging', result.totalCostUsd);
 
     // Determine merge order
@@ -828,18 +804,16 @@ export async function runSwarm(config: SwarmConfig, cwd: string): Promise<SwarmR
 
     for (const agentName of mergeOrder) {
       const agent = result.agents.find((a) => a.name === agentName);
-      if (!agent || !agent.branch) continue;
+      if (!agent || !agent.branch || uncommitted.has(agent.name)) continue;
 
       const mergeResult = mergeAgent(cwd, agent.branch, agentName);
       if (mergeResult.success) {
         agent.mergeStatus = 'merged';
-        broadcast('merge_completed', { swarmId, agent: agentName, success: true });
       } else {
         agent.mergeStatus = 'conflict';
         agent.mergeConflicts = result.conflicts
           .filter((c) => c.agents.includes(agentName))
           .map((c) => ({ ...c }));
-        broadcast('merge_completed', { swarmId, agent: agentName, success: false });
       }
     }
 
@@ -857,21 +831,20 @@ export async function runSwarm(config: SwarmConfig, cwd: string): Promise<SwarmR
 
   if (config.testCommand && result.agents.some((a) => a.mergeStatus === 'merged')) {
     result.status = 'testing';
-    broadcast('test_started', { swarmId });
     updateProgress(result.agents, lineCount, 'testing', result.totalCostUsd);
 
     const testResult = runTests(cwd, config.testCommand);
     result.testsPassed = testResult.passed;
     result.testOutput = testResult.output;
-
-    broadcast('test_completed', { swarmId, passed: testResult.passed });
   }
 
   // ─── Finalize ──────────────────────────────────────────
 
+  const allCompleted = completedAgents.length === result.agents.length && uncommitted.size === 0;
   const allMerged = completedAgents.every((a) => a.mergeStatus === 'merged');
   const testOk = result.testsPassed !== false;
-  result.status = allMerged && testOk ? 'completed' : 'failed';
+  result.status =
+    allCompleted && (allMerged || !config.autoMerge) && testOk ? 'completed' : 'failed';
   result.completedAt = new Date().toISOString();
   result.totalCostUsd = result.agents.reduce((sum, a) => sum + (a.costUsd || 0), 0);
   result.totalTokens = result.agents.reduce((sum, a) => sum + (a.tokensUsed || 0), 0);
@@ -885,7 +858,6 @@ export async function runSwarm(config: SwarmConfig, cwd: string): Promise<SwarmR
     .join('; ');
 
   persistSwarm(cwd, result);
-  broadcast(result.status === 'completed' ? 'swarm_completed' : 'swarm_failed', { swarmId });
 
   // Final display
   updateProgress(result.agents, lineCount, result.status, result.totalCostUsd);
@@ -894,11 +866,24 @@ export async function runSwarm(config: SwarmConfig, cwd: string): Promise<SwarmR
   // Clean up worktrees
   console.log(chalk.dim('  Cleaning up worktrees...'));
   for (const a of result.agents) {
-    if (a.worktreePath && a.branch) removeWorktree(cwd, a.worktreePath, a.branch);
+    if (!a.worktreePath || !a.branch) continue;
+    if (uncommitted.has(a.name)) {
+      console.log(
+        `  ${chalk.yellow('⚠')} Could not commit the work of ${a.name}, kept in ${a.worktreePath}`,
+      );
+      continue;
+    }
+    const unmerged = a.mergeStatus !== 'merged' && (a.filesChanged?.length ?? 0) > 0;
+    removeWorktree(cwd, a.worktreePath, unmerged ? undefined : a.branch);
+    if (unmerged) {
+      console.log(`  ${chalk.yellow('⚠')} ${a.name} was not merged, kept on branch ${a.branch}`);
+    }
   }
-  try {
-    rmSync(swarmDir, { recursive: true });
-  } catch {}
+  if (uncommitted.size === 0) {
+    try {
+      rmSync(swarmDir, { recursive: true });
+    } catch {}
+  }
 
   // Fire webhook
   try {

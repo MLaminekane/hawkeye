@@ -182,8 +182,6 @@ export {
   diffMemories,
   detectHallucinations,
   buildCumulativeMemory,
-  buildMemoryDiffPrompt,
-  parseMemoryDiffResponse,
 } from './analysis/memory-diff.js';
 
 export {
@@ -212,7 +210,6 @@ export type {
   MemoryDiffResult,
   HallucinationItem,
   CumulativeMemory,
-  MemoryDiffLlmResult,
 } from './analysis/memory-diff.js';
 
 export {
@@ -240,12 +237,7 @@ export {
   isInScope,
   generateSwarmTemplate,
 } from './swarm/config.js';
-export {
-  detectConflicts,
-  detectDetailedConflicts,
-  scoreConflict,
-  suggestMergeOrder,
-} from './swarm/conflict.js';
+export { detectConflicts, suggestMergeOrder } from './swarm/conflict.js';
 export type {
   AgentPersona,
   AgentScope,
@@ -256,8 +248,6 @@ export type {
   SwarmAgent,
   SwarmResult,
   FileConflict,
-  SwarmEventType,
-  SwarmEvent,
   SwarmRow,
   SwarmAgentRow,
   SwarmConflictRow,

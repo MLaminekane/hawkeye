@@ -168,7 +168,7 @@ It can also drive work:
 
 - `Tasks` for prompt submission and remote execution
 - `Agents` for live spawned agents, follow-ups, relaunch, and cost tracking
-- `Swarm` for multi-agent orchestration and coordination
+- `Swarm` for multi-agent runs in separate git worktrees, from the CLI
 
 This is where Hawkeye starts feeling less like "logging" and more like an operations layer for agent work.
 
@@ -195,7 +195,7 @@ The most valuable moment often comes after a bad run:
 - `Compare` shows multiple sessions side by side
 - `Replay` helps inspect what happened step by step
 - `Analyze` gives a root-cause style summary
-- `Memory` shows what the agent retained or hallucinated across runs
+- `hawkeye memory` shows what the agent retained or hallucinated across runs
 
 ## Dashboard
 
@@ -222,8 +222,6 @@ Main pages:
 - `Firewall` - watch live actions, blocks, reviews, and impact previews
 - `Tasks` - queue prompts, retry failures, stream output, and monitor daemon work
 - `Agents` - spawn and steer agents live, review outputs, relaunch failures
-- `Swarm` - coordinate multi-agent work and see dependencies/conflicts
-- `Memory` - inspect what an agent appears to remember across sessions
 - `Settings` - configure providers, keys, guardrails, webhooks, autocorrect, and local runtimes
 
 ## CLI Essentials
@@ -314,6 +312,14 @@ Typical use cases:
 - split review vs implementation
 - isolate work in separate worktrees
 - coordinate merge order and detect conflicts early
+
+```bash
+hawkeye swarm --init                          # write .hawkeye/swarm.json
+hawkeye swarm --config .hawkeye/swarm.json    # run it
+```
+
+Each agent's work is committed on its own branch, then merged.
+Work that could not be merged stays on its branch, and `"autoMerge": false` keeps every branch for you to review.
 
 ## DriftDetect
 

@@ -151,30 +151,6 @@ export interface FileConflict {
   resolution?: string;
 }
 
-// ─── Swarm Events (WebSocket) ─────────────────────────────────
-
-export type SwarmEventType =
-  | 'swarm_created'
-  | 'agent_started'
-  | 'agent_progress'
-  | 'agent_completed'
-  | 'agent_failed'
-  | 'conflict_detected'
-  | 'merge_started'
-  | 'merge_completed'
-  | 'test_started'
-  | 'test_completed'
-  | 'swarm_completed'
-  | 'swarm_failed';
-
-export interface SwarmEvent {
-  type: SwarmEventType;
-  swarmId: string;
-  agentName?: string;
-  timestamp: string;
-  data: Record<string, unknown>;
-}
-
 // ─── Database Rows ────────────────────────────────────────────
 
 export interface SwarmRow {
