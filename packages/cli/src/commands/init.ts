@@ -44,5 +44,7 @@ export const initCommand = new Command('init')
     console.log(chalk.green('✓ Hawkeye initialized'));
     console.log(chalk.dim(`  Config: ${cfgPath}`));
     console.log('');
-    console.log(`  Next: ${chalk.cyan('hawkeye record -o "your objective" -- <agent-command>')}`);
+    console.log(
+      `  Next: ${chalk.cyan('hawkeye hooks install')}, then ${chalk.cyan('hawkeye doctor')}`,
+    );
   });
