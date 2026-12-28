@@ -126,6 +126,15 @@ describe('govern', () => {
     expect(decide('kubectl get pods', 'staging', policy, { recentChanges }).decision).toBe('allow');
   });
 
+  it('asks before the first change in a place this agent does not know', () => {
+    const newPlace = 'account 42';
+    expect(decide('helm upgrade a b', 'staging', enforce, { newPlace })).toMatchObject({
+      decision: 'approve',
+      source: 'first time here',
+    });
+    expect(decide('helm list', 'staging', enforce, { newPlace }).decision).toBe('allow');
+  });
+
   it('uses the first rule that matches', () => {
     const policy: GovernorPolicy = {
       ...enforce,

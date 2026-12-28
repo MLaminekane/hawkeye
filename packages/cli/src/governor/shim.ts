@@ -120,6 +120,7 @@ class Run {
   private readonly who: Caller;
   private readonly text: string;
   private look: Look = { preview: '', proof: '' };
+  private facts: Record<string, string> = {};
 
   constructor(
     private readonly guard: Guard,
@@ -182,6 +183,7 @@ class Run {
     const needsPlace =
       call.effect !== 'read' || limits || ruleOnReads || policy.defaults.read !== 'allow';
     const facts = needsPlace ? findPlace(call, binary, realBinary) : { ...call.hints };
+    this.facts = facts;
     const judge = (): { target: Target; verdict: GovernorVerdict } => {
       const target = resolveTarget(policy, facts, call.resources);
       const since = new Date(Date.now() - HOUR).toISOString();
@@ -190,6 +192,7 @@ class Run {
         target,
         agent: who.agent,
         frozen: store.frozen(),
+        newPlace: this.newPlace(facts),
         recentChanges: {
           agent: store.changesSince(since, who.agent),
           all: store.changesSince(since),
@@ -387,6 +390,26 @@ class Run {
     return this.execute(content.input);
   }
 
+  /** The account, the server or the host: what a name cannot hide. */
+  private place(facts: Record<string, string>): string | null {
+    const name = ['account', 'server', 'project', 'subscription', 'host'].find((n) => facts[n]);
+    return name ? `${name} ${facts[name]}` : null;
+  }
+
+  private knownPlaces(): string[] {
+    const saved = this.guard.store.get(`governor:places:${this.who.agent}`);
+    return saved ? (JSON.parse(saved) as string[]) : [];
+  }
+
+  private newPlace(facts: Record<string, string>): string | null {
+    const place = this.place(facts);
+    // By tool: a first `aws` after many `kubectl` is not a surprise.
+    const known = this.knownPlaces().filter((p) => p.startsWith(`${this.call.tool} `));
+    return place && known.length > 0 && !known.includes(`${this.call.tool} ${place}`)
+      ? place
+      : null;
+  }
+
   /** An approval covers these arguments, in this place, with these files. */
   private key(facts: Record<string, string>): string {
     return fingerprint(
@@ -407,6 +430,16 @@ class Run {
   }
 
   private async execute(input: Buffer | undefined): Promise<number> {
+    const place = this.call.effect === 'read' ? null : this.place(this.facts);
+    if (place) {
+      const known = this.knownPlaces();
+      const item = `${this.call.tool} ${place}`;
+      if (!known.includes(item))
+        this.guard.store.set(
+          `governor:places:${this.who.agent}`,
+          JSON.stringify([...known, item].slice(-200)),
+        );
+    }
     const begin = Date.now();
     const code = await perform(this.binary, this.look.args ?? this.args, input);
     if (this.call.effect !== 'read')

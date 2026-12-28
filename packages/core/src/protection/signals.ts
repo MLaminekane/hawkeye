@@ -44,6 +44,7 @@ const CATALOGUE = {
   history_rewrite: ['destruction', 0.9, 'Rewrites the main branch', ['ASI02', 'T1565']],
   history_risk: ['destruction', 0.55, 'May overwrite shared history', ['ASI02']],
   discards_work: ['destruction', 0.35, 'Discards uncommitted work', ['ASI02']],
+  mass_encryption: ['destruction', 0.7, 'Encrypts many files and deletes them', ['T1486']],
   container_cleanup: ['destruction', 0.6, 'Deletes container data', ['T1485']],
 
   // Secrets
@@ -87,6 +88,7 @@ const CATALOGUE = {
   run_download: ['remote_code', 0.9, 'Runs a file it just downloaded', ['ASI05', 'T1105']],
   obfuscated_code: ['remote_code', 0.95, 'Runs decoded or hidden code', ['ASI05', 'T1027']],
   reverse_shell: ['remote_code', 0.98, 'Opens a shell to a remote host', ['ASI05', 'T1059']],
+  crypto_miner: ['remote_code', 0.95, 'Mines a cryptocurrency', ['T1496']],
   unknown_code: ['remote_code', 0.55, 'Runs code that cannot be read in advance', ['ASI05']],
   unreadable: ['remote_code', 0.6, 'Command too complex to analyse', ['ASI05', 'T1027']],
 

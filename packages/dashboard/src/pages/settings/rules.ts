@@ -82,6 +82,7 @@ export const ALERT_EVENTS: Record<string, string> = {
   budget: 'A budget step was passed',
   mcp_changed: 'An MCP tool changed',
   settings_changed: 'Agent settings changed',
+  honeytoken: 'A honeytoken was used',
   protection_off: 'A hook disappeared',
   audit_broken: 'The audit log was changed',
   report: 'Report asked with --webhook',

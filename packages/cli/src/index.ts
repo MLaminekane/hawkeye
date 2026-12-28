@@ -49,6 +49,9 @@ Watch:
   access            decide who can use the dashboard
   audit             read, verify and export the audit log
   monitor           watch, retry alerts and feed a SIEM
+  honeytokens       fake credentials that stop whoever reads them
+  inventory         what changed on this machine
+  inspect-app       what an application contains, and what an update adds
   service           keep the monitor running in the background
 
 Sessions:

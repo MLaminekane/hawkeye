@@ -76,6 +76,8 @@ export interface GovernorRequest {
   /** Changes let through for this agent, and for everyone, in the last hour. */
   recentChanges?: { agent: number; all: number };
   frozen?: { by: string; reason: string } | null;
+  /** Account, server or host this agent never changed before, when it already worked elsewhere. */
+  newPlace?: string | null;
 }
 
 export interface GovernorVerdict {
@@ -158,6 +160,13 @@ export function govern(policy: GovernorPolicy, request: GovernorRequest): Govern
       : (fallback[target.environment] ?? 'approve');
   // The file is refused when it says this. Kept here too, so a mistake elsewhere changes nothing.
   if (decision === 'allow' && ALWAYS_APPROVED.includes(effect)) decision = 'approve';
+  // A stolen or mistaken credential often shows itself this way.
+  if (decision === 'allow' && effect !== 'read' && request.newPlace)
+    return verdict(
+      'approve',
+      'first time here',
+      `${agent} never changed anything in ${request.newPlace} before. ${what}`,
+    );
   return verdict(decision, rule ? `rule "${rule.name}"` : `default for ${effect}`);
 }
 

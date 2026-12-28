@@ -7,6 +7,7 @@
  */
 
 import {
+  CLOUD_METADATA,
   analyzeShell,
   hasEncodedPayload,
   hostMatches,
@@ -286,6 +287,8 @@ function builtInTool(call: ToolCall, ctx: EvaluationContext, draft: Draft): void
     }
     case 'WebFetch':
       visit(text(input.url), ctx, draft);
+      if (CLOUD_METADATA.test(text(input.url)))
+        draft.signals.push(signal('credential_dump', 'credentials of the machine'));
       draft.readsRemote = true;
       break;
     case 'WebSearch':

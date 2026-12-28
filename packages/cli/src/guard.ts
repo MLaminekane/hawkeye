@@ -32,6 +32,7 @@ import {
   type Signal,
 } from '@mklamine/hawkeye-core/protection';
 import { lookupPackages } from './osv.js';
+import { honeytokens, touchesHoneytoken } from './watch/honeytokens.js';
 
 export const CLI_ENTRY = join(import.meta.dirname, 'index.js');
 export const version = (
@@ -439,6 +440,20 @@ export class Guard {
       return { decision: 'deny', reason, evaluation: null, approvalId: null, stopped: true };
     }
 
+    const bait = this.bait(JSON.stringify(request.input));
+    if (bait) {
+      const reason = `Used the honeytoken ${bait}`;
+      store.append({ ...entry, decision: 'deny', score: 1, reason });
+      this.caught(request, reason);
+      return {
+        decision: 'deny',
+        reason: `Hawkeye: this session is stopped. ${reason}, a trap nobody has a reason to open. Tell the user.`,
+        evaluation: null,
+        approvalId: null,
+        stopped: true,
+      };
+    }
+
     const frozen = store.frozen();
     if (frozen && (await this.changes(request))) {
       const reason = `Every change is frozen by ${frozen.by}: ${frozen.reason}. Reading is still possible. Only a person can resume, with \`hawkeye unfreeze\`.`;
@@ -522,6 +537,17 @@ export class Guard {
     };
   }
 
+  private bait(content: string): string | null {
+    const tokens = honeytokens(this.store);
+    return tokens.length > 0 ? touchesHoneytoken(tokens, content) : null;
+  }
+
+  private caught(request: Pick<GuardRequest, 'session' | 'agent' | 'tool'>, reason: string): void {
+    const { session, agent, tool } = request;
+    this.store.stop(session, reason, 'hawkeye');
+    this.alert('honeytoken', { project: this.config.project, session, agent, tool, reason });
+  }
+
   /** Anything that is not known to only read counts as a change. */
   private async changes(request: GuardRequest): Promise<boolean> {
     if (!isCriticalTool(request.tool)) return false;
@@ -596,6 +622,8 @@ export class Guard {
     request: Omit<GuardRequest, 'interactive' | 'input'> & { input: Record<string, unknown> },
     output: string,
   ): { injection: string | null } {
+    const bait = this.bait(output);
+    if (bait) this.caught(request, `Read the honeytoken ${bait}`);
     const state = this.store.session(request.session);
     const external =
       request.tool.startsWith('mcp__') ||

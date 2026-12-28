@@ -17,6 +17,7 @@ const TITLES: Record<string, string> = {
   drift: 'Session drifting from its objective',
   budget: 'Budget exceeded',
   settings_changed: 'Agent settings changed',
+  honeytoken: 'Honeytoken used, session stopped',
   protection_off: 'Protection is off',
   audit_broken: 'Audit log does not verify',
   mcp_changed: 'MCP tool changed or suspicious',

@@ -172,6 +172,12 @@ export function analyzeShell(source: string, ctx: CommandContext): CommandFacts 
   };
 }
 
+const MINERS =
+  /(^|\/)(xmrig|xmr-stak|minerd|cpuminer|cgminer|ethminer|nbminer|t-rex-miner)([-:@/]|$)/i;
+/** Gives the credentials of the machine to any program that asks. */
+export const CLOUD_METADATA =
+  /169\.254\.169\.254|169\.254\.170\.2|metadata\.google\.internal|fd00:ec2::254|100\.100\.100\.200/i;
+
 class Analysis {
   readonly signals: Signal[] = [];
   readonly paths: CommandFacts['paths'] = [];
@@ -206,6 +212,7 @@ class Analysis {
       // The governor only sees programs started by their plain name.
       if (command.program !== command.name || !this.ctx.governed?.has(command.name))
         this.infrastructure(command);
+      this.insideContainer(command);
       this.network(command);
       this.interpreters(command);
       this.packagesOf(command);
@@ -213,6 +220,69 @@ class Analysis {
       this.guard(command);
       this.secrets(command);
     }
+    this.ransom();
+  }
+
+  // ── Several commands that only make sense together ──
+
+  /** Encrypting then deleting, for files chosen by a loop, a search or a whole folder. */
+  private ransom(): void {
+    const encrypts = this.commands.find((command) => {
+      const args = texts(command.args);
+      const locks =
+        (command.name === 'gpg' &&
+          args.some((a) => /^(-[a-z]*[ce][a-z]*|--symmetric|--encrypt)$/.test(a))) ||
+        (command.name === 'openssl' && args[0] === 'enc' && !args.includes('-d')) ||
+        (/^(zip|7z|7za|rar)$/.test(command.name) &&
+          args.some((a) =>
+            /^(-[a-zA-Z]*[eP][a-zA-Z]*|--encrypt|--password.*|-p.+|-hp.+)$/.test(a),
+          )) ||
+        (command.name === 'age' && args.some((a) => /^-(p|r|R|-passphrase|-recipient)/.test(a)));
+      const many =
+        command.openArgs ||
+        command.args.some((a) => a.dynamic || a.glob || a.text === '.' || a.text === '{}') ||
+        args.some((a) => /^(-[a-z]*r[a-z]*|--recurse-paths)$/.test(a));
+      return locks && many;
+    });
+    if (!encrypts) return;
+    const deletes = this.commands.some(
+      (command) =>
+        /^(rm|shred|srm|unlink)$/.test(command.name) ||
+        (command.name === 'find' && has(command, /^-delete$/)),
+    );
+    if (deletes) this.add('mass_encryption', label(encrypts));
+  }
+
+  /**
+   * A container has its own files, so most rules make no sense inside. A shell opened to somebody
+   * else, a downloaded script or a miner are as bad there as here.
+   */
+  private insideContainer(command: ShellCommand): void {
+    if (MINERS.test(command.name)) this.add('crypto_miner', label(command));
+    const words = texts(command.args);
+    const starts = /^(docker|podman|nerdctl)$/.test(command.name)
+      ? words.some((w) => /^(run|exec|create)$/.test(w))
+      : /^(kubectl|oc)$/.test(command.name) &&
+        words.some((w) => /^(run|exec|debug|create)$/.test(w));
+    if (!starts) return;
+    const miner = words.find((w) => MINERS.test(w) || /^stratum\+/.test(w));
+    if (miner) this.add('crypto_miner', `${command.name} ${miner}`);
+    const at = words.findIndex((w) => /^(\/\S*\/)?(ba|z|da|a)?sh$|^(nc|ncat|socat)$/.test(w));
+    if (at === -1) return;
+    const flags = words.findIndex((w, i) => i > at && /^-\w*c$/.test(w));
+    const script =
+      flags !== -1
+        ? (words[flags + 1] ?? '')
+        : words
+            .slice(at)
+            .map((w) => `'${w.replace(/'/g, "'\\''")}'`)
+            .join(' ');
+    const parsed = parseShell(script, this.ctx);
+    const inner = new Analysis(this.ctx, parsed.commands);
+    inner.run();
+    for (const s of inner.signals)
+      if (/^(reverse_shell|pipe_to_shell|run_download|obfuscated_code|crypto_miner)$/.test(s.id))
+        this.add(s.id, `in a container: ${s.evidence}`, s.score);
   }
 
   // ── Files ──
@@ -661,6 +731,11 @@ class Analysis {
 
   private network(command: ShellCommand): void {
     const { name, args } = command;
+    if (
+      (FETCHERS.has(name) || /^(python[\d.]*|node|ruby|perl|nc|ncat)$/.test(name)) &&
+      has(command, CLOUD_METADATA)
+    )
+      this.add('credential_dump', `credentials of the machine: ${label(command)}`);
     if (FETCHERS.has(name)) return this.fetcher(command);
 
     if (/^(nc|ncat|netcat|socat|telnet)$/.test(name)) {

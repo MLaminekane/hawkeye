@@ -23,6 +23,7 @@ import {
   runCommand,
   unfreezeCommand,
 } from './commands/governor.js';
+import { honeytokensCommand, inspectAppCommand, inventoryCommand } from './commands/watch.js';
 import { journalCommand } from './commands/journal.js';
 import { compareCommand } from './commands/compare.js';
 import { endCommand } from './commands/end.js';
@@ -73,10 +74,13 @@ program
   exportCommand,
   freezeCommand,
   governorCommand,
+  honeytokensCommand,
   hookHandlerCommand,
   hooksCommand,
   initCommand,
+  inspectAppCommand,
   inspectCommand,
+  inventoryCommand,
   journalCommand,
   mcpCommand,
   mcpProxyCommand,
