@@ -12,7 +12,8 @@ export interface DriftSettings {
   warningThreshold: number;
   criticalThreshold: number;
   contextWindow: number;
-  autoPause?: boolean;
+  /** Stop a session whose drift score becomes critical. */
+  stopOnCritical?: boolean;
   ollamaUrl?: string;
   lmstudioUrl?: string;
 }
@@ -131,7 +132,7 @@ export function getDefaultConfig(): HawkeyeConfig {
       warningThreshold: 60,
       criticalThreshold: 30,
       contextWindow: 10,
-      autoPause: true,
+      stopOnCritical: false,
       ollamaUrl: 'http://localhost:11434',
       lmstudioUrl: 'http://localhost:1234/v1',
     },
@@ -225,20 +226,6 @@ export function getDefaultConfig(): HawkeyeConfig {
         enabled: false,
         action: 'block',
         config: { patterns: ['git push --force', 'git push -f', 'migrate', 'DROP DATABASE'] },
-      },
-      {
-        name: 'pii_filter',
-        type: 'pii_filter',
-        enabled: false,
-        action: 'warn',
-        config: { categories: ['ssn', 'credit_card', 'api_key', 'private_key'], scope: 'both' },
-      },
-      {
-        name: 'prompt_shield',
-        type: 'prompt_shield',
-        enabled: false,
-        action: 'warn',
-        config: { scope: 'input' },
       },
     ],
     apiKeys: {},

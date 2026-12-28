@@ -1,10 +1,11 @@
 import { Command } from 'commander';
 import { join } from 'node:path';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import chalk from 'chalk';
 import { DEFAULT_CLAUDE_MODEL, Storage } from '@mklamine/hawkeye-core';
 import { getDeveloperName } from '../config.js';
+import { withSessions } from '../hook/sessions.js';
 
 export const restartCommand = new Command('restart')
   .description('Restart a session (re-open a completed session or end active ones and start fresh)')
@@ -95,35 +96,24 @@ export const restartCommand = new Command('restart')
     console.log('');
   });
 
+/** The most recent agent continues in the new session. The others open their own. */
 function updateHookSessions(cwd: string, sessionId: string, objective: string): void {
-  const file = join(cwd, '.hawkeye', 'hook-sessions.json');
-  // Clear old sessions — the next hook invocation will pick up
-  // a fresh session via getOrCreateSession. But if there's an active
-  // Claude Code session, map it to the new Hawkeye session.
-  try {
-    const existing: Record<string, unknown> = existsSync(file)
-      ? JSON.parse(readFileSync(file, 'utf-8'))
-      : {};
-
-    // Find the most recent claude session key and remap it
-    const keys = Object.keys(existing);
-    const newSessions: Record<string, unknown> = {};
-
-    if (keys.length > 0) {
-      const lastKey = keys[keys.length - 1];
-      newSessions[lastKey] = {
-        hawkeyeSessionId: sessionId,
-        claudeSessionId: lastKey,
-        objective,
-        startedAt: new Date().toISOString(),
-        lastActivityAt: new Date().toISOString(),
-        eventCount: 0,
-        totalCostUsd: 0,
-        driftScores: [],
-        model: DEFAULT_CLAUDE_MODEL,
-      };
-    }
-
-    writeFileSync(file, JSON.stringify(newSessions, null, 2));
-  } catch {}
+  withSessions(cwd, (sessions) => {
+    const last = Object.entries(sessions)
+      .sort(([, a], [, b]) => a.lastActivityAt.localeCompare(b.lastActivityAt))
+      .at(-1);
+    for (const key of Object.keys(sessions)) delete sessions[key];
+    if (!last) return;
+    const now = new Date().toISOString();
+    sessions[last[0]] = {
+      ...last[1],
+      hawkeyeSessionId: sessionId,
+      objective,
+      startedAt: now,
+      lastActivityAt: now,
+      eventCount: 0,
+      totalCostUsd: 0,
+      driftScores: [],
+    };
+  });
 }

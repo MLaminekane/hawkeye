@@ -482,21 +482,19 @@ async function executeCommand(cmd: string, dbPath: string, cwd: string): Promise
   } else if (c === 'revert') {
     await cmdRevert(dbPath, cwd, args);
   } else if (c === 'approve') {
-    await cmdApprove(cwd);
+    await cmdApprove(args);
   } else if (c === 'delete') {
     await cmdDelete(dbPath, args);
   } else if (c === 'purge') {
     await cmdPurge(dbPath);
-  } else if (c === 'kill') {
-    await cmdKill();
   } else if (c === 'inspect') {
     await cmdInspect(dbPath, args);
   } else if (c === 'compare') {
     await cmdCompare(dbPath, args);
   } else if (c === 'settings') {
     await cmdSettings(cwd);
-  } else if (c === 'firewall') {
-    await cmdFirewall(dbPath);
+  } else if (['audit', 'doctor', 'init', 'resume', 'stop'].includes(c)) {
+    await runCli(c, ...(args ? args.split(/\s+/) : []));
   } else if (c === 'analyze') {
     await cmdAnalyze(dbPath, cwd, args);
   } else if (c === 'autocorrect') {
@@ -509,10 +507,6 @@ async function executeCommand(cmd: string, dbPath: string, cwd: string): Promise
     await cmdReport(cwd, args);
   } else if (c === 'serve') {
     await cmdServe();
-  } else if (c === 'mcp') {
-    await cmdMcp(dbPath);
-  } else if (c === 'init') {
-    await cmdInit();
   } else if (c === 'clear') {
     console.clear();
     return true;
@@ -2041,196 +2035,6 @@ async function cmdPolicy(cwd: string, args: string): Promise<void> {
   console.log(chalk.dim('  Commands: /policy check | export | import <file> | init | show'));
 }
 
-async function cmdFirewall(dbPath: string): Promise<void> {
-  const storage = new Storage(dbPath);
-  try {
-    const blocks = storage.getRecentBlocks(20);
-    if (blocks.length === 0) {
-      console.log(chalk.dim('  No interceptions recorded yet.'));
-      console.log(chalk.dim('  Impact previews appear when the agent attempts risky actions.'));
-      return;
-    }
-
-    const riskColor: Record<string, (s: string) => string> = {
-      critical: chalk.red,
-      high: chalk.hex('#ff8c00'),
-      medium: chalk.yellow,
-      low: chalk.green,
-    };
-
-    console.log();
-    console.log(o('  Firewall Interceptions'));
-    console.log(hr());
-
-    for (const block of blocks) {
-      let data: Record<string, unknown> = {};
-      try {
-        data = JSON.parse(block.data);
-      } catch {}
-
-      const impact = data.impactPreview as Record<string, unknown> | undefined;
-      const risk = (impact?.risk as string) || 'high';
-      const colorFn = riskColor[risk] || chalk.yellow;
-      const time = new Date(block.timestamp).toLocaleString();
-      const desc = String(data.description || '').slice(0, 100);
-      const action = String(data.blockedAction || '').slice(0, 80);
-      const rule = String(data.ruleName || 'guardrail');
-
-      console.log(`  ${colorFn('●')} ${colorFn(risk.toUpperCase().padEnd(8))} ${chalk.dim(time)}`);
-      console.log(`    ${desc}`);
-      if (action) console.log(`    ${chalk.dim(action)}`);
-      if (impact?.details) {
-        for (const d of impact.details as string[]) {
-          console.log(`    ${chalk.dim('·')} ${chalk.dim(d)}`);
-        }
-      }
-      console.log(`    ${chalk.dim(`rule: ${rule}  session: ${block.session_id.slice(0, 8)}`)}`);
-      console.log();
-    }
-    console.log(
-      chalk.dim(
-        `  ${blocks.length} interception${blocks.length !== 1 ? 's' : ''} shown. Open dashboard /firewall for live view.`,
-      ),
-    );
-  } finally {
-    storage.close();
-  }
-}
-
-async function cmdApprove(cwd: string): Promise<void> {
-  const hawkDir = join(cwd, '.hawkeye');
-  const pendingFile = join(hawkDir, 'pending-reviews.json');
-  const approvalsFile = join(hawkDir, 'review-approvals.json');
-
-  // Load pending reviews
-  let pending: Array<{
-    id: string;
-    timestamp: string;
-    sessionId: string;
-    claudeSessionId: string;
-    command: string;
-    matchedPattern: string;
-    toolName: string;
-    toolInput: Record<string, unknown>;
-  }> = [];
-  try {
-    if (existsSync(pendingFile)) {
-      pending = JSON.parse(readFileSync(pendingFile, 'utf-8'));
-    }
-  } catch {}
-
-  if (pending.length === 0) {
-    console.log(chalk.dim('  No pending review gate actions.'));
-    return;
-  }
-
-  console.log('');
-  console.log(o('  Pending Review Gate Actions'));
-  console.log(chalk.dim('  ─'.repeat(30)));
-  console.log('');
-
-  for (let i = 0; i < pending.length; i++) {
-    const p = pending[i];
-    const ts = new Date(p.timestamp);
-    const timeStr = ts.toLocaleTimeString();
-    console.log(`  ${chalk.bold(String(i + 1))}. ${chalk.yellow(p.command.slice(0, 80))}`);
-    console.log(
-      chalk.dim(
-        `     Pattern: "${p.matchedPattern}"  |  ${timeStr}  |  Session: ${p.claudeSessionId.slice(0, 8)}`,
-      ),
-    );
-  }
-  console.log('');
-
-  const choice = await nextLine(
-    chalk.dim('  Select # (or "all"), then [A]pprove/[P]ermanent/[D]eny/[S]kip: '),
-  );
-  const trimmed = choice.trim().toLowerCase();
-  if (!trimmed || trimmed === 'skip' || trimmed === 's') {
-    console.log(chalk.dim('  Skipped.'));
-    return;
-  }
-
-  // Determine which items to process
-  let indices: number[];
-  if (trimmed.startsWith('all')) {
-    indices = pending.map((_, i) => i);
-  } else {
-    const num = parseInt(trimmed, 10);
-    if (isNaN(num) || num < 1 || num > pending.length) {
-      console.log(chalk.dim('  Invalid selection.'));
-      return;
-    }
-    indices = [num - 1];
-  }
-
-  // Ask for action
-  let action = '';
-  if (trimmed.includes(' ')) {
-    // e.g., "1 a" or "all p"
-    action = trimmed.split(/\s+/).pop() || '';
-  }
-
-  if (!action) {
-    const actionInput = await nextLine(chalk.dim('  [A]pprove (session) / [P]ermanent / [D]eny: '));
-    action = actionInput.trim().toLowerCase();
-  }
-
-  // Load current approvals
-  let approvals: Array<{
-    pattern: string;
-    scope: 'session' | 'always';
-    sessionId?: string;
-    approvedAt: string;
-    approvedCommand: string;
-  }> = [];
-  try {
-    if (existsSync(approvalsFile)) {
-      approvals = JSON.parse(readFileSync(approvalsFile, 'utf-8'));
-    }
-  } catch {}
-
-  const removedIds = new Set<string>();
-
-  for (const idx of indices) {
-    const p = pending[idx];
-    if (action === 'a' || action === 'approve') {
-      approvals.push({
-        pattern: p.matchedPattern,
-        scope: 'session',
-        sessionId: p.claudeSessionId,
-        approvedAt: new Date().toISOString(),
-        approvedCommand: p.command,
-      });
-      removedIds.add(p.id);
-      console.log(chalk.green(`  Approved (session): "${p.matchedPattern}"`));
-    } else if (action === 'p' || action === 'permanent') {
-      approvals.push({
-        pattern: p.matchedPattern,
-        scope: 'always',
-        approvedAt: new Date().toISOString(),
-        approvedCommand: p.command,
-      });
-      removedIds.add(p.id);
-      console.log(chalk.green(`  Approved (permanent): "${p.matchedPattern}"`));
-    } else if (action === 'd' || action === 'deny') {
-      removedIds.add(p.id);
-      console.log(chalk.red(`  Denied: "${p.matchedPattern}"`));
-    } else {
-      console.log(chalk.dim(`  Skipped: "${p.matchedPattern}"`));
-    }
-  }
-
-  // Save updated approvals and remove processed pending reviews
-  if (removedIds.size > 0) {
-    const remaining = pending.filter((p) => !removedIds.has(p.id));
-    writeFileSync(pendingFile, JSON.stringify(remaining, null, 2));
-    writeFileSync(approvalsFile, JSON.stringify(approvals, null, 2));
-  }
-
-  console.log('');
-}
-
 async function cmdDelete(dbPath: string, args: string): Promise<void> {
   const db = getStorage(dbPath);
   if (!db) return;
@@ -2868,7 +2672,7 @@ async function settingsDrift(config: HawkeyeConfig, cwd: string): Promise<void> 
     console.log(`  ${o.bold('6)')} Warning at      ${chalk.yellow(`≤ ${d.warningThreshold}`)}`);
     console.log(`  ${o.bold('7)')} Critical at     ${chalk.red(`≤ ${d.criticalThreshold}`)}`);
     console.log(
-      `  ${o.bold('8)')} Auto-pause      ${d.autoPause ? chalk.green('ON') : chalk.red('OFF')}`,
+      `  ${o.bold('8)')} Stop on drift   ${d.stopOnCritical ? chalk.green('ON') : chalk.red('OFF')}`,
     );
     if (d.provider === 'ollama') {
       console.log(
@@ -2962,9 +2766,11 @@ async function settingsDrift(config: HawkeyeConfig, cwd: string): Promise<void> 
         console.log(chalk.green(`  ✓ Critical at ≤ ${n}`));
       }
     } else if (pick === '8') {
-      d.autoPause = !d.autoPause;
+      d.stopOnCritical = !d.stopOnCritical;
       saveConfig(cwd, config);
-      console.log(chalk.green(`  ✓ Auto-pause ${d.autoPause ? 'enabled' : 'disabled'}`));
+      console.log(
+        chalk.green(`  ✓ Stop on critical drift ${d.stopOnCritical ? 'enabled' : 'disabled'}`),
+      );
     } else if (pick === '9' && d.provider === 'ollama') {
       const v = await ask(`  ${chalk.dim('Ollama URL:')} `);
       if (v) {
@@ -3300,7 +3106,17 @@ async function settingsApiKeys(config: HawkeyeConfig, cwd: string): Promise<void
 
 async function settingsWebhooks(config: HawkeyeConfig, cwd: string): Promise<void> {
   if (!config.webhooks) config.webhooks = [];
-  const EVENTS = ['drift_critical', 'guardrail_block'];
+  const EVENTS = [
+    'blocked',
+    'approval_needed',
+    'injection',
+    'drift',
+    'budget',
+    'mcp_changed',
+    'settings_changed',
+    'protection_off',
+    'audit_broken',
+  ];
 
   while (true) {
     console.log('');
@@ -3358,6 +3174,7 @@ async function settingsWebhooks(config: HawkeyeConfig, cwd: string): Promise<voi
       config.webhooks.push({ enabled: true, url, events });
       saveConfig(cwd, config);
       console.log(chalk.green(`  ✓ Webhook added`));
+      console.log(chalk.dim('  It starts after: hawkeye policy trust'));
     } else if (idx === config.webhooks.length + 1 || pick === '' || pick === 'b') {
       break;
     } else if (idx >= 0 && idx < config.webhooks.length) {
@@ -3409,48 +3226,6 @@ async function settingsWebhooks(config: HawkeyeConfig, cwd: string): Promise<voi
         }
       }
     }
-  }
-}
-
-async function cmdKill(): Promise<void> {
-  const http = await import('node:http');
-  let killed = 0;
-
-  for (let p = 4242; p <= 4252; p++) {
-    const info = await new Promise<{ cwd?: string } | null>((resolve) => {
-      const req = http.get(`http://localhost:${p}/api/info`, { timeout: 500 }, (res) => {
-        let data = '';
-        res.on('data', (chunk: Buffer) => {
-          data += chunk;
-        });
-        res.on('end', () => {
-          try {
-            resolve(JSON.parse(data));
-          } catch {
-            resolve(null);
-          }
-        });
-      });
-      req.on('error', () => resolve(null));
-      req.on('timeout', () => {
-        req.destroy();
-        resolve(null);
-      });
-    });
-
-    if (info) {
-      try {
-        execSync(`lsof -ti :${p} | xargs kill 2>/dev/null`, { stdio: 'ignore' });
-        console.log(chalk.green(`  ✓ Killed hawkeye on :${p}`));
-        killed++;
-      } catch {
-        // process already dead or permission denied
-      }
-    }
-  }
-
-  if (killed === 0) {
-    console.log(chalk.dim('  No hawkeye background processes found.'));
   }
 }
 
@@ -3513,120 +3288,54 @@ async function cmdReport(cwd: string, args: string): Promise<void> {
   }
 }
 
-async function cmdServe(): Promise<void> {
-  const net = await import('node:net');
-  const http = await import('node:http');
-  const cwd = process.cwd();
-
-  // Check ports 4242-4252 for an existing dashboard serving THIS project
-  for (let p = 4242; p <= 4252; p++) {
-    const info = await new Promise<{ cwd?: string } | null>((resolve) => {
-      const req = http.get(`http://localhost:${p}/api/info`, { timeout: 500 }, (res) => {
-        let data = '';
-        res.on('data', (chunk: Buffer) => {
-          data += chunk;
-        });
-        res.on('end', () => {
-          try {
-            resolve(JSON.parse(data));
-          } catch {
-            resolve(null);
-          }
-        });
-      });
-      req.on('error', () => resolve(null));
-      req.on('timeout', () => {
-        req.destroy();
-        resolve(null);
-      });
-    });
-
-    if (info?.cwd === cwd) {
-      console.log(chalk.green(`  ✓ Dashboard already running for this project`));
-      console.log(chalk.dim(`  http://localhost:${p}`));
-      return;
-    }
-  }
-
-  // Find first free port
-  for (let p = 4242; p <= 4252; p++) {
-    const portFree = await new Promise<boolean>((resolve) => {
-      const tester = net
-        .createServer()
-        .once('error', () => resolve(false))
-        .once('listening', () => {
-          tester.close();
-          resolve(true);
-        })
-        .listen(p);
-    });
-
-    if (portFree) {
-      console.log(chalk.dim(`  Starting dashboard on :${p}...`));
-      const { spawn } = await import('node:child_process');
-      const child = spawn(process.execPath, [process.argv[1], 'serve', '-p', String(p)], {
-        stdio: 'ignore',
-        detached: true,
-      });
-      child.unref();
-      console.log(chalk.green('  ✓ Dashboard running'));
-      console.log(chalk.dim(`  http://localhost:${p}`));
-      return;
-    }
-  }
-
-  console.log(chalk.red('  No available port found (tried 4242-4252).'));
-}
-
-async function cmdMcp(_dbPath: string): Promise<void> {
-  const o = chalk.hex('#ff5f1f');
-  console.log('');
-  console.log(`  ${o.bold('MCP Server')} — Make AI agents self-aware via Hawkeye`);
-  console.log('');
-  console.log(chalk.dim('  27 tools over stdio JSON-RPC for any MCP-compatible agent'));
-  console.log(chalk.dim('  (Claude Code, Cursor, Windsurf, Cline).'));
-  console.log('');
-  console.log(`  ${chalk.white.bold('Usage:')}  ${o('hawkeye mcp')}`);
-  console.log(chalk.dim('  Runs as stdio JSON-RPC — agents connect automatically.'));
-  console.log('');
-  console.log(
-    `  ${chalk.white.bold('Claude Code setup:')}  Add to ${chalk.dim('.mcp.json')} at project root:`,
-  );
-  console.log('');
-  console.log(chalk.cyan('  {'));
-  console.log(chalk.cyan('    "mcpServers": {'));
-  console.log(
-    chalk.cyan(
-      `      "hawkeye": { "command": "${o('node')}", "args": ["${o('path/to/hawkeye/dist/index.js')}", "${o('mcp')}"] }`,
-    ),
-  );
-  console.log(chalk.cyan('    }'));
-  console.log(chalk.cyan('  }'));
-  console.log('');
-  console.log(`  ${chalk.white.bold('Observability (9):')}`);
-  console.log(`  list_sessions  get_session  get_session_events  get_session_drift`);
-  console.log(`  get_session_stats  get_global_stats  compare_sessions`);
-  console.log(`  get_violations  get_cost_by_file`);
-  console.log('');
-  console.log(`  ${chalk.white.bold('Self-awareness (8):')}`);
-  console.log(`  check_drift  get_objective  check_cost  check_guardrail`);
-  console.log(`  check_progress  log_event  list_changes  get_config`);
-  console.log('');
-  console.log(`  ${chalk.white.bold('Intelligence (4):')}`);
-  console.log(`  get_session_timeline  get_error_summary  suggest_correction  post_mortem`);
-  console.log('');
-  console.log(`  ${chalk.white.bold('Actions (4):')}`);
-  console.log(`  end_session  pause_session  resume_session  set_objective`);
-  console.log('');
-  console.log(`  ${chalk.white.bold('Cross-session (2):')}`);
-  console.log(`  search_events  revert_file`);
-  console.log('');
-}
-
-async function cmdInit(): Promise<void> {
+/** Runs a Hawkeye command in this terminal. */
+async function runCli(...args: string[]): Promise<number> {
   const { spawn } = await import('node:child_process');
-  const child = spawn(process.execPath, [process.argv[1], 'init'], { stdio: 'inherit' });
-  await new Promise<void>((res) => child.on('close', () => res()));
+  const child = spawn(process.execPath, [process.argv[1]!, ...args], { stdio: 'inherit' });
+  return new Promise((done) => child.on('close', (code) => done(code ?? 1)));
+}
+
+async function cmdApprove(args: string): Promise<void> {
+  if (args) {
+    await runCli('approve', ...args.split(/\s+/));
+    return;
+  }
+  const { GuardStore } = await import('@mklamine/hawkeye-core/protection');
+  const store = new GuardStore();
+  const waiting = store.approvals('pending');
+  store.close();
+  await runCli('approve');
+  if (waiting.length === 0) return;
+  const id = waiting.length === 1 ? waiting[0]!.id : await ask(`  ${chalk.dim('Request:')} `);
+  if (!id) return;
+  const answer = await ask(
+    `  ${chalk.dim(`${id}: allow [o]nce, for the [s]ession, [a]lways, [d]eny, or Enter to leave it:`)} `,
+  );
+  const option: Record<string, string[]> = {
+    o: [],
+    s: ['--session'],
+    a: ['--always'],
+    d: ['--deny'],
+  };
+  const chosen = option[answer.toLowerCase().slice(0, 1)];
+  if (chosen) await runCli('approve', id, ...chosen);
+}
+
+/** The dashboard stops with this program. */
+let dashboard: import('node:child_process').ChildProcess | null = null;
+
+async function cmdServe(): Promise<void> {
+  if (dashboard && dashboard.exitCode === null) {
+    console.log(chalk.dim('  The dashboard already runs. To sign in: hawkeye access link'));
+    return;
+  }
+  const { spawn } = await import('node:child_process');
+  // It inherits the terminal to print its address and the link to sign in.
+  dashboard = spawn(process.execPath, [process.argv[1]!, 'serve'], {
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
+  process.once('exit', () => dashboard?.kill());
+  await new Promise((done) => setTimeout(done, 1500));
 }
 
 // ─── Session detail menu & picker ────────────────────────────

@@ -25,7 +25,9 @@ import type {
   EventRow,
 } from '@mklamine/hawkeye-core';
 import { loadConfig } from '../config.js';
-import { fireWebhooks } from '../webhooks.js';
+import { GuardStore } from '@mklamine/hawkeye-core/protection';
+import { sendAlert } from '../alerts.js';
+import { loadGuardConfig } from '../guard.js';
 
 const o = chalk.hex('#ff5f1f');
 
@@ -422,25 +424,40 @@ export const reportCommand = new Command('report')
     }
 
     if (options.webhook) {
-      const config = loadConfig(cwd);
-      if (config.webhooks && config.webhooks.length > 0) {
-        fireWebhooks(config.webhooks, 'report', {
-          totalSessions: report.totalSessions,
-          totalCostUsd: report.totalCostUsd,
-          totalDurationMinutes: report.totalDurationMinutes,
-          sessionSummaries: report.sessions.map((s) => ({
-            sessionId: s.sessionId,
-            objective: s.objective,
-            status: s.status,
-            costUsd: s.stats.totalCostUsd,
-            driftScore: s.driftSummary.finalScore,
-            errors: s.stats.errors,
-            outcome: s.postMortem?.outcome || null,
-          })),
-        });
-        console.log(chalk.dim('  Webhook fired.'));
-      } else {
-        console.log(chalk.dim('  No webhooks configured — skipped.'));
+      const store = new GuardStore();
+      const { alerts, untrusted } = await loadGuardConfig(cwd, store);
+      store.close();
+      const targets = alerts.filter((target) => target.type !== 'siem');
+      if (targets.length === 0)
+        console.log(
+          chalk.dim(
+            untrusted.length > 0
+              ? '  Not sent: accept the addresses first with `hawkeye policy trust`.'
+              : '  Not sent: no alert is configured.',
+          ),
+        );
+      for (const target of targets) {
+        try {
+          await sendAlert(target, {
+            event: 'report',
+            time: new Date().toISOString(),
+            project: cwd,
+            reason: `${report.totalSessions} sessions, $${report.totalCostUsd.toFixed(2)}, ${report.totalDurationMinutes} min`,
+            sessions: report.sessions.map((s) => ({
+              sessionId: s.sessionId,
+              objective: s.objective,
+              status: s.status,
+              costUsd: s.stats.totalCostUsd,
+              driftScore: s.driftSummary.finalScore,
+              errors: s.stats.errors,
+              outcome: s.postMortem?.outcome ?? null,
+            })),
+          });
+          console.log(chalk.dim(`  Sent (${target.type}).`));
+        } catch (error) {
+          process.exitCode = 1;
+          console.error(chalk.red(`  Not sent (${target.type}): ${(error as Error).message}`));
+        }
       }
     }
   });

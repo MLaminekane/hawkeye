@@ -125,6 +125,7 @@ export function sandbox(): Sandbox {
     hook,
     bash: (command, data = {}) =>
       hook('PreToolUse', { tool_name: 'Bash', tool_input: { command }, ...data }),
-    remove: () => rmSync(root, { recursive: true, force: true }),
+    // A delivery started by a hook can still be writing.
+    remove: () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
   };
 }

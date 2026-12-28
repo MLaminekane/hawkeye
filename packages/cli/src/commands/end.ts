@@ -1,8 +1,9 @@
 import { Command } from 'commander';
 import { join } from 'node:path';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import chalk from 'chalk';
 import { Storage } from '@mklamine/hawkeye-core';
+import { withSessions } from '../hook/sessions.js';
 
 export const endCommand = new Command('end')
   .description('End active recording sessions')
@@ -20,6 +21,7 @@ export const endCommand = new Command('end')
 
     const storage = new Storage(dbPath);
     const status = options.status === 'aborted' ? 'aborted' : 'completed';
+    const ended: string[] = [];
 
     if (options.session) {
       // End a specific session (supports prefix match, e.g. "3dd4398b")
@@ -39,6 +41,7 @@ export const endCommand = new Command('end')
       }
 
       storage.endSession(fullId, status as 'completed' | 'aborted');
+      ended.push(fullId);
       console.log(chalk.green(`  Session ended: ${fullId.slice(0, 8)}… (${status})`));
     } else {
       // End all active sessions
@@ -76,28 +79,24 @@ export const endCommand = new Command('end')
         return;
       }
 
-      let ended = 0;
       for (const s of active) {
         storage.endSession(s.id, status as 'completed' | 'aborted');
         console.log(chalk.green(`  Ended: ${s.id.slice(0, 8)}… — ${s.objective.slice(0, 50)}`));
-        ended++;
+        ended.push(s.id);
       }
-      console.log(chalk.dim(`  ${ended} session(s) marked as ${status}`));
+      console.log(chalk.dim(`  ${ended.length} session(s) marked as ${status}`));
     }
 
-    // Also clean up hook-sessions.json
-    cleanupHookSessions(cwd);
-
+    forget(cwd, ended);
     storage.close();
   });
 
-function cleanupHookSessions(cwd: string): void {
-  const file = join(cwd, '.hawkeye', 'hook-sessions.json');
-  if (!existsSync(file)) return;
-  try {
-    // Clear all tracked hook sessions (they've been ended in DB)
-    writeFileSync(file, '{}');
-  } catch {}
+/** The next action of these agents opens a new session. */
+function forget(project: string, ended: string[]): void {
+  withSessions(project, (sessions) => {
+    for (const [key, session] of Object.entries(sessions))
+      if (ended.includes(session.hawkeyeSessionId)) delete sessions[key];
+  });
 }
 
 function getDuration(startedAt: string): string {

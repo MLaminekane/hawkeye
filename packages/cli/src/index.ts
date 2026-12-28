@@ -20,35 +20,36 @@ function readCliVersion(): string {
 function printBootstrapHelp(): void {
   console.log(`Usage: hawkeye [options] [command]
 
-The flight recorder for AI agents
+Guardrails and a flight recorder for AI agents
 
 Options:
   -V, --version     output the version number
   -h, --help        display help for command
 
-Commands:
-  analyze           analyze a recorded session
-  approve           manage approval records
-  autocorrect       run autocorrection workflows
-  ci                run CI guardrail checks
-  compare           compare recorded sessions
-  end               end an active session
-  export            export session data
-  hooks             manage agent hooks
-  init              initialize Hawkeye in this repo
-  inspect           inspect a session
-  mcp               start the MCP server
-  otel-export       export OpenTelemetry data
-  policy            manage policies
-  record            record a command
-  replay            replay a session
-  report            generate reports
-  restart           restart a session
-  revert            revert session changes
-  serve             serve the dashboard
-  sessions          list sessions
-  shield            run supply-chain and firewall checks
-  stats             show statistics
+Protect:
+  init              set up Hawkeye in this project
+  hooks             install, check or remove the agent hooks
+  doctor            check that the protection works here
+  approve           decide on the actions waiting for you
+  stop, resume      emergency stop, for one session or everything
+  policy            test, trust and edit the rules
+  mcp-proxy         put Hawkeye between an agent and an MCP server
+  mcp-tools         review the tools of the MCP servers behind the proxy
+  shield            scan the installed packages
+
+Watch:
+  serve             open the dashboard
+  access            decide who can use the dashboard
+  audit             read, verify and export the audit log
+  monitor           watch, retry alerts and feed a SIEM
+  service           keep the monitor running in the background
+
+Sessions:
+  record            run an agent under Hawkeye
+  sessions, stats, inspect, replay, compare, analyze, report
+  end, restart, revert, export, otel-export
+  ci                report a session on a pull request
+  mcp               let an agent query Hawkeye
 
 Run hawkeye <command> --help for command-specific options.`);
 }

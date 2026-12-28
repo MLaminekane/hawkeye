@@ -40,7 +40,7 @@ const cliVersion = packageJson.version ?? '0.3.0';
 const program = new Command();
 const compareCommands = (left: Command, right: Command) => left.name().localeCompare(right.name());
 
-program.name('hawkeye').description('The flight recorder for AI agents').version(cliVersion);
+program.name('hawkeye').description('Guardrails and a flight recorder for AI agents').version(cliVersion);
 
 [
   accessCommand,
