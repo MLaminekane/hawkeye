@@ -23,8 +23,7 @@ export interface PolicyRule {
     | 'token_limit'
     | 'directory_scope'
     | 'network_lock'
-    | 'review_gate'
-    | 'impact_threshold';
+    | 'review_gate';
   enabled: boolean;
   action: 'warn' | 'block';
   config: Record<string, unknown>;
@@ -129,17 +128,6 @@ const DEFAULT_POLICY: PolicyFile = {
         patterns: ['npm publish', 'docker push', 'kubectl apply', 'terraform apply'],
       },
     },
-    {
-      name: 'block-high-impact',
-      description: 'Block actions with critical impact score',
-      type: 'impact_threshold',
-      enabled: true,
-      action: 'block',
-      config: {
-        blockAbove: 'critical',
-        warnAbove: 'high',
-      },
-    },
   ],
 };
 
@@ -194,7 +182,6 @@ const VALID_TYPES = new Set([
   'directory_scope',
   'network_lock',
   'review_gate',
-  'impact_threshold',
 ]);
 
 const VALID_ACTIONS = new Set(['warn', 'block']);
@@ -315,119 +302,9 @@ export function validatePolicy(policy: PolicyFile): PolicyValidationError[] {
         });
       }
     }
-
-    if (rule.type === 'impact_threshold') {
-      const validLevels = new Set(['low', 'medium', 'high', 'critical']);
-      if (rule.config.blockAbove && !validLevels.has(rule.config.blockAbove as string)) {
-        errors.push({
-          rule: ruleId,
-          field: 'config.blockAbove',
-          message: `Invalid level. Valid: ${[...validLevels].join(', ')}`,
-        });
-      }
-      if (rule.config.warnAbove && !validLevels.has(rule.config.warnAbove as string)) {
-        errors.push({
-          rule: ruleId,
-          field: 'config.warnAbove',
-          message: `Invalid level. Valid: ${[...validLevels].join(', ')}`,
-        });
-      }
-    }
   }
 
   return errors;
-}
-
-// ── Convert policy to guardrail config (for hook-handler compatibility) ──
-
-export interface GuardrailConfigFromPolicy {
-  protectedFiles: string[];
-  dangerousCommands: string[];
-  blockedDirs: string[];
-  reviewGatePatterns: string[];
-  networkLock: {
-    enabled: boolean;
-    action: string;
-    allowedHosts: string[];
-    blockedHosts: string[];
-  } | null;
-  impactThreshold: {
-    blockAbove: string;
-    warnAbove: string;
-  } | null;
-  costLimit: {
-    maxUsdPerSession: number;
-    maxUsdPerHour?: number;
-    action: string;
-  } | null;
-}
-
-export function policyToGuardrailConfig(policy: PolicyFile): GuardrailConfigFromPolicy {
-  const result: GuardrailConfigFromPolicy = {
-    protectedFiles: [],
-    dangerousCommands: [],
-    blockedDirs: [],
-    reviewGatePatterns: [],
-    networkLock: null,
-    impactThreshold: null,
-    costLimit: null,
-  };
-
-  for (const rule of policy.rules) {
-    if (!rule.enabled) continue;
-
-    switch (rule.type) {
-      case 'file_protect':
-        if (Array.isArray(rule.config.paths)) {
-          result.protectedFiles.push(...(rule.config.paths as string[]));
-        }
-        break;
-
-      case 'command_block':
-        if (Array.isArray(rule.config.patterns)) {
-          result.dangerousCommands.push(...(rule.config.patterns as string[]));
-        }
-        break;
-
-      case 'directory_scope':
-        if (Array.isArray(rule.config.blockedDirs)) {
-          result.blockedDirs.push(...(rule.config.blockedDirs as string[]));
-        }
-        break;
-
-      case 'review_gate':
-        if (Array.isArray(rule.config.patterns)) {
-          result.reviewGatePatterns.push(...(rule.config.patterns as string[]));
-        }
-        break;
-
-      case 'network_lock':
-        result.networkLock = {
-          enabled: true,
-          action: rule.action,
-          allowedHosts: (rule.config.allowedHosts as string[]) || [],
-          blockedHosts: (rule.config.blockedHosts as string[]) || [],
-        };
-        break;
-
-      case 'impact_threshold':
-        result.impactThreshold = {
-          blockAbove: (rule.config.blockAbove as string) || 'critical',
-          warnAbove: (rule.config.warnAbove as string) || 'high',
-        };
-        break;
-
-      case 'cost_limit':
-        result.costLimit = {
-          maxUsdPerSession: rule.config.maxUsdPerSession as number,
-          maxUsdPerHour: rule.config.maxUsdPerHour as number | undefined,
-          action: rule.action,
-        };
-        break;
-    }
-  }
-
-  return result;
 }
 
 // ── Convert existing config.json guardrails → policy YAML ──
@@ -451,6 +328,8 @@ export function configToPolicy(config: {
   if (!config.guardrails) return policy;
 
   for (const g of config.guardrails) {
+    // Older versions had more types. The engine now does their work without a rule.
+    if (!VALID_TYPES.has(g.type)) continue;
     policy.rules.push({
       name: g.name || `rule-${policy.rules.length}`,
       type: g.type as PolicyRule['type'],

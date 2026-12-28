@@ -269,8 +269,10 @@ export async function loadGuardConfig(
 
   if (existsSync(join(project, '.hawkeye', 'policies.yml'))) {
     try {
-      const { loadPolicy } = await import('./policy.js');
-      sources.push({ origin: 'project', rules: loadPolicy(project)?.rules ?? [] });
+      const { getPolicyPath, yamlToPolicy } = await import('./policy.js');
+      const rules = yamlToPolicy(readFileSync(getPolicyPath(project), 'utf8'))?.rules;
+      if (!Array.isArray(rules)) throw new Error('it has no list of rules');
+      sources.push({ origin: 'project', rules });
     } catch (error) {
       problems.push(`.hawkeye/policies.yml: ${message(error)}`);
     }

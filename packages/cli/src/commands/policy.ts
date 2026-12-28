@@ -173,11 +173,6 @@ export const policyCommand = new Command('policy')
             `    max: $${cfg.maxUsdPerSession}/session${cfg.maxUsdPerHour ? `, $${cfg.maxUsdPerHour}/hour` : ''}`,
           );
         }
-        if (cfg.blockAbove || cfg.warnAbove) {
-          console.log(
-            `    block: ${chalk.dim(String(cfg.blockAbove || '-'))}, warn: ${chalk.dim(String(cfg.warnAbove || '-'))}`,
-          );
-        }
         console.log();
       }
     }),
