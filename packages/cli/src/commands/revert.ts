@@ -1,9 +1,9 @@
 import { Command } from 'commander';
 import { join } from 'node:path';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import chalk from 'chalk';
 import { Storage } from '@mklamine/hawkeye-core';
+import { revertEvent } from '../revert-file.js';
 
 export const revertCommand = new Command('revert')
   .description('Revert file changes from a session')
@@ -131,44 +131,4 @@ export const revertCommand = new Command('revert')
 function shortenPath(p: string): string {
   const cwd = process.cwd();
   return p.startsWith(cwd) ? p.slice(cwd.length + 1) : p;
-}
-
-function revertEvent(
-  storage: Storage,
-  eventId: string,
-  cwd: string,
-): { ok: true; path: string; method: string } | { ok: false; error: string } {
-  const ev = storage.getEventById(eventId);
-  if (!ev.ok || !ev.value) {
-    return { ok: false, error: 'Event not found' };
-  }
-
-  const data = JSON.parse(ev.value.data);
-  const filePath = data.path;
-  if (!filePath) {
-    return { ok: false, error: 'Event has no file path' };
-  }
-
-  // Strategy 1: Reverse string replacement
-  const contentBefore = data.contentBefore;
-  const contentAfter = data.contentAfter;
-  if (contentBefore != null && contentAfter != null && existsSync(filePath)) {
-    try {
-      const current = readFileSync(filePath, 'utf-8');
-      if (current.includes(contentAfter)) {
-        writeFileSync(filePath, current.replace(contentAfter, contentBefore), 'utf-8');
-        return { ok: true, path: filePath, method: 'reverse-edit' };
-      }
-    } catch {
-      /* fall through to git */
-    }
-  }
-
-  // Strategy 2: git checkout
-  try {
-    execSync(`git checkout HEAD -- "${filePath}"`, { cwd, stdio: 'pipe' });
-    return { ok: true, path: filePath, method: 'git-checkout' };
-  } catch (err) {
-    return { ok: false, error: `git checkout failed: ${String(err)}` };
-  }
 }

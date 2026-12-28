@@ -3,7 +3,6 @@ import { dirname, join } from 'node:path';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import chalk from 'chalk';
 import {
@@ -24,6 +23,7 @@ import {
   type GuardrailRuleSetting,
   getDeveloperName,
 } from './config.js';
+import { revertEvent } from './revert-file.js';
 import { COMMANDS } from './interactive-constants.js';
 import {
   badge,
@@ -1596,7 +1596,7 @@ async function cmdRevert(dbPath: string, cwd: string, args: string): Promise<voi
     for (const fe of reversed) {
       if (seen.has(fe.path)) continue;
       seen.add(fe.path);
-      const result = revertSingleEvent(db, fe.id, cwd);
+      const result = revertEvent(db, fe.id, cwd);
       if (result.ok) {
         console.log(chalk.green(`  ✓ ${shortPath(fe.path)} (${result.method})`));
         ok++;
@@ -1609,7 +1609,7 @@ async function cmdRevert(dbPath: string, cwd: string, args: string): Promise<voi
   } else {
     // Revert single
     const fe = fileEvents[idx - 1];
-    const result = revertSingleEvent(db, fe.id, cwd);
+    const result = revertEvent(db, fe.id, cwd);
     if (result.ok) {
       console.log(chalk.green(`  ✓ Reverted ${shortPath(fe.path)} (${result.method})`));
     } else {
@@ -1618,40 +1618,6 @@ async function cmdRevert(dbPath: string, cwd: string, args: string): Promise<voi
   }
 
   db.close();
-}
-
-function revertSingleEvent(
-  db: Storage,
-  eventId: string,
-  cwd: string,
-): { ok: true; path: string; method: string } | { ok: false; error: string } {
-  const ev = db.getEventById(eventId);
-  if (!ev.ok || !ev.value) return { ok: false, error: 'Event not found' };
-
-  const data = JSON.parse(ev.value.data);
-  const filePath = data.path;
-  if (!filePath) return { ok: false, error: 'No file path' };
-
-  // Strategy 1: Reverse string replacement
-  if (data.contentBefore != null && data.contentAfter != null && existsSync(filePath)) {
-    try {
-      const current = readFileSync(filePath, 'utf-8');
-      if (current.includes(data.contentAfter)) {
-        writeFileSync(filePath, current.replace(data.contentAfter, data.contentBefore), 'utf-8');
-        return { ok: true, path: filePath, method: 'reverse-edit' };
-      }
-    } catch {
-      /* fall through */
-    }
-  }
-
-  // Strategy 2: git checkout
-  try {
-    execSync(`git checkout HEAD -- "${filePath}"`, { cwd, stdio: 'pipe' });
-    return { ok: true, path: filePath, method: 'git-checkout' };
-  } catch (err) {
-    return { ok: false, error: `git checkout failed: ${String(err)}` };
-  }
 }
 
 async function cmdAnalyze(dbPath: string, cwd: string, args: string): Promise<void> {

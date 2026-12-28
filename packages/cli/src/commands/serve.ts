@@ -81,10 +81,14 @@ export function createDashboard({ project, storage, store, files }: DashboardOpt
   close: () => void;
 } {
   const guard = new GuardApi(store, project);
-  const clients = new Set<WebSocket>();
+  const clients = new Map<WebSocket, IncomingMessage>();
   const broadcast = (message: Record<string, unknown>): void => {
     const data = JSON.stringify(message);
-    for (const client of clients) if (client.readyState === client.OPEN) client.send(data);
+    for (const [client, req] of clients) {
+      // The access may have ended since this page was opened.
+      if (!identify(store, req)) client.terminate();
+      else if (client.readyState === client.OPEN) client.send(data);
+    }
   };
 
   const send = (res: ServerResponse, { status, body }: Reply): void => {
@@ -168,7 +172,7 @@ export function createDashboard({ project, storage, store, files }: DashboardOpt
       return;
     }
     sockets.handleUpgrade(req, socket, head, (client) => {
-      clients.add(client);
+      clients.set(client, req);
       client.on('close', () => clients.delete(client));
       client.on('error', () => clients.delete(client));
     });
@@ -185,7 +189,7 @@ export function createDashboard({ project, storage, store, files }: DashboardOpt
     server,
     close: () => {
       stopWatching();
-      for (const client of clients) client.terminate();
+      for (const client of clients.keys()) client.terminate();
       sockets.close();
       server.close();
       server.closeAllConnections();

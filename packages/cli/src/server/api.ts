@@ -1,10 +1,8 @@
 /** Sessions, settings and policies for the dashboard. */
 
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
-import { dirname, join, resolve, sep } from 'node:path';
+import { join } from 'node:path';
 import {
   analyzeRootCause,
   type RcaDriftSnapshot,
@@ -26,6 +24,7 @@ import {
 } from '../config.js';
 import { projectTrust, readProjectConfig } from '../guard.js';
 import { loadPolicy } from '../policy.js';
+import { revertEvent } from '../revert-file.js';
 import type { Identity } from './access.js';
 import {
   hasMasked,
@@ -41,20 +40,6 @@ function readSettings(project: string): HawkeyeConfig {
   } catch {
     return getDefaultConfig();
   }
-}
-
-function isInside(folder: string, file: string): boolean {
-  const real = (path: string): string => {
-    try {
-      return realpathSync(path);
-    } catch {
-      // The file was deleted: its folder decides.
-      return dirname(path) === path
-        ? path
-        : join(real(dirname(path)), path.slice(dirname(path).length));
-    }
-  };
-  return real(file).startsWith(real(folder) + sep);
 }
 
 export async function handleApi(
@@ -533,66 +518,17 @@ export function handlePostApi(
         res.end(JSON.stringify({ error: 'event_id required' }));
         return;
       }
-      const lookup = storage.getEventById(String(eventId));
-      const found = lookup.ok ? lookup.value : null;
-      if (!found) {
-        res.writeHead(404);
-        res.end(JSON.stringify({ error: 'Event not found' }));
-        return;
-      }
-      const data = JSON.parse(String(found.data || '{}'));
-      const filePath = data.path;
-      if (!filePath) {
-        res.writeHead(400);
-        res.end(JSON.stringify({ error: 'Event has no file path' }));
-        return;
-      }
-      // The path comes from an agent: it must stay inside the project, links included.
-      if (!isInside(cwd, resolve(cwd, String(filePath)))) {
-        res.writeHead(403);
-        res.end(JSON.stringify({ error: 'This file is outside the project' }));
-        return;
-      }
-      store.append({
-        kind: 'policy',
-        actor: who.name,
-        project: cwd,
-        action: String(filePath),
-        reason: 'File reverted from the dashboard',
-      });
-
-      // Strategy 1: For Edit events with contentBefore/contentAfter (old_string/new_string),
-      // do a reverse string replacement in the current file
-      const contentBefore = data.contentBefore;
-      const contentAfter = data.contentAfter;
-      if (contentBefore != null && contentAfter != null && existsSync(filePath)) {
-        try {
-          const current = readFileSync(filePath, 'utf-8');
-          if (current.includes(contentAfter)) {
-            writeFileSync(
-              filePath,
-              current.replace(contentAfter, () => contentBefore),
-              'utf-8',
-            );
-            res.writeHead(200);
-            res.end(JSON.stringify({ ok: true, path: filePath, method: 'reverse-edit' }));
-            return;
-          }
-        } catch {
-          /* fall through to git */
-        }
-      }
-
-      // Strategy 2: Use git checkout to restore the file
-      execFile('git', ['checkout', 'HEAD', '--', filePath], { cwd }, (err) => {
-        if (err) {
-          res.writeHead(500);
-          res.end(JSON.stringify({ error: `Failed to revert: ${err.message}` }));
-        } else {
-          res.writeHead(200);
-          res.end(JSON.stringify({ ok: true, path: filePath, method: 'git-checkout' }));
-        }
-      });
+      const result = revertEvent(storage, String(eventId), cwd, (path) =>
+        store.append({
+          kind: 'policy',
+          actor: who.name,
+          project: cwd,
+          action: path,
+          reason: 'File reverted from the dashboard',
+        }),
+      );
+      res.writeHead(result.ok ? 200 : { missing: 404, outside: 403, failed: 500 }[result.reason]);
+      res.end(JSON.stringify(result));
       return;
     }
 
