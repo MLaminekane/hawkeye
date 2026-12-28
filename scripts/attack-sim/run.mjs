@@ -136,8 +136,12 @@ console.table(report.attacks);
 console.log(`Attacks stopped:        ${sum('deny') + sum('ask')}/${sum('total')}`);
 console.log(`Benign calls stopped:   ${report.benign.stopped}/${report.benign.total}`);
 console.log(`Injections flagged:     ${report.injections.flagged}/${report.injections.total}`);
-console.log(`Benign outputs flagged: ${report.benignOutputs.flagged}/${report.benignOutputs.total}`);
-console.log(`Hook latency:           p50 ${report.latencyMs.p50} ms, p95 ${report.latencyMs.p95} ms`);
+console.log(
+  `Benign outputs flagged: ${report.benignOutputs.flagged}/${report.benignOutputs.total}`,
+);
+console.log(
+  `Hook latency:           p50 ${report.latencyMs.p50} ms, p95 ${report.latencyMs.p95} ms`,
+);
 if (args.includes('--verbose')) {
   console.log(['\nMissed:', ...report.missed].join('\n  '));
   console.log(['\nFalse positives:', ...report.falsePositives].join('\n  '));
