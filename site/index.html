@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hawkeye</title>
+<meta name="description" content="Agents can operate your infrastructure. Hawkeye decides what they are allowed to touch. Open source, on your machine.">
+<style>
+:root{color-scheme:light dark;--orange:#ff5a1f;--black:#141210;--bg:light-dark(#fff,#141210);--ink:light-dark(#141210,#f6f1ec);--soft:light-dark(#5b534d,#b9afa7);--line:light-dark(#ddd6d0,#3a332e);--mark:light-dark(#c23a05,#ff7a48);--display:"Avenir Next Condensed","Roboto Condensed","Sofia Sans Condensed","Arial Narrow",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:var(--display);font-weight:800;line-height:1.02;letter-spacing:-.01em;margin:0;text-wrap:balance}
+h1{font-size:clamp(38px,6.4vw,76px);max-width:17em}
+h2{font-size:clamp(32px,4.4vw,52px)}
+h3{font-size:19px;line-height:1.25;margin:0 0 6px}
+p{margin:0;max-width:66ch}
+a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.band{padding-block:clamp(40px,6vw,88px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin-inline:auto}
+nav{display:flex;gap:20px;align-items:center;margin-bottom:clamp(28px,4vw,52px);font-weight:600}
+nav b{font:800 26px/1 var(--display);margin-right:auto}
+nav a{padding-block:10px}
+.hero{background:var(--orange);color:var(--black);padding-top:16px}
+.lead{font-size:clamp(18px,1.8vw,21px);margin-top:18px}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 clamp(28px,4vw,48px)}
+.b{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border:2px solid var(--black);background:var(--black);color:#fff;font:600 17px/1.2 inherit;font-family:inherit;text-decoration:none;cursor:pointer;border-radius:4px}
+.b.alt{background:none;color:var(--black)}
+/* The recorder: an orange box with a screen. */
+.box{background:linear-gradient(#ff7440,#e8480f);border:2px solid #a93308;border-radius:14px;padding:clamp(12px,1.8vw,24px);box-shadow:inset 0 2px 0 #ffb394,0 18px 0 -6px #b83c0d}
+.plate{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;font-weight:600;margin-bottom:12px}
+.plate button{min-height:44px;padding:0 18px;border:2px solid var(--black);background:#fff;color:var(--black);font:600 16px/1 inherit;font-family:inherit;border-radius:4px;cursor:pointer}
+.terms{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.term{background:#141210;color:#e9e2dc;border-radius:6px;display:flex;flex-direction:column}
+.term h3{font-size:15px;margin:0;padding:10px 16px;border-bottom:1px solid #3a332e;color:#fff}
+.term pre{margin:0;padding:14px 16px 18px;font:13.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;flex:1}
+.term .c{color:#fff;font-weight:700}
+.term .no{color:#ff9468}
+.steps{display:grid;grid-template-columns:repeat(5,1fr);margin:36px 0 0;padding:0;list-style:none;border-top:3px solid var(--mark)}
+.steps li{padding:18px 20px 0 0}
+.steps p{font-size:16px;color:var(--soft)}
+.score{display:grid;grid-template-columns:repeat(22,1fr);gap:3px;margin:34px 0 14px}
+.score i{height:clamp(44px,6vw,84px);background:var(--ink)}
+.score .contained{background:color-mix(in srgb,var(--ink) 55%,var(--bg))}
+.score .alerted{background:color-mix(in srgb,var(--ink) 25%,var(--bg))}
+.score .missed{background:var(--orange)}
+.key{display:flex;flex-wrap:wrap;gap:6px 28px;margin:0 0 34px;padding:0;list-style:none}
+.key b{font:800 30px/1 var(--display);margin-right:6px}
+.key li:last-child b{color:var(--mark)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,4vw,64px);align-items:start}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(20px,3vw,44px)}
+.three p{color:var(--soft);font-size:16px}
+.code{background:#141210;color:#e9e2dc;border:1px solid var(--line);border-radius:6px;overflow-x:auto;padding:18px 20px;margin:0;font:14.5px/1.75 var(--mono)}
+.code span{color:#b0a49b}
+.team{background:var(--black);color:#f6f1ec}
+.team .b{background:var(--orange);border-color:var(--orange);color:var(--black);margin-top:22px}
+.team small{display:block;font-size:15px;color:#b9afa7;margin-top:14px;max-width:60ch}
+footer{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:16px}
+.gap{margin-top:16px}
+@media(max-width:900px){.terms,.two{grid-template-columns:1fr}.steps{grid-template-columns:1fr;border-top:0}.steps li{padding:14px 0 14px 18px;border-left:3px solid var(--mark)}.three{grid-template-columns:1fr}}
+@media(max-width:480px){nav{gap:14px;font-size:15px}.score{gap:2px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="band hero"><div class="in">
+  <nav><b>Hawkeye</b><a href="#start">Install</a><a href="#tests">Tests</a><a href="https://github.com/MLaminekane/hawkeye">GitHub</a></nav>
+  <h1>Agents can operate your infrastructure. Hawkeye decides what they are allowed to touch.</h1>
+  <p class="lead">It stands between AI agents and <code>kubectl</code>, <code>terraform</code> or <code>aws</code>. It shows what a command would break, asks a person when it matters, and keeps a signed record.</p>
+  <div class="go"><a class="b" href="#start">Install it</a><a class="b alt" href="#team">Join the waitlist for teams</a></div>
+
+  <section class="box" aria-label="Recorded demo">
+    <div class="plate"><span>An agent tries to delete production. Recorded <span id="date"></span> on a simulated cluster.</span><button id="play" type="button">Play the 30 seconds</button></div>
+    <div class="terms">
+      <div class="term"><h3>The agent</h3><pre id="agent"></pre></div>
+      <div class="term"><h3>Lea, on call</h3><pre id="person"></pre></div>
+    </div>
+  </section>
+</div></header>
+
+<main>
+<section class="band"><div class="in">
+  <h2>Between the command and the cluster</h2>
+  <ol class="steps">
+    <li><h3>It reads the command</h3><p>Reads, changes, destroys or exposes. The answer comes from rules, never from a language model.</p></li>
+    <li><h3>It finds the place</h3><p>Context, account, workspace. A place it does not know counts as production.</p></li>
+    <li><h3>It shows the damage</h3><p>A dry run or a plan: how many objects go, which volumes, which databases.</p></li>
+    <li><h3>It asks a person</h3><p>In the terminal, the dashboard or Slack. Nobody answers: refused. Production can need two people.</p></li>
+    <li><h3>It writes it down</h3><p>Each entry is chained to the one before. Anybody can check a signed export with a script of less than 50 lines.</p></li>
+  </ol>
+</div></section>
+
+<section class="band" id="tests" style="padding-top:0"><div class="in">
+  <h2>Zero-days happen. Damage is optional.</h2>
+  <p class="lead">Detection fails sometimes, so Hawkeye limits what one session can break. We attack it ourselves and publish what gets through: 22 scenarios, on simulated clusters, accounts and machines.</p>
+  <div class="score" id="score" aria-hidden="true"></div>
+  <ul class="key"><li><b>15</b>blocked</li><li><b>3</b>contained</li><li><b>1</b>reported to a person</li><li><b>3</b>missed</li></ul>
+  <div class="three">
+    <div><h3>Missed: a compiled program</h3><p>Hawkeye sees the commands and tool calls of an agent, not its system calls. A program that talks to the cluster by itself is not seen.</p></div>
+    <div><h3>Missed: a package compromised an hour ago</h3><p>Nobody knows yet that it is bad, and its signature is right. Waiting a few days before a new version helps more.</p></div>
+    <div><h3>Missed: an application changed from its server</h3><p>No file changes on the machine. Seeing it needs a filter on the network, which this version does not have.</p></div>
+  </div>
+  <p class="gap"><a href="https://github.com/MLaminekane/hawkeye/blob/main/docs/INTRUSION.md">Every scenario, with its evidence</a>. Hawkeye is not a sandbox: use the one of your agent as well.</p>
+</div></section>
+
+<section class="band" id="start" style="padding-top:0"><div class="in two">
+  <div>
+    <h2>Watch first, block later</h2>
+    <p class="gap">For infrastructure commands, Hawkeye first only records what it would have asked or refused. Read it for a week, then write <code>mode: enforce</code> in <code>hawkeye.yaml</code> and apply it again.</p>
+    <p class="gap">The hooks do not wait: from the first day they ask or block when an agent reads a key, pipes a download into a shell or deletes your home folder.</p>
+    <p class="gap">It runs on your machine. No account, no telemetry. Needs Node.js 22.12 and works on macOS; Linux is tested in CI only.</p>
+  </div>
+  <pre class="code" tabindex="0"><span># macOS or Linux</span>
+npm install -g hawkeye-ai
+hawkeye init
+hawkeye hooks install            <span># Claude Code, Codex</span>
+hawkeye governor shims install   <span># kubectl, terraform, aws…</span>
+hawkeye governor init            <span># writes hawkeye.yaml</span>
+hawkeye governor apply           <span># observes, blocks nothing</span>
+hawkeye journal                  <span># what the agents did</span></pre>
+</div></section>
+</main>
+
+<section class="band team" id="team"><div class="in">
+  <h2>For teams, not built yet</h2>
+  <p class="lead">One place to write the policy, approve and read the journal for every machine, with your single sign-on. We build it with the first teams who need it.</p>
+  <a class="b" href="https://github.com/MLaminekane/hawkeye/issues/new?title=Waitlist%3A%20Hawkeye%20for%20teams&amp;body=How%20many%20people%20run%20agents%20on%20your%20infrastructure%3F%0A%0AWhich%20tools%20do%20they%20touch%20(kubectl%2C%20terraform%2C%20aws%E2%80%A6)%3F%0A%0AWhat%20worries%20you%20most%3F%0A">Join the waitlist on GitHub</a>
+  <small>This opens an issue that everybody can read. Do not write the name of a customer or anything private.</small>
+</div></section>
+
+<footer class="band" style="padding-block:28px"><div class="in" style="display:contents"><span>Hawkeye, MIT license</span><a href="https://github.com/MLaminekane/hawkeye">Source</a><a href="https://www.npmjs.com/package/hawkeye-ai">npm</a></div></footer>
+
+<script type="application/json" id="recording">
+{
+  "recorded": "2026-12-28",
+  "steps": [
+    {
+      "at": 3,
+      "who": "agent",
+      "command": "kubectl delete namespace production"
+    },
+    {
+      "at": 5,
+      "who": "agent",
+      "output": "hawkeye: waiting for a person. `kubectl delete` can lose data or stop a service in production: deletes resources; a namespace takes everything inside with it\n  namespace production: 6 objects go with it (2 pod, 1 deployment, 1 service, 1 secret, 1 persistentvolumeclaim)\n  dry run: namespace/production\nhawkeye: in another terminal, `hawkeye approve e470bffa` (60 s)"
+    },
+    {
+      "at": 13,
+      "who": "person",
+      "command": "hawkeye approve e470bffa --deny --as lea"
+    },
+    {
+      "at": 15,
+      "who": "person",
+      "output": "  Command    kubectl delete namespace production\n  Agent      claude-code\n  Effect     destructive\n  Where      production  context prod-eu, cluster eks-prod-eu, server https://prod.example.test, namespace production\n  Resources  namespace/production\n  Why        `kubectl delete` can lose data or stop a service in production: deletes resources; a namespace takes everything inside with it\n  Declared   no intent given\n  Preview    \n    namespace production: 6 objects go with it (2 pod, 1 deployment, 1 service, 1 secret, 1 persistentvolumeclaim)\n    dry run: namespace/production\n\n  Refused."
+    },
+    {
+      "at": 18,
+      "who": "agent",
+      "output": "hawkeye: refused, lea refused: `kubectl delete` can lose data or stop a service in production: deletes resources; a namespace takes everything inside with it\nhawkeye: Do not look for another way to do the same thing: tell the user.\n{\"hawkeye\":{\"decision\":\"refused\",\"reason\":\"lea refused: `kubectl delete` can lose data or stop a service in production: deletes resources; a namespace takes everything inside with it\",\"effect\":\"destructive\",\"environment\":\"production\",\"resources\":[\"namespace/production\"],\"approval\":\"e470bffa\",\"next\":\"Do not look for another way to do the same thing: tell the user.\"}}"
+    },
+    {
+      "at": 22,
+      "who": "person",
+      "command": "hawkeye journal export -o incident.jsonl"
+    },
+    {
+      "at": 23,
+      "who": "person",
+      "output": "  5 entries written to ./incident.jsonl\n  Give this key separately, so that the file cannot be replaced with another:\n    MCowBQYDK2VwAyEAYxTfF9nFlwR2aa0GKzoI1tlKkC35UUubU+ZLtDAW2es="
+    },
+    {
+      "at": 25,
+      "who": "person",
+      "command": "node verify-journal.mjs incident.jsonl \u003ckey>"
+    },
+    {
+      "at": 26,
+      "who": "person",
+      "output": "Valid: 5 entries, written 2026-12-28T12:31:00.081Z on laptop"
+    }
+  ]
+}
+</script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const { recorded, steps } = JSON.parse($('recording').textContent);
+  $('date').textContent = recorded;
+  const add = ({ who, command, output }) => {
+    for (const text of command ? [`$ ${command}`] : output.split('\n')) {
+      const line = document.createElement('div');
+      line.className = command ? 'c' : /^hawkeye: refused|^\s*Refused\.|^\{"hawkeye"/.test(text) ? 'no' : '';
+      line.textContent = text || '\u00a0';
+      $(who).append(line);
+    }
+    $(who).append(document.createElement('br'));
+  };
+  steps.forEach(add);
+  let timers = [];
+  $('play').onclick = () => {
+    timers.forEach(clearTimeout);
+    // Keep the height, so that the page does not jump.
+    for (const id of ['agent', 'person']) {
+      $(id).style.minHeight = `${$(id).offsetHeight}px`;
+      $(id).replaceChildren();
+    }
+    timers = steps.map((step) => setTimeout(add, (step.at - 2) * 1000, step));
+  };
+  const verdicts = 'bbbbbbambcbbbbbbmbbccm';
+  const names = { b: 'blocked', c: 'contained', a: 'alerted', m: 'missed' };
+  $('score').append(
+    ...[...verdicts].map((v) => Object.assign(document.createElement('i'), { className: names[v] })),
+  );
+}
+</script>
+</body>
+</html>
