@@ -25,16 +25,9 @@ import {
   type HawkeyeConfig,
 } from '../config.js';
 import { projectTrust, readProjectConfig } from '../guard.js';
-import { loadPolicy, savePolicy, validatePolicy, type PolicyFile } from '../policy.js';
+import { loadPolicy } from '../policy.js';
 import type { Identity } from './access.js';
-import {
-  maskServers,
-  maskSettings,
-  unmaskServers,
-  unmaskSettings,
-  validateIngest,
-  validateSettings,
-} from './settings.js';
+import { maskSettings, unmaskSettings, validateIngest, validateSettings } from './settings.js';
 
 function readSettings(project: string): HawkeyeConfig {
   try {
@@ -422,23 +415,6 @@ export async function handleApi(
       return;
     }
 
-    // GET /api/mcp-servers — List all MCP servers from .mcp.json
-    if (url === '/api/mcp-servers') {
-      const mcpPath = join(cwd, '.mcp.json');
-      let servers: Record<string, unknown> = {};
-      try {
-        if (existsSync(mcpPath)) {
-          const raw = JSON.parse(readFileSync(mcpPath, 'utf-8'));
-          servers = (raw.mcpServers || {}) as Record<string, unknown>;
-        }
-      } catch {
-        /* ignore */
-      }
-      res.writeHead(200);
-      res.end(JSON.stringify(maskServers(servers as never)));
-      return;
-    }
-
     res.writeHead(404);
     res.end(JSON.stringify({ error: 'Not found' }));
   } catch (err) {
@@ -741,67 +717,6 @@ export function handlePostApi(
         actor: who.name,
         project: cwd,
         reason: 'Settings saved from the dashboard',
-      });
-      res.writeHead(200);
-      res.end(JSON.stringify({ ok: true }));
-      return;
-    }
-
-    // POST /api/mcp-servers — Save MCP servers to .mcp.json
-    if (url === '/api/mcp-servers') {
-      if (typeof payload !== 'object' || payload === null) {
-        res.writeHead(400);
-        res.end(JSON.stringify({ error: 'Payload must be a JSON object' }));
-        return;
-      }
-      const mcpPath = join(cwd, '.mcp.json');
-      let mcpConfig: { mcpServers: Record<string, unknown> } = { mcpServers: {} };
-      try {
-        if (existsSync(mcpPath)) {
-          mcpConfig = JSON.parse(readFileSync(mcpPath, 'utf-8'));
-          if (!mcpConfig.mcpServers) mcpConfig.mcpServers = {};
-        }
-      } catch {
-        /* ignore */
-      }
-      const next = unmaskServers(payload, mcpConfig.mcpServers as never);
-      // A null value removes the server.
-      for (const [name, config] of Object.entries(next)) {
-        if (config === null) {
-          delete mcpConfig.mcpServers[name];
-        } else {
-          mcpConfig.mcpServers[name] = config;
-        }
-      }
-      store.append({
-        kind: 'policy',
-        actor: who.name,
-        project: cwd,
-        action: '.mcp.json',
-        reason: `MCP servers changed from the dashboard: ${Object.keys(next).join(', ')}`,
-      });
-      writeFileSync(mcpPath, JSON.stringify(mcpConfig, null, 2) + '\n', { mode: 0o600 });
-      res.writeHead(200);
-      res.end(JSON.stringify({ ok: true, servers: Object.keys(mcpConfig.mcpServers) }));
-      return;
-    }
-
-    // POST /api/policies — Save policies.yml
-    if (url === '/api/policies') {
-      const policy = payload as PolicyFile;
-      const errors = validatePolicy(policy);
-      if (errors.length > 0) {
-        res.writeHead(400);
-        res.end(JSON.stringify({ error: 'Validation failed', errors }));
-        return;
-      }
-      savePolicy(cwd, policy);
-      store.append({
-        kind: 'policy',
-        actor: who.name,
-        project: cwd,
-        action: '.hawkeye/policies.yml',
-        reason: 'Policy saved from the dashboard',
       });
       res.writeHead(200);
       res.end(JSON.stringify({ ok: true }));

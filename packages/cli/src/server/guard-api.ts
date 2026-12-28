@@ -1,5 +1,7 @@
 /** What the security page needs: state of the protection, decisions, approvals and stops. */
 
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type {
   ApprovalScope,
   AuditKind,
@@ -9,6 +11,7 @@ import type {
 import { diagnose } from '../commands/control.js';
 import { loadGuardConfig } from '../guard.js';
 import { hookStates } from '../hook-config.js';
+import { acceptTools } from '../mcp-proxy.js';
 import { readSessions } from '../hook/sessions.js';
 import { monitorAlive } from '../monitor.js';
 import type { Identity } from './access.js';
@@ -103,12 +106,45 @@ export class GuardApi {
     );
   }
 
+  /** Which local servers go through the proxy, and the tools it knows. */
+  private mcp(): Reply {
+    const file = join(this.project, '.mcp.json');
+    let servers: { name: string; kind: 'proxied' | 'direct' | 'remote' }[] = [];
+    let problem: string | null = null;
+    try {
+      const raw = existsSync(file)
+        ? (JSON.parse(readFileSync(file, 'utf8')) as {
+            mcpServers?: Record<string, { command?: string; args?: string[]; url?: string }>;
+          })
+        : {};
+      servers = Object.entries(raw.mcpServers ?? {}).map(([name, server]) => ({
+        name,
+        kind: server.url
+          ? 'remote'
+          : [server.command, ...(server.args ?? [])].includes('mcp-proxy')
+            ? 'proxied'
+            : 'direct',
+      }));
+    } catch {
+      problem = '.mcp.json is damaged';
+    }
+    return ok({
+      servers,
+      problem,
+      tools: this.store
+        .mcpTools()
+        .map(({ server, tool, status, detail, time }) => ({ server, tool, status, detail, time })),
+    });
+  }
+
   async get(path: string, query: URLSearchParams): Promise<Reply | null> {
     switch (path) {
       case '/api/overview':
         return this.overview(query);
       case '/api/audit':
         return this.audit(query);
+      case '/api/mcp':
+        return this.mcp();
       case '/api/doctor':
         return ok(await diagnose(this.project));
       default:
@@ -134,6 +170,14 @@ export class GuardApi {
       const reason = typeof body.reason === 'string' ? body.reason.slice(0, 300) : '';
       store.stop(target, reason || 'stopped from the dashboard', who.name);
       return ok({ ok: true });
+    }
+    if (path === '/api/mcp/accept') {
+      const { server, tool } = body;
+      if (typeof server !== 'string' || typeof tool !== 'string')
+        return bad('server and tool are needed');
+      return acceptTools(store, server, who.name, tool).length > 0
+        ? ok({ ok: true })
+        : bad('Nothing to accept', 404);
     }
     if (path === '/api/resume') {
       if (typeof body.target !== 'string') return bad('target must be a session id or *');

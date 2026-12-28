@@ -99,7 +99,9 @@ describe('access', () => {
   it('refuses other sites, even with a valid token', async () => {
     const headers = as('admin');
     expect((await get('/api/me', { ...headers, origin: 'https://evil.example' })).status).toBe(403);
-    expect((await get('/api/me', { ...headers, origin: 'http://localhost:3000' })).status).toBe(403);
+    expect((await get('/api/me', { ...headers, origin: 'http://localhost:3000' })).status).toBe(
+      403,
+    );
     expect((await get('/api/me', { ...headers, origin: base })).status).toBe(200);
     const form = await fetch(`${base}/api/stop`, {
       method: 'POST',
@@ -156,6 +158,47 @@ describe('security page', () => {
     expect(store.stopped('anything')?.reason).toBe('incident');
     await post('/api/resume', { target: '*' }, as('operator'));
     expect(store.stopped('anything')).toBeNull();
+  });
+});
+
+describe('MCP servers', () => {
+  it('shows which ones go through the proxy, without their secrets, and accepts a tool', async () => {
+    writeFileSync(
+      join(project, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          safe: { command: 'hawkeye', args: ['mcp-proxy', '--name', 'safe', '--', 'server'] },
+          raw: { command: 'server', env: { TOKEN: 'very-secret' } },
+          far: { type: 'http', url: 'https://mcp.example' },
+        },
+      }),
+    );
+    store.saveMcpTool('safe', 'read', 'hash', 'changed', 'Its definition changed');
+    const text = await (await get('/api/mcp', as('viewer'))).text();
+    expect(text).not.toContain('very-secret');
+    expect(JSON.parse(text)).toMatchObject({
+      servers: [
+        { name: 'safe', kind: 'proxied' },
+        { name: 'raw', kind: 'direct' },
+        { name: 'far', kind: 'remote' },
+      ],
+      tools: [{ server: 'safe', tool: 'read', status: 'changed' }],
+    });
+    const body = { server: 'safe', tool: 'read' };
+    expect((await post('/api/mcp/accept', body, as('operator'))).status).toBe(403);
+    expect((await post('/api/mcp/accept', body, as('admin'))).status).toBe(200);
+    expect(store.mcpTool('safe', 'read')?.status).toBe('ok');
+  });
+});
+
+describe('policies.yml', () => {
+  it('is reported when it is damaged', async () => {
+    const problem = async () =>
+      (await (await get('/api/overview', as('viewer'))).json()).policy.problem as string | null;
+    writeFileSync(join(project, '.hawkeye', 'policies.yml'), 'rules: []');
+    expect(await problem()).toBeNull();
+    writeFileSync(join(project, '.hawkeye', 'policies.yml'), 'rules: [');
+    expect(await problem()).toMatch(/policies\.yml/);
   });
 });
 
