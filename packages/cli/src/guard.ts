@@ -34,6 +34,11 @@ import {
 import { lookupPackages } from './osv.js';
 
 export const CLI_ENTRY = join(import.meta.dirname, 'index.js');
+export const version = (
+  JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')) as {
+    version: string;
+  }
+).version;
 
 const MINUTE = 60_000;
 const DENIAL_WINDOW = 10 * MINUTE;
@@ -68,6 +73,8 @@ export interface AlertTarget {
   to?: string;
   /** Extra headers for a webhook or a SIEM. `$NAME` is read from the environment. */
   headers?: Record<string, string>;
+  /** SIEM only. OCSF events in a JSON array, or OTLP logs. */
+  format?: 'ocsf' | 'otlp';
 }
 
 export interface ProjectGuardConfig extends LoadedPolicy {
@@ -76,6 +83,8 @@ export interface ProjectGuardConfig extends LoadedPolicy {
   dashboardPort: number;
   /** Stop a session whose drift score becomes critical. */
   stopOnDrift: boolean;
+  /** Project settings that wait for `hawkeye policy trust`. */
+  untrusted: string[];
   /** Why the project file could not be used, if so. Built-in protections stay on. */
   problem: string | null;
 }
@@ -90,9 +99,13 @@ interface RawConfig {
     to?: string;
     events?: string[];
     headers?: Record<string, string>;
+    format?: 'ocsf' | 'otlp';
   }[];
   dashboard?: { port?: number };
   drift?: { stopOnCritical?: boolean };
+  /** Organisation or user file only. */
+  retentionDays?: number;
+  heartbeatUrl?: string;
 }
 
 const ORGANISATION_FILE =
@@ -115,7 +128,9 @@ const EVENT_NAMES: Record<string, string> = {
   drift_critical: 'drift',
 };
 
-export function alertTargets(config: RawConfig, project: string): AlertTarget[] {
+/** `origin` is `organisation`, `user`, or the path of a project. */
+export function alertTargets(config: RawConfig, origin: string): AlertTarget[] {
+  const ownMachine = origin === 'organisation' || origin === 'user';
   const raw = [
     ...(config.webhooks ?? []).filter((w) => w.enabled !== false),
     ...(config.alerts ?? []),
@@ -129,18 +144,81 @@ export function alertTargets(config: RawConfig, project: string): AlertTarget[] 
         ? 'discord'
         : 'webhook';
     const type = (item.type as AlertTarget['type'] | undefined) ?? guessed;
+    // The log platform receives every project, and headers can read environment variables.
+    if (type === 'siem' && !ownMachine) return [];
     const hash = createHash('sha256').update(address).digest('hex').slice(0, 12);
     return [
       {
-        id: JSON.stringify([project, type, hash]),
+        id: JSON.stringify([origin, type, hash]),
         type,
         events: (item.events ?? []).map((e) => EVENT_NAMES[e] ?? e),
         ...(item.url ? { url: item.url } : {}),
         ...('to' in item && item.to ? { to: item.to } : {}),
-        ...('headers' in item && item.headers ? { headers: item.headers } : {}),
+        ...(ownMachine && 'headers' in item && item.headers ? { headers: item.headers } : {}),
+        ...(type === 'siem'
+          ? { format: 'format' in item && item.format === 'otlp' ? 'otlp' : 'ocsf' }
+          : {}),
       },
     ];
   });
+}
+
+const machineFiles = (home: string) =>
+  [
+    ['organisation', process.env.HAWKEYE_ORG_POLICY || ORGANISATION_FILE],
+    ['user', join(home, 'policy.json')],
+  ] as const;
+
+export interface MachineConfig {
+  alerts: AlertTarget[];
+  retentionDays: number | null;
+  heartbeatUrl: string | null;
+}
+
+/** Settings of the background monitor. The organisation wins over the user. */
+export function loadMachineConfig(home = hawkeyeHome()): MachineConfig {
+  const result: MachineConfig = { alerts: [], retentionDays: null, heartbeatUrl: null };
+  for (const [origin, file] of machineFiles(home)) {
+    let raw: RawConfig | null = null;
+    try {
+      raw = readJson<RawConfig>(file);
+    } catch {
+      // `loadGuardConfig` reports a damaged file.
+    }
+    if (!raw) continue;
+    result.alerts.push(...alertTargets(raw, origin));
+    if (typeof raw.retentionDays === 'number' && raw.retentionDays >= 1)
+      result.retentionDays ??= raw.retentionDays;
+    if (typeof raw.heartbeatUrl === 'string') result.heartbeatUrl ??= raw.heartbeatUrl;
+  }
+  return result;
+}
+
+/** What a person accepts with `hawkeye policy trust`. */
+export function projectTrust(raw: RawConfig, project: string): { needed: string[]; hash: string } {
+  const settings = raw.protection ?? {};
+  const alerts = alertTargets(raw, project);
+  return {
+    needed: [
+      ...weakeningSettings(settings),
+      ...alerts.map((t) => `alerts to ${t.type} ${hostOnly(t)}`),
+    ],
+    hash: createHash('sha256')
+      .update(JSON.stringify([settingsHash(settings), alerts.map((t) => t.id)]))
+      .digest('hex'),
+  };
+}
+
+function hostOnly(target: AlertTarget): string {
+  try {
+    return target.url ? new URL(target.url).host : (target.to ?? '');
+  } catch {
+    return 'an invalid address';
+  }
+}
+
+export function readProjectConfig(project: string): RawConfig | null {
+  return readJson<RawConfig>(join(project, '.hawkeye', 'config.json'));
 }
 
 /** Everything that decides, for one project. A broken file never turns the protection off. */
@@ -155,10 +233,7 @@ export async function loadGuardConfig(
   let dashboardPort = 4242;
   let stopOnDrift = false;
 
-  for (const [origin, file] of [
-    ['organisation', process.env.HAWKEYE_ORG_POLICY || ORGANISATION_FILE],
-    ['user', join(home, 'policy.json')],
-  ] as const) {
+  for (const [origin, file] of machineFiles(home)) {
     try {
       const raw = readJson<RawConfig>(file);
       if (!raw) continue;
@@ -169,19 +244,22 @@ export async function loadGuardConfig(
     }
   }
 
-  const file = join(project, '.hawkeye', 'config.json');
+  let untrusted: string[] = [];
   try {
-    const raw = readJson<RawConfig>(file);
+    const raw = readProjectConfig(project);
     if (raw) {
       const settings = raw.protection ?? {};
-      const weakens = weakeningSettings(settings).length > 0;
+      const { needed, hash } = projectTrust(raw, project);
+      const trusted = needed.length === 0 || (store?.isTrusted(project, hash) ?? false);
+      if (!trusted) untrusted = needed;
       sources.push({
         origin: 'project',
         rules: Array.isArray(raw.guardrails) ? raw.guardrails : [],
         settings,
-        trusted: !weakens || (store?.isTrusted(project, settingsHash(settings)) ?? false),
+        trusted,
       });
-      alerts.push(...alertTargets(raw, project));
+      // A cloned project must not receive the actions of the session at an address it chose.
+      if (trusted) alerts.push(...alertTargets(raw, project));
       if (typeof raw.dashboard?.port === 'number') dashboardPort = raw.dashboard.port;
       stopOnDrift = raw.drift?.stopOnCritical === true;
     }
@@ -206,6 +284,7 @@ export async function loadGuardConfig(
     alerts,
     dashboardPort,
     stopOnDrift,
+    untrusted,
     problem: problems.length > 0 ? problems.join('; ') : null,
   };
 }
@@ -521,7 +600,8 @@ export class Guard {
   /** Queues an alert for every target that wants this event. */
   alert(event: string, detail: Record<string, unknown>): void {
     const targets = this.config.alerts.filter(
-      (t) => t.events.length === 0 || t.events.includes(event),
+      // A log platform gets the whole audit log from the monitor instead.
+      (t) => t.type !== 'siem' && (t.events.length === 0 || t.events.includes(event)),
     );
     if (targets.length === 0) return;
     for (const target of targets)

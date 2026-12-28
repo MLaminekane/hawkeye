@@ -173,6 +173,7 @@ async function afterTool(context: HookContext): Promise<Answer> {
 
   try {
     guard = await Guard.open(project);
+    guard.store.seen(project);
     injection = guard.inspectResult({ ...call, session, agent, cwd }, output).injection;
   } catch (error) {
     problems.push(text(error));

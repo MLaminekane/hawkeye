@@ -1,0 +1,414 @@
+/** Commands a person uses to decide, stop and check: approve, stop, resume, audit, doctor. */
+
+import { existsSync, statSync, writeFileSync } from 'node:fs';
+import { userInfo } from 'node:os';
+import { join } from 'node:path';
+import chalk from 'chalk';
+import { Command, Option } from 'commander';
+import {
+  GuardStore,
+  toOcsf,
+  toOtlpLogs,
+  type ApprovalScope,
+  type AuditEntry,
+  type ExportFormat,
+} from '@mklamine/hawkeye-core/protection';
+import { findProject, Guard, loadGuardConfig, version } from '../guard.js';
+import { hookStates } from '../hook-config.js';
+import { readSessions } from '../hook/sessions.js';
+import { monitorAlive } from '../monitor.js';
+
+export const person = (): string => userInfo().username;
+
+/**
+ * Approving, resuming or trusting belongs to a person. The hook already refuses these commands to
+ * an agent; this stops one that found another way to start a shell.
+ */
+export function refuseInsideAgent(): void {
+  const { CLAUDECODE, CODEX_SANDBOX, CODEX_THREAD_ID, HAWKEYE_RECORD_POLICY } = process.env;
+  if (!CLAUDECODE && !CODEX_SANDBOX && !CODEX_THREAD_ID && !HAWKEYE_RECORD_POLICY) return;
+  console.error(chalk.red('  Run this in your own terminal: an agent cannot decide for you.'));
+  process.exit(1);
+}
+
+function withStore<T>(use: (store: GuardStore) => T): T {
+  const store = new GuardStore();
+  try {
+    return use(store);
+  } finally {
+    store.close();
+  }
+}
+
+const day = (iso: string): string => iso.slice(0, 16).replace('T', ' ');
+
+/** Shows control characters instead of sending them to the terminal: the text comes from an agent. */
+export const printable = (value: string | null | undefined): string =>
+  // eslint-disable-next-line no-control-regex
+  (value ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, (c) =>
+    c === '\n' ? '⏎ ' : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+
+// ── approve ──
+
+export const approveCommand = new Command('approve')
+  .description('list the actions waiting for you, or decide on one')
+  .argument('[id]', 'request to decide')
+  .option('--session', 'allow this exact action until the end of the session')
+  .option('--always', 'allow this exact action in this project from now on')
+  .option('--deny', 'refuse it')
+  .option('--revoke', 'take back an approval')
+  .option('--granted', 'list the approvals still in force')
+  .option('--json', 'print JSON')
+  .action(
+    (
+      id: string | undefined,
+      options: Record<'session' | 'always' | 'deny' | 'revoke' | 'granted' | 'json', boolean>,
+    ) => {
+      if (!id) {
+        const list = withStore((store) =>
+          options.granted
+            ? store.approvals('approved').filter((a) => a.scope !== 'once')
+            : store.approvals('pending'),
+        );
+        if (options.json) return console.log(JSON.stringify(list, null, 2));
+        if (list.length === 0)
+          return console.log(
+            options.granted ? '  No approval in force.' : '  Nothing waits for your approval.',
+          );
+        for (const item of list) {
+          console.log('');
+          console.log(
+            `  ${chalk.bold(item.id)}  ${item.agent}  ${chalk.dim(day(item.created))}${item.scope ? `  ${item.scope}` : ''}`,
+          );
+          console.log(`    ${printable(item.action).slice(0, 500)}`);
+          console.log(`    ${chalk.yellow(printable(item.reason))}`);
+          console.log(`    ${chalk.dim(item.project)}`);
+        }
+        console.log('');
+        if (!options.granted)
+          console.log(
+            chalk.dim('  hawkeye approve <id> [--session | --always], or --deny to refuse'),
+          );
+        return;
+      }
+      refuseInsideAgent();
+      const scope: ApprovalScope = options.always ? 'always' : options.session ? 'session' : 'once';
+      const done = withStore((store) =>
+        options.revoke
+          ? store.revoke(id, person())
+          : store.decide(id, !options.deny, scope, person()),
+      );
+      if (!done) {
+        console.error(chalk.red(`  No such request: ${id}`));
+        process.exitCode = 1;
+        return;
+      }
+      if (options.revoke) console.log('  Approval withdrawn.');
+      else if (options.deny) console.log('  Refused.');
+      else
+        console.log(
+          scope === 'once'
+            ? '  Approved once. Tell the agent to try again within 15 minutes.'
+            : `  Approved (${scope}). Tell the agent to try again.`,
+        );
+    },
+  );
+
+// ── stop and resume ──
+
+/** Accepts the id of the agent, the id of Hawkeye, or the beginning of either. */
+export function findSessionId(project: string, input: string): string {
+  const matches = Object.entries(readSessions(project)).filter(
+    ([agentId, session]) => agentId.startsWith(input) || session.hawkeyeSessionId.startsWith(input),
+  );
+  if (matches.length > 1) throw new Error(`${input} matches ${matches.length} sessions`);
+  if (matches.length === 1) return matches[0]![0];
+  if (input.length < 30) throw new Error(`No active session starts with ${input}`);
+  return input;
+}
+
+function targetOf(session: string | undefined, all: boolean): string | null {
+  if (all) return '*';
+  if (session) return findSessionId(findProject(process.cwd()), session);
+  return null;
+}
+
+export const stopCommand = new Command('stop')
+  .description('block every tool call of a session, or of all sessions')
+  .argument('[session]', 'session to stop')
+  .option('--all', 'stop every session of this machine')
+  .option('--reason <text>', 'shown to the agent', 'stopped by a person')
+  .action((session: string | undefined, options: { all?: boolean; reason: string }) => {
+    try {
+      const target = targetOf(session, options.all ?? false);
+      if (!target) {
+        const active = Object.entries(readSessions(findProject(process.cwd())));
+        for (const [id, item] of active)
+          console.log(`  ${chalk.bold(id.slice(0, 8))}  ${printable(item.objective).slice(0, 80)}`);
+        console.log(chalk.dim('  hawkeye stop <session>, or hawkeye stop --all'));
+        process.exitCode = 1;
+        return;
+      }
+      withStore((store) => store.stop(target, options.reason, person()));
+      console.log(
+        chalk.red(target === '*' ? '  Every session is stopped.' : `  Session ${target} stopped.`),
+      );
+      console.log(chalk.dim('  A command already running is not interrupted.'));
+      console.log(
+        chalk.dim(`  To resume: hawkeye resume ${target === '*' ? '--all' : target.slice(0, 8)}`),
+      );
+    } catch (error) {
+      console.error(chalk.red(`  ${(error as Error).message}`));
+      process.exitCode = 1;
+    }
+  });
+
+export const resumeCommand = new Command('resume')
+  .description('let a stopped session go on')
+  .argument('[session]', 'session to resume')
+  .option('--all', 'lift the general stop')
+  .action((session: string | undefined, options: { all?: boolean }) => {
+    refuseInsideAgent();
+    withStore((store) => {
+      const stops = store.stops();
+      const chosen = stops.filter((s) =>
+        options.all ? s.target === '*' : session !== undefined && s.target.startsWith(session),
+      );
+      if (chosen.length !== 1) {
+        console.log(stops.length === 0 ? '  Nothing is stopped.' : '  Stopped:');
+        for (const stop of stops)
+          console.log(
+            `  ${stop.target === '*' ? 'every session (--all)' : stop.target}  ${printable(stop.reason)}  ${chalk.dim(`${stop.by}, ${day(stop.time)}`)}`,
+          );
+        process.exitCode = 1;
+        return;
+      }
+      store.resume(chosen[0]!.target, person());
+      console.log(chalk.green('  Resumed.'));
+    });
+  });
+
+// ── audit ──
+
+function line(entry: AuditEntry): string {
+  const label =
+    entry.decision === 'deny'
+      ? chalk.red('blocked ')
+      : entry.decision === 'ask'
+        ? chalk.yellow('asked   ')
+        : entry.decision === 'allow'
+          ? chalk.green('allowed ')
+          : chalk.cyan(entry.kind.padEnd(8));
+  return `  ${chalk.dim(day(entry.time))} ${label} ${printable(entry.action).slice(0, 90)}\n${' '.repeat(28)}${chalk.dim(printable(entry.reason).slice(0, 160))}`;
+}
+
+export const auditCommand = new Command('audit')
+  .description('read, verify and export the audit log')
+  .addCommand(
+    new Command('list')
+      .description('show the latest entries')
+      .option('-n, --limit <n>', 'number of entries', '20')
+      .option('--project', 'only this project')
+      .option('--json', 'print JSON')
+      .action((options: { limit: string; project?: boolean; json?: boolean }) => {
+        const entries = withStore((store) =>
+          store.entries({
+            limit: Number(options.limit) || 20,
+            ...(options.project ? { project: findProject(process.cwd()) } : {}),
+          }),
+        );
+        if (options.json) console.log(JSON.stringify(entries, null, 2));
+        else if (entries.length === 0) console.log('  The audit log is empty.');
+        else for (const entry of entries.reverse()) console.log(line(entry));
+      }),
+    { isDefault: true },
+  )
+  .addCommand(
+    new Command('verify')
+      .description('check that no entry was changed or removed')
+      .option('--json', 'print JSON')
+      .action(({ json }: { json?: boolean }) => {
+        const result = withStore((store) => store.verify());
+        if (json) console.log(JSON.stringify(result));
+        else if (result.ok) console.log(chalk.green(`  ${result.entries} entries, all intact.`));
+        else console.error(chalk.red(`  ${result.problem}`));
+        if (!result.ok) process.exitCode = 1;
+      }),
+  )
+  .addCommand(
+    new Command('export')
+      .description('write the log for another tool')
+      .addOption(
+        new Option('--format <format>', 'output format')
+          .choices(['jsonl', 'ocsf', 'otlp'])
+          .default('jsonl'),
+      )
+      .option('--since <date>', 'only entries after this date')
+      .option('-o, --output <file>', 'write to a file')
+      .action((options: { format: ExportFormat; since?: string; output?: string }) => {
+        const since = options.since ? new Date(options.since) : null;
+        if (since && Number.isNaN(since.getTime())) {
+          console.error(chalk.red(`  Not a date: ${options.since}`));
+          process.exitCode = 1;
+          return;
+        }
+        const entries = withStore((store) => {
+          const all: AuditEntry[] = [];
+          for (;;) {
+            const page = store.entries({
+              ascending: true,
+              limit: 10_000,
+              ...(since ? { since: since.toISOString() } : {}),
+              ...(all.length > 0 ? { after: all.at(-1)!.seq } : {}),
+            });
+            all.push(...page);
+            if (page.length < 10_000) return all;
+          }
+        });
+        const text =
+          options.format === 'otlp'
+            ? `${JSON.stringify(toOtlpLogs(entries, version))}\n`
+            : entries
+                .map((e) => JSON.stringify(options.format === 'ocsf' ? toOcsf(e, version) : e))
+                .join('\n') + (entries.length > 0 ? '\n' : '');
+        if (options.output) {
+          writeFileSync(options.output, text, { mode: 0o600 });
+          console.log(`  ${entries.length} entries written to ${options.output}`);
+        } else process.stdout.write(text);
+      }),
+  )
+  .addCommand(
+    new Command('prune')
+      .description('remove old entries and keep the rest verifiable')
+      .requiredOption('--days <n>', 'keep this many days')
+      .action(({ days }: { days: string }) => {
+        refuseInsideAgent();
+        const keep = Number(days);
+        if (!(keep >= 1)) {
+          console.error(chalk.red('  --days must be 1 or more'));
+          process.exitCode = 1;
+          return;
+        }
+        const before = new Date(Date.now() - keep * 86_400_000).toISOString();
+        console.log(`  ${withStore((store) => store.prune(before, person()))} entries removed.`);
+      }),
+  );
+
+// ── doctor ──
+
+interface Check {
+  name: string;
+  state: 'ok' | 'warning' | 'error';
+  detail: string;
+}
+
+export async function diagnose(project: string): Promise<Check[]> {
+  const checks: Check[] = [];
+  const add = (name: string, state: Check['state'], detail: string): void => {
+    checks.push({ name, state, detail });
+  };
+
+  let store: GuardStore | null = null;
+  try {
+    store = new GuardStore();
+    add('State', 'ok', store.home);
+  } catch (error) {
+    add(
+      'State',
+      'error',
+      `${(error as Error).message}. Actions stay blocked until this works. After a Node.js upgrade, reinstall hawkeye-ai.`,
+    );
+  }
+
+  const states = hookStates(project);
+  const guards = states.filter((s) => s.guards && !s.problem);
+  for (const state of states.filter((s) => s.problem)) add('Hooks', 'error', state.problem!);
+  if (guards.length === 0)
+    add('Hooks', 'error', 'No agent is checked here. Run `hawkeye hooks install`.');
+  for (const state of guards) {
+    const label = `${state.target} (${state.scope})`;
+    const file = /^'?(\/[^']+?)'? (?:'([^']+)'|(\S+)) hook-handler/.exec(state.command);
+    const missing = file && [file[1]!, file[2] ?? file[3]!].find((f) => !existsSync(f));
+    if (missing) add('Hooks', 'error', `${label}: ${missing} does not exist. Reinstall the hooks.`);
+    else if (state.target === 'codex')
+      add('Hooks', 'warning', `${label}: Codex runs the tool if the hook fails, and needs /hooks`);
+    else if (!state.failsClosed)
+      add('Hooks', 'warning', `${label}: tools run if the hook fails. Reinstall the hooks.`);
+    else add('Hooks', 'ok', `${label}: checked, blocked if the hook fails`);
+  }
+  for (const target of ['claude', 'codex'])
+    if (guards.filter((s) => s.target === target).length > 1)
+      add('Hooks', 'warning', `${target} runs the hook twice. Keep one scope.`);
+
+  if (store) {
+    try {
+      const config = await loadGuardConfig(project, store, store.home);
+      if (config.problem) add('Policy', 'error', config.problem);
+      else if (config.untrusted.length > 0)
+        add(
+          'Policy',
+          'warning',
+          `Ignored until \`hawkeye policy trust\`: ${config.untrusted.join(', ')}`,
+        );
+      else add('Policy', 'ok', `${config.failMode === 'open' ? 'fails open' : 'fails closed'}`);
+
+      const guard = await Guard.open(project);
+      const probe = await guard.preview({
+        tool: 'Bash',
+        input: { command: 'rm -rf ~' },
+        session: 'doctor',
+        agent: 'doctor',
+        cwd: project,
+        interactive: false,
+      });
+      guard.close();
+      if (probe.decision === 'deny') add('Engine', 'ok', 'a destructive command is refused');
+      else add('Engine', 'error', 'a destructive command would be allowed by this policy');
+
+      const audit = store.verify();
+      if (audit.ok) add('Audit log', 'ok', `${audit.entries} entries, intact`);
+      else add('Audit log', 'error', audit.problem!);
+
+      const outbox = store.outboxSize();
+      if (outbox.failing > 0)
+        add('Alerts', 'warning', `${outbox.failing} could not be sent yet, retrying`);
+      else if (config.alerts.length === 0) add('Alerts', 'ok', 'none configured');
+      else add('Alerts', 'ok', `${config.alerts.length} targets`);
+      for (const target of config.alerts.filter((t) => t.type === 'siem')) {
+        const problem = store.get(`siem:${target.id}:error`);
+        if (problem) add('Log platform', 'error', problem);
+      }
+      if (monitorAlive(store)) add('Monitor', 'ok', 'running');
+      else
+        add(
+          'Monitor',
+          'warning',
+          'not running. The hooks still protect. To start it at login: hawkeye service install',
+        );
+      if (store.stops().length > 0) add('Stops', 'warning', 'Some sessions are stopped');
+      const key = join(store.home, 'audit.key');
+      if (process.platform !== 'win32' && existsSync(key) && statSync(key).mode & 0o077)
+        add('Permissions', 'error', 'audit.key can be read by other users');
+    } finally {
+      store.close();
+    }
+  }
+  return checks;
+}
+
+export const doctorCommand = new Command('doctor')
+  .description('check that the protection really works here')
+  .option('--json', 'print JSON')
+  .action(async ({ json }: { json?: boolean }) => {
+    const checks = await diagnose(findProject(process.cwd()));
+    if (json) console.log(JSON.stringify(checks, null, 2));
+    else {
+      const icon = { ok: chalk.green('✓'), warning: chalk.yellow('!'), error: chalk.red('✗') };
+      console.log('');
+      for (const { name, state, detail } of checks)
+        console.log(`  ${icon[state]} ${name.padEnd(13)} ${printable(detail)}`);
+      console.log('');
+    }
+    if (checks.some((c) => c.state === 'error')) process.exitCode = 1;
+  });

@@ -323,12 +323,8 @@ export function createMcpServer(storage: Storage, cwd?: string): McpServer {
 
       // Check cost limits from config
       const config = loadConfigSafe(workingDir);
-      const costRule = config.guardrails.find(
-        (r) => r.type === 'cost_limit' && r.enabled,
-      );
-      const tokenRule = config.guardrails.find(
-        (r) => r.type === 'token_limit' && r.enabled,
-      );
+      const costRule = config.guardrails.find((r) => r.type === 'cost_limit' && r.enabled);
+      const tokenRule = config.guardrails.find((r) => r.type === 'token_limit' && r.enabled);
 
       const costLimit = costRule?.config?.maxUsdPerSession as number | undefined;
       const tokenLimit = tokenRule?.config?.maxTokensPerSession as number | undefined;

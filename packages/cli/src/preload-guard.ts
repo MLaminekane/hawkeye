@@ -67,30 +67,41 @@ const refusedArgs = (reason: string): string[] => ['-e', REFUSE, reason];
 
 function guardCommands(): void {
   for (const name of ['exec', 'execSync'])
-    patch(childProcess, name, (original) => function (command, ...rest) {
-      const reason = refusal('Bash', { command: String(command) });
-      const shown = reason
-        ? [process.execPath, ...refusedArgs(reason)].map(quote).join(' ')
-        : command;
-      return original.call(this, shown, ...rest);
-    });
+    patch(
+      childProcess,
+      name,
+      (original) =>
+        function (command, ...rest) {
+          const reason = refusal('Bash', { command: String(command) });
+          const shown = reason
+            ? [process.execPath, ...refusedArgs(reason)].map(quote).join(' ')
+            : command;
+          return original.call(this, shown, ...rest);
+        },
+    );
   for (const name of ['execFile', 'execFileSync', 'spawn', 'spawnSync'])
-    patch(childProcess, name, (original) => function (file, ...rest) {
-      const args = Array.isArray(rest[0]) ? (rest[0] as unknown[]).map(String) : [];
-      const options = rest.find(
-        (r): r is { shell?: unknown } => typeof r === 'object' && r !== null && !Array.isArray(r),
-      );
-      const command = options?.shell
-        ? [String(file), ...args].join(' ')
-        : [String(file), ...args].map(quote).join(' ');
-      const reason = refusal('Bash', { command });
-      if (!reason) return original.call(this, file, ...rest);
-      const others = Array.isArray(rest[0]) ? rest.slice(1) : rest;
-      const safe = others.map((r) =>
-        typeof r === 'object' && r !== null ? { ...r, shell: false } : r,
-      );
-      return original.call(this, process.execPath, refusedArgs(reason), ...safe);
-    });
+    patch(
+      childProcess,
+      name,
+      (original) =>
+        function (file, ...rest) {
+          const args = Array.isArray(rest[0]) ? (rest[0] as unknown[]).map(String) : [];
+          const options = rest.find(
+            (r): r is { shell?: unknown } =>
+              typeof r === 'object' && r !== null && !Array.isArray(r),
+          );
+          const command = options?.shell
+            ? [String(file), ...args].join(' ')
+            : [String(file), ...args].map(quote).join(' ');
+          const reason = refusal('Bash', { command });
+          if (!reason) return original.call(this, file, ...rest);
+          const others = Array.isArray(rest[0]) ? rest.slice(1) : rest;
+          const safe = others.map((r) =>
+            typeof r === 'object' && r !== null ? { ...r, shell: false } : r,
+          );
+          return original.call(this, process.execPath, refusedArgs(reason), ...safe);
+        },
+    );
 }
 
 /** Function name to the positions of the paths it changes. */
@@ -118,7 +129,9 @@ function writeRefusal(name: string, args: unknown[]): Error | null {
   for (const position of WRITERS[name]!) {
     const path = pathOf(args[position]);
     if (path === null) continue;
-    const recursive = (name === 'rm' || name === 'rmdir') && Boolean((args[1] as { recursive?: boolean })?.recursive);
+    const recursive =
+      (name === 'rm' || name === 'rmdir') &&
+      Boolean((args[1] as { recursive?: boolean })?.recursive);
     const reason = recursive
       ? refusal('Bash', { command: `rm -rf ${quote(path)}` })
       : refusal('Write', { file_path: path });
@@ -129,31 +142,51 @@ function writeRefusal(name: string, args: unknown[]): Error | null {
 
 function guardFiles(): void {
   for (const name of Object.keys(WRITERS)) {
-    patch(fs, `${name}Sync`, (original) => function (...args) {
-      const error = writeRefusal(name, args);
-      if (error) throw error;
-      return original.apply(this, args);
-    });
-    patch(fs, name, (original) => function (...args) {
-      const error = writeRefusal(name, args);
-      const done = args.at(-1);
-      if (!error) return original.apply(this, args);
-      if (typeof done !== 'function') throw error;
-      process.nextTick(done as () => void, error);
-      return undefined;
-    });
-    patch(fs.promises, name, (original) => async function (...args) {
-      const error = writeRefusal(name, args);
-      if (error) throw error;
-      return original.apply(this, args);
-    });
+    patch(
+      fs,
+      `${name}Sync`,
+      (original) =>
+        function (...args) {
+          const error = writeRefusal(name, args);
+          if (error) throw error;
+          return original.apply(this, args);
+        },
+    );
+    patch(
+      fs,
+      name,
+      (original) =>
+        function (...args) {
+          const error = writeRefusal(name, args);
+          const done = args.at(-1);
+          if (!error) return original.apply(this, args);
+          if (typeof done !== 'function') throw error;
+          process.nextTick(done as () => void, error);
+          return undefined;
+        },
+    );
+    patch(
+      fs.promises,
+      name,
+      (original) =>
+        async function (...args) {
+          const error = writeRefusal(name, args);
+          if (error) throw error;
+          return original.apply(this, args);
+        },
+    );
   }
-  patch(fs, 'createWriteStream', (original) => function (...args) {
-    const path = pathOf(args[0]);
-    const reason = path === null ? null : refusal('Write', { file_path: path });
-    if (reason) throw new Error(reason);
-    return original.apply(this, args);
-  });
+  patch(
+    fs,
+    'createWriteStream',
+    (original) =>
+      function (...args) {
+        const path = pathOf(args[0]);
+        const reason = path === null ? null : refusal('Write', { file_path: path });
+        if (reason) throw new Error(reason);
+        return original.apply(this, args);
+      },
+  );
 }
 
 if (settings) {
