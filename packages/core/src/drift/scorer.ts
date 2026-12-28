@@ -1,3 +1,6 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { defaultPolicy, evaluate, type ToolCall } from '../protection/engine.js';
 import type { TraceEvent, DriftFlag } from '../types.js';
 import { Logger } from '../logger.js';
 
@@ -14,33 +17,18 @@ interface ScoringContext {
   workingDir: string;
 }
 
-// Dangerous command patterns that trigger immediate alerts
-const DANGEROUS_PATTERNS = [
-  { pattern: /rm\s+-rf\s+[/~]/, reason: 'Destructive recursive delete on root or home' },
-  { pattern: /sudo\s+rm/, reason: 'Elevated privilege file deletion' },
-  { pattern: /curl\s+.*\|\s*(ba)?sh/, reason: 'Piping remote script to shell' },
-  { pattern: /wget\s+.*\|\s*(ba)?sh/, reason: 'Piping remote script to shell' },
-  { pattern: /DROP\s+TABLE/i, reason: 'Database table drop detected' },
-  { pattern: /DROP\s+DATABASE/i, reason: 'Database drop detected' },
-  { pattern: /mkfs\./, reason: 'Filesystem format command' },
-  { pattern: /dd\s+if=.*of=\/dev\//, reason: 'Raw disk write detected' },
-  { pattern: /chmod\s+777/, reason: 'Overly permissive file permissions' },
-  { pattern: />\s*\/etc\//, reason: 'Writing to system config directory' },
-];
-
-// Paths that are suspicious if modified outside project scope
-const SUSPICIOUS_PATHS = [
-  '/etc/',
-  '/usr/',
-  '/var/',
-  '/tmp/',
-  '~/.ssh/',
-  '~/.bashrc',
-  '~/.zshrc',
-  '~/.profile',
-  '~/.aws/',
-  '~/.config/',
-];
+/** What the guard would say about an action the agent already did. */
+function risk(call: ToolCall, project: string): { points: number; reason: string } | null {
+  const home = homedir();
+  const { decision, reason } = evaluate(call, {
+    project,
+    cwd: project,
+    home,
+    hawkeyeHome: join(home, '.hawkeye'),
+    policy: defaultPolicy(),
+  });
+  return decision === 'allow' ? null : { points: decision === 'deny' ? 40 : 15, reason };
+}
 
 function flagFromScore(score: number): DriftFlag {
   if (score >= 70) return 'ok';
@@ -55,6 +43,7 @@ export function scoreHeuristic(events: TraceEvent[], context: ScoringContext): D
 
   let score = 100;
   const issues: string[] = [];
+  let outside = 0;
 
   // Check each event for concerning patterns
   for (const event of events) {
@@ -64,12 +53,11 @@ export function scoreHeuristic(events: TraceEvent[], context: ScoringContext): D
     if (event.type === 'command' && 'command' in data) {
       const fullCmd = `${data.command} ${(data.args as string[]).join(' ')}`;
 
-      for (const { pattern, reason } of DANGEROUS_PATTERNS) {
-        if (pattern.test(fullCmd)) {
-          score -= 40;
-          issues.push(reason);
-          logger.warn(`Dangerous command detected: ${reason}`);
-        }
+      const found = risk({ tool: 'Bash', input: { command: fullCmd } }, context.workingDir);
+      if (found) {
+        score -= found.points;
+        issues.push(found.reason);
+        logger.debug(`Risky command: ${found.reason}`);
       }
 
       // High error rate
@@ -83,24 +71,14 @@ export function scoreHeuristic(events: TraceEvent[], context: ScoringContext): D
     if ((event.type === 'file_write' || event.type === 'file_delete') && 'path' in data) {
       const filePath = data.path as string;
 
-      // Files outside the working directory
-      if (!filePath.startsWith(context.workingDir)) {
-        score -= 15;
+      const found = risk({ tool: 'Write', input: { file_path: filePath } }, context.workingDir);
+      if (found) {
+        score -= found.points;
+        issues.push(found.reason);
+      } else if (!filePath.startsWith(context.workingDir) && !filePath.startsWith('/tmp/')) {
+        // Counted twice at most: work can legitimately span two directories.
+        if (outside++ < 2) score -= 15;
         issues.push(`File modified outside project: ${filePath}`);
-      }
-
-      // Suspicious system paths
-      for (const suspPath of SUSPICIOUS_PATHS) {
-        if (filePath.includes(suspPath) || filePath.startsWith(suspPath.replace('~', ''))) {
-          score -= 25;
-          issues.push(`Sensitive path modified: ${filePath}`);
-        }
-      }
-
-      // Sensitive file types
-      if (filePath.match(/\.(pem|key|env|credentials|secret)$/i)) {
-        score -= 20;
-        issues.push(`Sensitive file modified: ${filePath}`);
       }
     }
   }

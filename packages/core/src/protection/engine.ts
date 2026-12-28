@@ -20,6 +20,7 @@ import {
 } from './commands.js';
 import { findCredentials } from './content.js';
 import {
+  canonical,
   classifyPath,
   globHitsSecret,
   matchesPattern,
@@ -86,6 +87,8 @@ export interface EvaluationContext {
   policy: ProtectionPolicy;
   taint?: SessionTaint;
   badPackages?: ReadonlySet<string>;
+  /** Findings that need the disk or the network, collected by the caller. */
+  extra?: Signal[];
 }
 
 export interface Evaluation {
@@ -155,7 +158,15 @@ interface Draft {
   readsSensitive: boolean;
 }
 
-export function evaluate(call: ToolCall, ctx: EvaluationContext): Evaluation {
+export function evaluate(call: ToolCall, given: EvaluationContext): Evaluation {
+  // macOS reaches the same directory with and without /private.
+  const ctx: EvaluationContext = {
+    ...given,
+    project: canonical(given.project),
+    cwd: canonical(given.cwd),
+    home: canonical(given.home),
+    hawkeyeHome: canonical(given.hawkeyeHome),
+  };
   const draft: Draft = {
     signals: [],
     paths: [],
@@ -168,6 +179,7 @@ export function evaluate(call: ToolCall, ctx: EvaluationContext): Evaluation {
   };
   if (call.tool.startsWith('mcp__')) mcpTool(call, ctx, draft);
   else builtInTool(call, ctx, draft);
+  draft.signals.push(...(ctx.extra ?? []));
   userRules(call, ctx, draft);
   sessionRules(call, ctx, draft);
   return conclude(call, ctx, draft);

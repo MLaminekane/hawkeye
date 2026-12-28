@@ -262,6 +262,32 @@ export class Storage {
     }
   }
 
+  /** Adds an event at the end of its session, in one statement: hooks run in parallel. */
+  appendEvent(event: Omit<TraceEvent, 'sequence'>): Result<string> {
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO events (id, session_id, sequence, timestamp, type, data, drift_score, drift_flag, cost_usd, duration_ms)
+           SELECT @id, @session, COALESCE(MAX(sequence), 0) + 1, @time, @type, @data, @score, @flag, @cost, @duration
+           FROM events WHERE session_id = @session`,
+        )
+        .run({
+          id: event.id,
+          session: event.sessionId,
+          time: event.timestamp.toISOString(),
+          type: event.type,
+          data: JSON.stringify(event.data),
+          score: event.driftScore ?? null,
+          flag: event.driftFlag ?? null,
+          cost: event.costUsd ?? 0,
+          duration: event.durationMs,
+        });
+      return { ok: true, value: event.id };
+    } catch (e) {
+      return { ok: false, error: e as Error };
+    }
+  }
+
   getSession(sessionId: string): Result<SessionRow | null> {
     try {
       // Try exact match first, then prefix match

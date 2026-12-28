@@ -1147,17 +1147,17 @@ class Analysis {
     }
     if (isHawkeye) {
       const [verb = '', sub = ''] = args.filter((a) => !a.startsWith('-'));
-      if (
-        /^(approve|resume|end|restart|delete|revert)$/.test(verb) ||
-        (verb === 'hooks' && sub !== 'status') ||
-        (verb === 'policy' && /^(init|import|set)$/.test(sub)) ||
-        (verb === 'service' && sub !== 'status') ||
-        (verb === 'shield' && /^(disable|add|update)$/.test(sub)) ||
-        (verb === 'access' && sub !== 'list') ||
-        (verb === 'mcp-proxy' && args.includes('--approve')) ||
-        verb === 'prune'
-      )
-        this.add('guard_control', `hawkeye ${args.join(' ')}`);
+      const reads =
+        /^(|sessions|stats|inspect|replay|analyze|report|export|otel-export|compare|status|doctor|ci|mcp|help)$/.test(
+          verb,
+        ) ||
+        (/^(hooks|service)$/.test(verb) && sub === 'status') ||
+        (verb === 'policy' && /^(show|check|validate|test)$/.test(sub)) ||
+        (verb === 'audit' && /^(|list|verify|export)$/.test(sub)) ||
+        (verb === 'approve' && args.includes('--list')) ||
+        (verb === 'shield' && /^(check|scan|status|list|stats)$/.test(sub));
+      // Anything else changes Hawkeye. New commands are refused until listed above.
+      if (!reads) this.add('guard_control', `hawkeye ${args.join(' ')}`);
     }
     if (
       Object.keys(command.assigns).some((k) => /^(HAWKEYE_|CLAUDE_CONFIG_DIR$|CODEX_HOME$)/.test(k))
