@@ -17,7 +17,7 @@ interface Filter {
   session?: string;
 }
 
-function select(store: GuardStore, filter: Filter): AuditEntry[] {
+export function select(store: GuardStore, filter: Filter): AuditEntry[] {
   const date = (value: string | undefined): string | undefined => {
     if (!value) return undefined;
     const time = new Date(value);
@@ -49,10 +49,34 @@ const period = (command: Command): Command =>
     .option('--session <id>', 'only this session');
 
 type Detail = Record<string, unknown>;
-const field = (entry: AuditEntry, name: string): string => {
+export const field = (entry: AuditEntry, name: string): string => {
   const value = (entry.detail as Detail | null)?.[name];
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 };
+
+/** An event and what is linked to it: same run, same approval, or same session at that time. */
+export function around(
+  store: GuardStore,
+  event: string,
+  minutes: number,
+): { found: AuditEntry; related: AuditEntry[] } {
+  const all = select(store, {});
+  const found = all.find(
+    (e) => String(e.seq) === event.replace(/^#/, '') || field(e, 'approval') === event,
+  );
+  if (!found) throw new Error(`No event ${event}`);
+  const at = Date.parse(found.time);
+  const run = field(found, 'run');
+  const approval = field(found, 'approval');
+  const related = all.filter(
+    (e) =>
+      (run !== '' && field(e, 'run') === run) ||
+      (approval !== '' && field(e, 'approval') === approval) ||
+      (Math.abs(Date.parse(e.time) - at) <= minutes * 60_000 &&
+        (e.session === found.session || /^(stop|resume|policy|access)$/.test(e.kind))),
+  );
+  return { found, related };
+}
 
 function describe(entry: AuditEntry): string {
   const label =
@@ -100,22 +124,7 @@ export const journalCommand = new Command('journal')
       .option('--minutes <n>', 'how far around the event', '15')
       .action((event: string, { minutes }: { minutes: string }) =>
         withGuardStore((store) => {
-          const all = select(store, {});
-          const found = all.find(
-            (e) => String(e.seq) === event.replace(/^#/, '') || field(e, 'approval') === event,
-          );
-          if (!found) throw new Error(`No event ${event}`);
-          const range = (Number(minutes) || 15) * 60_000;
-          const at = Date.parse(found.time);
-          const run = field(found, 'run');
-          const approval = field(found, 'approval');
-          const related = all.filter(
-            (e) =>
-              (run !== '' && field(e, 'run') === run) ||
-              (approval !== '' && field(e, 'approval') === approval) ||
-              (Math.abs(Date.parse(e.time) - at) <= range &&
-                (e.session === found.session || /^(stop|resume|policy|access)$/.test(e.kind))),
-          );
+          const { found, related } = around(store, event, Number(minutes) || 15);
           console.log(
             `  Around #${found.seq}, ${minutes} minutes, session ${printable(found.session) || 'none'}`,
           );

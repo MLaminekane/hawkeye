@@ -45,6 +45,7 @@ Govern the infrastructure:
   passport          a mandate for an agent: owner, rights, budget, end
   admission         check every change a Kubernetes cluster receives
   journal           read, export and verify what happened
+  explain           let a model put a request or an event into words
   team              answer and set the policy of several machines from another one
 
 Watch:

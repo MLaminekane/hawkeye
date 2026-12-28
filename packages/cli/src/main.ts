@@ -28,6 +28,7 @@ import { honeytokensCommand, inspectAppCommand, inventoryCommand } from './comma
 import { journalCommand } from './commands/journal.js';
 import { passportCommand } from './commands/passport.js';
 import { compareCommand } from './commands/compare.js';
+import { explainCommand } from './commands/explain.js';
 import { endCommand } from './commands/end.js';
 import { exportCommand } from './commands/export.js';
 import { hookHandlerCommand } from './commands/hook-handler.js';
@@ -75,6 +76,7 @@ program
   compareCommand,
   doctorCommand,
   endCommand,
+  explainCommand,
   exportCommand,
   freezeCommand,
   governorCommand,
