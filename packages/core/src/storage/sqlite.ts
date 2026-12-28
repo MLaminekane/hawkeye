@@ -407,6 +407,42 @@ export class Storage {
     }
   }
 
+  /** Position of the latest event, to ask later for what follows it. */
+  lastEventRow(): number {
+    const { row } = this.db.prepare('SELECT MAX(rowid) AS row FROM events').get() as {
+      row: number | null;
+    };
+    return row ?? 0;
+  }
+
+  eventsAfter(row: number, limit: number): (EventRow & { row: number })[] {
+    return this.db
+      .prepare('SELECT rowid AS row, * FROM events WHERE rowid > ? ORDER BY rowid LIMIT ?')
+      .all(row, limit) as (EventRow & { row: number })[];
+  }
+
+  /** Counts without loading the events. */
+  sessionTotals(sessionId: string): { actions: number; costUsd: number } {
+    return this.db
+      .prepare(
+        'SELECT COUNT(*) AS actions, COALESCE(SUM(cost_usd), 0) AS costUsd FROM events WHERE session_id = ?',
+      )
+      .get(sessionId) as { actions: number; costUsd: number };
+  }
+
+  /** Ends the sessions without any event since that time. Returns their ids. */
+  closeInactive(before: Date): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id FROM sessions WHERE status = 'recording' AND started_at < @before
+         AND COALESCE((SELECT timestamp FROM events WHERE session_id = sessions.id
+                       ORDER BY sequence DESC LIMIT 1), started_at) < @before`,
+      )
+      .all({ before: before.toISOString() }) as { id: string }[];
+    for (const { id } of rows) this.endSession(id, 'completed');
+    return rows.map((r) => r.id);
+  }
+
   getNextSequence(sessionId: string): number {
     const row = this.db
       .prepare('SELECT COALESCE(MAX(sequence), 0) as max_seq FROM events WHERE session_id = ?')

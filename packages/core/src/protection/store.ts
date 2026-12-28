@@ -725,6 +725,12 @@ export class GuardStore {
     return row?.value ?? null;
   }
 
+  list(prefix: string): { key: string; value: string }[] {
+    return this.db
+      .prepare('SELECT key, value FROM kv WHERE substr(key, 1, ?) = ? ORDER BY key')
+      .all(prefix.length, prefix) as { key: string; value: string }[];
+  }
+
   forget(key: string): void {
     this.db.prepare('DELETE FROM kv WHERE key = ?').run(key);
   }

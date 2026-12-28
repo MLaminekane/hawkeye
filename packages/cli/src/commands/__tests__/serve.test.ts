@@ -1,176 +1,292 @@
-/**
- * Tests for serve.ts — API validation and rate limiting.
- */
-import { isAllowedOrigin } from '../serve.js';
-import { describe, it, expect } from 'vitest';
+/** The real dashboard server, on a free port, with a temporary project. */
 
-// Re-create validation functions from serve.ts to test in isolation
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function validateIngest(payload: any): string | null {
-  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
-    return 'Payload must be a JSON object';
-  }
-  if (payload.cost_usd !== undefined && typeof payload.cost_usd !== 'number') {
-    return 'cost_usd must be a number';
-  }
-  if (payload.duration_ms !== undefined && typeof payload.duration_ms !== 'number') {
-    return 'duration_ms must be a number';
-  }
-  if (payload.session_id !== undefined && typeof payload.session_id !== 'string') {
-    return 'session_id must be a string';
-  }
-  return null;
-}
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Storage } from '@mklamine/hawkeye-core';
+import { GuardStore } from '@mklamine/hawkeye-core/protection';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { createLink, createToken, isAllowedOrigin, type Role } from '../../server/access.js';
+import {
+  maskSettings,
+  unmaskSettings,
+  validateIngest,
+  validateSettings,
+} from '../../server/settings.js';
+import { getDefaultConfig } from '../../config.js';
+import { createDashboard, listen } from '../serve.js';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function validateSettings(payload: any): string | null {
-  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
-    return 'Settings must be a JSON object';
-  }
-  if (payload.guardrails !== undefined && !Array.isArray(payload.guardrails)) {
-    return 'guardrails must be an array';
-  }
-  if (payload.webhooks !== undefined && !Array.isArray(payload.webhooks)) {
-    return 'webhooks must be an array';
-  }
-  return null;
-}
+let root: string;
+let project: string;
+let store: GuardStore;
+let storage: Storage;
+let dashboard: ReturnType<typeof createDashboard>;
+let base: string;
 
-describe('API request validation', () => {
-  describe('validateIngest', () => {
-    it('should accept a valid ingest payload', () => {
-      expect(
-        validateIngest({
-          session_id: 'abc-123',
-          event_type: 'command',
-          data: { command: 'ls' },
-          cost_usd: 0.001,
-        }),
-      ).toBeNull();
-    });
-
-    it('should accept minimal payload (empty object)', () => {
-      expect(validateIngest({})).toBeNull();
-    });
-
-    it('should reject non-object payload', () => {
-      expect(validateIngest('not an object')).toBe('Payload must be a JSON object');
-    });
-
-    it('should reject array payload', () => {
-      expect(validateIngest([1, 2, 3])).toBe('Payload must be a JSON object');
-    });
-
-    it('should reject null', () => {
-      expect(validateIngest(null)).toBe('Payload must be a JSON object');
-    });
-
-    it('should reject invalid cost_usd type', () => {
-      expect(validateIngest({ cost_usd: 'not a number' })).toBe('cost_usd must be a number');
-    });
-
-    it('should reject invalid duration_ms type', () => {
-      expect(validateIngest({ duration_ms: 'fast' })).toBe('duration_ms must be a number');
-    });
-
-    it('should reject invalid session_id type', () => {
-      expect(validateIngest({ session_id: 123 })).toBe('session_id must be a string');
-    });
-  });
-
-  describe('validateSettings', () => {
-    it('should accept valid settings', () => {
-      expect(
-        validateSettings({
-          drift: { enabled: true, provider: 'ollama', model: 'llama3' },
-          guardrails: [{ type: 'file_protect', enabled: true }],
-          apiKeys: { anthropic: 'sk-xxx' },
-          webhooks: [{ url: 'https://hooks.slack.com/xxx', enabled: true, events: [] }],
-        }),
-      ).toBeNull();
-    });
-
-    it('should accept empty settings', () => {
-      expect(validateSettings({})).toBeNull();
-    });
-
-    it('should reject non-object', () => {
-      expect(validateSettings([1, 2, 3])).toBe('Settings must be a JSON object');
-    });
-
-    it('should reject guardrails as non-array', () => {
-      expect(validateSettings({ guardrails: 'not-array' })).toBe('guardrails must be an array');
-    });
-
-    it('should reject webhooks as non-array', () => {
-      expect(validateSettings({ webhooks: 'not-array' })).toBe('webhooks must be an array');
-    });
-  });
+beforeEach(async () => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'hawkeye-serve-')));
+  project = join(root, 'project');
+  mkdirSync(join(project, '.hawkeye'), { recursive: true });
+  mkdirSync(join(root, 'files'));
+  writeFileSync(join(root, 'files', 'index.html'), '<p>dashboard</p>');
+  writeFileSync(join(root, 'private.txt'), 'private');
+  store = new GuardStore(join(root, 'home'));
+  storage = new Storage(join(project, '.hawkeye', 'traces.db'));
+  dashboard = createDashboard({ project, storage, store, files: join(root, 'files') });
+  base = `http://127.0.0.1:${await listen(dashboard.server, 0, '127.0.0.1')}`;
+});
+afterEach(() => {
+  dashboard.close();
+  storage.close();
+  store.close();
+  rmSync(root, { recursive: true, force: true });
 });
 
-describe('Rate limiting', () => {
-  it('should implement a sliding window rate limiter', () => {
-    const WINDOW_MS = 60_000;
-    const MAX_REQUESTS = 5;
-    const map = new Map<string, { count: number; resetAt: number }>();
-
-    function checkLimit(ip: string): boolean {
-      const now = Date.now();
-      const entry = map.get(ip);
-      if (!entry || now > entry.resetAt) {
-        map.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-        return true;
-      }
-      entry.count++;
-      return entry.count <= MAX_REQUESTS;
-    }
-
-    // First 5 requests should pass
-    for (let i = 0; i < MAX_REQUESTS; i++) {
-      expect(checkLimit('127.0.0.1')).toBe(true);
-    }
-
-    // 6th request should be blocked
-    expect(checkLimit('127.0.0.1')).toBe(false);
-
-    // Different IP should still pass
-    expect(checkLimit('192.168.1.1')).toBe(true);
-  });
+const as = (role: Role) => ({
+  authorization: `Bearer ${createToken(store, { name: `a ${role}`, role }, 1)}`,
 });
+const get = (path: string, headers: Record<string, string> = {}) =>
+  fetch(base + path, { headers, redirect: 'manual' });
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(base + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+const config = () => join(project, '.hawkeye', 'config.json');
 
-describe('CORS', () => {
-  it('should match valid localhost origins', () => {
-    const pattern = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-
-    expect(pattern.test('http://localhost:4242')).toBe(true);
-    expect(pattern.test('http://localhost:3000')).toBe(true);
-    expect(pattern.test('http://127.0.0.1:4242')).toBe(true);
-    expect(pattern.test('https://localhost:4242')).toBe(true);
-    expect(pattern.test('http://localhost')).toBe(true);
+describe('access', () => {
+  it('gives nothing without signing in, except the health check', async () => {
+    expect((await get('/api/health')).status).toBe(200);
+    for (const path of ['/api/sessions', '/api/settings', '/api/overview', '/api/audit'])
+      expect((await get(path)).status, path).toBe(401);
+    expect((await post('/api/stop', { target: '*' })).status).toBe(401);
+    expect(store.stops()).toHaveLength(0);
   });
 
-  it('should reject non-localhost origins', () => {
-    const pattern = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-
-    expect(pattern.test('http://evil.com')).toBe(false);
-    expect(pattern.test('http://localhost.evil.com')).toBe(false);
-    expect(pattern.test('')).toBe(false);
-    expect(pattern.test('https://example.com')).toBe(false);
+  it('signs in with a link that works once, and a cookie that scripts cannot read', async () => {
+    const code = createLink(store, { name: 'lea', role: 'operator' });
+    const reply = await get(`/login?code=${code}`);
+    const cookie = reply.headers.get('set-cookie')!;
+    expect(cookie).toMatch(/HttpOnly; SameSite=Strict/);
+    const me = await get('/api/me', { cookie: cookie.split(';')[0]! });
+    expect(await me.json()).toEqual({ name: 'lea', role: 'operator' });
+    expect((await get(`/login?code=${code}`)).headers.get('set-cookie')).toBeNull();
+    // A link is not a token.
+    const other = createLink(store, { name: 'lea', role: 'admin' });
+    expect((await get('/api/me', { authorization: `Bearer ${other}` })).status).toBe(401);
   });
-});
 
-describe('isAllowedOrigin', () => {
-  const allowed = (origin?: string, host = 'localhost:4242') =>
-    isAllowedOrigin({ headers: { host, ...(origin ? { origin } : {}) } });
+  it('keeps only a hash of the secrets', () => {
+    const token = createToken(store, { name: 'ci', role: 'viewer' }, 1);
+    expect(readFileSync(join(root, 'home', 'guard.db-wal')).includes(token)).toBe(false);
+  });
 
-  it('accepts the dashboard, local tools and a tunnel serving the dashboard', () => {
+  it('lets each role do its part only', async () => {
+    const statuses = async (role: Role) => [
+      (await get('/api/overview', as(role))).status,
+      (await post('/api/stop', { target: 'session-1' }, as(role))).status,
+      (await post('/api/settings', getDefaultConfig(), as(role))).status,
+    ];
+    expect(await statuses('viewer')).toEqual([200, 403, 403]);
+    expect(await statuses('operator')).toEqual([200, 200, 403]);
+    expect(await statuses('admin')).toEqual([200, 200, 200]);
+  });
+
+  it('refuses other sites, even with a valid token', async () => {
+    const headers = as('admin');
+    expect((await get('/api/me', { ...headers, origin: 'https://evil.example' })).status).toBe(403);
+    expect((await get('/api/me', { ...headers, origin: 'http://localhost:3000' })).status).toBe(403);
+    expect((await get('/api/me', { ...headers, origin: base })).status).toBe(200);
+    const form = await fetch(`${base}/api/stop`, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'text/plain' },
+      body: '{"target":"*"}',
+    });
+    expect(form.status).toBe(415);
+  });
+
+  it('protects the live channel', async () => {
+    const opens = (headers: Record<string, string>) =>
+      new Promise((done) => {
+        const socket = new WebSocket(`${base.replace('http', 'ws')}/ws`, { headers });
+        socket.on('open', () => done(true));
+        socket.on('error', () => done(false));
+      });
+    expect(await opens({})).toBe(false);
+    expect(await opens(as('viewer'))).toBe(true);
+  });
+
+  it('compares the origin with the host', () => {
+    const allowed = (origin?: string, host = 'localhost:4242') =>
+      isAllowedOrigin({ headers: { host, ...(origin ? { origin } : {}) } });
     expect(allowed()).toBe(true);
     expect(allowed('http://localhost:4242')).toBe(true);
-    expect(allowed('https://x.trycloudflare.com', 'x.trycloudflare.com')).toBe(true);
-  });
-
-  it('rejects other websites', () => {
+    expect(allowed('https://hawkeye.company.example', 'hawkeye.company.example')).toBe(true);
+    expect(allowed('http://localhost:3000')).toBe(false);
     expect(allowed('https://evil.example')).toBe(false);
     expect(allowed('null')).toBe(false);
+  });
+});
+
+describe('security page', () => {
+  it('approves and stops with the name of the person in the audit log', async () => {
+    const id = store.requestApproval({
+      fingerprint: 'f',
+      project,
+      session: 's',
+      agent: 'codex',
+      tool: 'Bash',
+      action: 'git push --force',
+      reason: 'rewrites history',
+      score: 0.6,
+    });
+    const overview = await (await get('/api/overview', as('operator'))).json();
+    expect(overview.approvals).toHaveLength(1);
+    const path = `/api/approvals/${id}`;
+    expect((await post(path, { approve: 'yes' }, as('operator'))).status).toBe(400);
+    expect((await post(path, { approve: true }, as('operator'))).status).toBe(200);
+    expect((await post(path, { approve: true }, as('operator'))).status).toBe(404);
+    expect(store.entries({ kind: 'approval' })[0]!.actor).toBe('a operator');
+
+    await post('/api/stop', { target: '*', reason: 'incident' }, as('operator'));
+    expect(store.stopped('anything')?.reason).toBe('incident');
+    await post('/api/resume', { target: '*' }, as('operator'));
+    expect(store.stopped('anything')).toBeNull();
+  });
+});
+
+describe('settings', () => {
+  const secret = 'sk-test-0123456789';
+  const address = 'https://hooks.example/services/T000/very-secret';
+
+  it('never sends secrets to the browser, and keeps them when it saves', async () => {
+    const saved = {
+      ...getDefaultConfig(),
+      apiKeys: { openai: secret },
+      webhooks: [{ enabled: true, url: address, events: [] }],
+      protection: { failMode: 'closed' },
+    };
+    writeFileSync(config(), JSON.stringify(saved));
+    const text = await (await get('/api/settings', as('admin'))).text();
+    expect(text).not.toContain(secret);
+    expect(text).not.toContain('T000');
+
+    expect((await post('/api/settings', JSON.parse(text), as('admin'))).status).toBe(200);
+    expect(JSON.parse(readFileSync(config(), 'utf8'))).toMatchObject({
+      apiKeys: { openai: secret },
+      webhooks: [{ url: address }],
+      protection: { failMode: 'closed' },
+    });
+  });
+
+  it('replaces and removes a secret when asked', () => {
+    const current = { ...getDefaultConfig(), apiKeys: { openai: secret, mistral: 'm-secret-key' } };
+    const masked = maskSettings(current);
+    expect(
+      unmaskSettings({ ...masked, apiKeys: { openai: 'new', mistral: '' } }, current).apiKeys,
+    ).toEqual({ openai: 'new', mistral: '' });
+  });
+
+  it('checks what it receives', () => {
+    expect(validateSettings(getDefaultConfig())).toBeNull();
+    expect(validateSettings({})).toBeNull();
+    expect(validateSettings([1])).toBe('Settings must be a JSON object');
+    expect(validateSettings({ guardrails: 'x' })).toBe('guardrails must be an array');
+    expect(validateSettings({ webhooks: 'x' })).toBe('webhooks must be an array');
+    expect(validateSettings({ guardrails: [{ action: 'allow' }] })).toMatch(/action/);
+    expect(validateSettings({ drift: { warningThreshold: 20, criticalThreshold: 30 } })).toMatch(
+      /greater/,
+    );
+    expect(validateIngest({ session_id: 'a', cost_usd: 0.1 })).toBeNull();
+    expect(validateIngest({})).toBeNull();
+    for (const value of ['x', [1], null]) expect(validateIngest(value)).toMatch(/JSON object/);
+    expect(validateIngest({ cost_usd: 'x' })).toBe('cost_usd must be a number');
+    expect(validateIngest({ duration_ms: 'x' })).toBe('duration_ms must be a number');
+    expect(validateIngest({ session_id: 1 })).toBe('session_id must be a string');
+  });
+});
+
+describe('files', () => {
+  it('serves the dashboard only', async () => {
+    expect(await (await get('/')).text()).toContain('dashboard');
+    for (const path of ['/..%2fprivate.txt', '/%2e%2e/private.txt', '/..%5cprivate.txt'])
+      expect(await (await get(path)).text(), path).not.toContain('private');
+    expect((await get('/')).headers.get('content-security-policy')).toContain("default-src 'self'");
+  });
+
+  it('does not revert a file outside the project', async () => {
+    const outside = join(root, 'private.txt');
+    const { session_id } = await (
+      await post(
+        '/api/ingest',
+        {
+          event_type: 'file_write',
+          data: { path: outside, contentBefore: 'changed', contentAfter: 'private' },
+        },
+        as('operator'),
+      )
+    ).json();
+    const events = storage.getEvents(session_id);
+    const id = events.ok ? events.value[0]!.id : '';
+    expect((await post('/api/revert', { event_id: id }, as('admin'))).status).toBe(403);
+    expect(readFileSync(outside, 'utf8')).toBe('private');
+  });
+
+  it('refuses a body that is too large', async () => {
+    const reply = await post('/api/ingest', { data: 'x'.repeat(6_000_000) }, as('operator')).then(
+      (r) => r.status,
+      () => 413,
+    );
+    expect(reply).toBe(413);
+  });
+});
+
+describe('listen', () => {
+  it('takes the next port and leaves the other program alone', async () => {
+    const other = createServer((_, res) => res.end('other'));
+    await new Promise<void>((done) => other.listen(0, '127.0.0.1', done));
+    const { port } = other.address() as AddressInfo;
+    const mine = createServer();
+    try {
+      expect(await listen(mine, port, '127.0.0.1')).toBeGreaterThan(port);
+      expect(await (await fetch(`http://127.0.0.1:${port}`)).text()).toBe('other');
+    } finally {
+      mine.close();
+      other.close();
+    }
+  });
+});
+
+describe('inactive sessions', () => {
+  it('are closed from their last event, not from their start', () => {
+    const start = (id: string, startedAt: Date) =>
+      storage.createSession({
+        id,
+        objective: id,
+        startedAt,
+        status: 'recording',
+        metadata: { agent: 'test', workingDir: project },
+        totalCostUsd: 0,
+        totalTokens: 0,
+        totalActions: 0,
+      });
+    const old = new Date(Date.now() - 3_600_000);
+    start('quiet', old);
+    start('busy', old);
+    storage.appendEvent({
+      id: 'e',
+      sessionId: 'busy',
+      timestamp: new Date(),
+      type: 'command',
+      data: { command: 'ls', args: [], cwd: project },
+      durationMs: 1,
+      costUsd: 0,
+    });
+    expect(storage.closeInactive(new Date(Date.now() - 1_800_000))).toEqual(['quiet']);
+    expect(storage.sessionTotals('busy').actions).toBe(1);
   });
 });

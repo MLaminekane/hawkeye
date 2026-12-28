@@ -23,7 +23,7 @@ import { replayCommand } from './commands/replay.js';
 import { reportCommand } from './commands/report.js';
 import { restartCommand } from './commands/restart.js';
 import { revertCommand } from './commands/revert.js';
-import { serveCommand } from './commands/serve.js';
+import { accessCommand, serveCommand } from './commands/serve.js';
 import { sessionsCommand } from './commands/sessions.js';
 import { statsCommand } from './commands/stats.js';
 import { shieldCommand } from './commands/shield.js';
@@ -43,6 +43,7 @@ const compareCommands = (left: Command, right: Command) => left.name().localeCom
 program.name('hawkeye').description('The flight recorder for AI agents').version(cliVersion);
 
 [
+  accessCommand,
   analyzeCommand,
   approveCommand,
   autocorrectCommand,
