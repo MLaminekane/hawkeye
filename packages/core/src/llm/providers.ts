@@ -52,8 +52,30 @@ function normalizeLmStudioBaseUrl(baseUrl: string): string {
   return normalized.endsWith('/v1') ? normalized : `${normalized}/v1`;
 }
 
+/**
+ * The address of a local model comes from the settings of a project, which may come from someone
+ * else. The content of a session must not leave the network because a repository was cloned.
+ */
+export function assertLocalModel(url: string): void {
+  if (process.env.HAWKEYE_REMOTE_MODEL === '1') return;
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const local =
+    !/[.:]/.test(host) ||
+    /\.(local|internal|lan|home\.arpa)$/.test(host) ||
+    /^(127|10)\.\d+\.\d+\.\d+$/.test(host) ||
+    /^192\.168\.\d+\.\d+$/.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/.test(host) ||
+    /^(::1|f[cd][0-9a-f]{2}:.*)$/.test(host);
+  if (!local)
+    throw new Error(
+      `${host} is not on your network. If you chose this model server, set HAWKEYE_REMOTE_MODEL=1`,
+    );
+}
+
 export function createOllamaProvider(model: string, ollamaUrl?: string): LlmProvider {
   const baseUrl = ollamaUrl || 'http://localhost:11434';
+  assertLocalModel(baseUrl);
   return {
     async complete(prompt, opts) {
       const response = await fetch(`${baseUrl}/api/generate`, {
@@ -151,6 +173,7 @@ export function createLmStudioProvider(
   lmstudioUrl = 'http://localhost:1234/v1',
 ): LlmProvider {
   const baseUrl = normalizeLmStudioBaseUrl(lmstudioUrl);
+  assertLocalModel(baseUrl);
   return {
     async complete(prompt, opts) {
       const headers: Record<string, string> = {
