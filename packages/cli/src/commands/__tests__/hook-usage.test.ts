@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Storage } from '@mklamine/hawkeye-core';
-import { estimateMessageCost, readClaudeCodeUsage } from '../hook-handler.js';
+import { estimateMessageCost, readClaudeCodeUsage } from '../../hook/usage.js';
 import { getStableNodePath } from '../hooks.js';
 
 describe('hook cost tracking', () => {

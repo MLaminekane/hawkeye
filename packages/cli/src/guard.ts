@@ -1,0 +1,610 @@
+/**
+ * The guard: loads the policy, evaluates an action, remembers what the session did, writes the
+ * audit log and queues alerts. Hooks, the MCP proxy, the MCP server and the API all go through it.
+ *
+ * Kept free of heavy imports: the hook loads this file before every tool call.
+ */
+
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir, platform } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import {
+  buildPolicy,
+  evaluate,
+  findCredentials,
+  fingerprint,
+  GuardStore,
+  hawkeyeHome,
+  isCriticalTool,
+  scanForInjection,
+  settingsHash,
+  signal,
+  weakeningSettings,
+  type Decision,
+  type Evaluation,
+  type LoadedPolicy,
+  type PolicySource,
+  type ProtectionSettings,
+  type RuleSource,
+  type SessionState,
+  type Signal,
+} from '@mklamine/hawkeye-core/protection';
+import { lookupPackages } from './osv.js';
+
+export const CLI_ENTRY = join(import.meta.dirname, 'index.js');
+
+const MINUTE = 60_000;
+const DENIAL_WINDOW = 10 * MINUTE;
+const INJECTION_WINDOW = 30 * MINUTE;
+
+// ── Project and policy ──
+
+/** The project that holds `.hawkeye`, even when the agent works in a sub-directory. */
+export function findProject(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  const start = real(env.CLAUDE_PROJECT_DIR || cwd);
+  for (let dir = start; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.hawkeye')) && dir !== real(homedir())) return dir;
+    if (dirname(dir) === dir) return start;
+  }
+}
+
+function real(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+export interface AlertTarget {
+  /** Stable name used in the outbox. It never contains the address. */
+  id: string;
+  type: 'webhook' | 'slack' | 'discord' | 'email' | 'siem';
+  events: string[];
+  url?: string;
+  /** Email only. */
+  to?: string;
+  /** Extra headers for a webhook or a SIEM. `$NAME` is read from the environment. */
+  headers?: Record<string, string>;
+}
+
+export interface ProjectGuardConfig extends LoadedPolicy {
+  project: string;
+  alerts: AlertTarget[];
+  dashboardPort: number;
+  /** Stop a session whose drift score becomes critical. */
+  stopOnDrift: boolean;
+  /** Why the project file could not be used, if so. Built-in protections stay on. */
+  problem: string | null;
+}
+
+interface RawConfig {
+  guardrails?: RuleSource[];
+  protection?: ProtectionSettings;
+  webhooks?: { enabled?: boolean; url?: string; events?: string[]; type?: string }[];
+  alerts?: {
+    type?: string;
+    url?: string;
+    to?: string;
+    events?: string[];
+    headers?: Record<string, string>;
+  }[];
+  dashboard?: { port?: number };
+  drift?: { stopOnCritical?: boolean };
+}
+
+const ORGANISATION_FILE =
+  platform() === 'darwin'
+    ? '/Library/Application Support/Hawkeye/policy.json'
+    : platform() === 'win32'
+      ? join(process.env.ProgramData ?? 'C:\\ProgramData', 'Hawkeye', 'policy.json')
+      : '/etc/hawkeye/policy.json';
+
+function readJson<T>(file: string): T | null {
+  if (!existsSync(file)) return null;
+  return JSON.parse(readFileSync(file, 'utf8')) as T;
+}
+
+/** Older webhooks used these names. */
+const EVENT_NAMES: Record<string, string> = {
+  guardrail_block: 'blocked',
+  impact_block: 'blocked',
+  review_gate: 'approval_needed',
+  drift_critical: 'drift',
+};
+
+export function alertTargets(config: RawConfig, project: string): AlertTarget[] {
+  const raw = [
+    ...(config.webhooks ?? []).filter((w) => w.enabled !== false),
+    ...(config.alerts ?? []),
+  ];
+  return raw.flatMap((item): AlertTarget[] => {
+    const address = item.url ?? ('to' in item ? item.to : undefined);
+    if (!address) return [];
+    const guessed = /hooks\.slack\.com/.test(address)
+      ? 'slack'
+      : /discord(app)?\.com\/api\/webhooks/.test(address)
+        ? 'discord'
+        : 'webhook';
+    const type = (item.type as AlertTarget['type'] | undefined) ?? guessed;
+    const hash = createHash('sha256').update(address).digest('hex').slice(0, 12);
+    return [
+      {
+        id: JSON.stringify([project, type, hash]),
+        type,
+        events: (item.events ?? []).map((e) => EVENT_NAMES[e] ?? e),
+        ...(item.url ? { url: item.url } : {}),
+        ...('to' in item && item.to ? { to: item.to } : {}),
+        ...('headers' in item && item.headers ? { headers: item.headers } : {}),
+      },
+    ];
+  });
+}
+
+/** Everything that decides, for one project. A broken file never turns the protection off. */
+export async function loadGuardConfig(
+  project: string,
+  store: GuardStore | null,
+  home = hawkeyeHome(),
+): Promise<ProjectGuardConfig> {
+  const sources: PolicySource[] = [];
+  const problems: string[] = [];
+  const alerts: AlertTarget[] = [];
+  let dashboardPort = 4242;
+  let stopOnDrift = false;
+
+  for (const [origin, file] of [
+    ['organisation', process.env.HAWKEYE_ORG_POLICY || ORGANISATION_FILE],
+    ['user', join(home, 'policy.json')],
+  ] as const) {
+    try {
+      const raw = readJson<RawConfig>(file);
+      if (!raw) continue;
+      sources.push({ origin, rules: raw.guardrails ?? [], settings: raw.protection ?? {} });
+      alerts.push(...alertTargets(raw, origin));
+    } catch (error) {
+      problems.push(`${file}: ${message(error)}`);
+    }
+  }
+
+  const file = join(project, '.hawkeye', 'config.json');
+  try {
+    const raw = readJson<RawConfig>(file);
+    if (raw) {
+      const settings = raw.protection ?? {};
+      const weakens = weakeningSettings(settings).length > 0;
+      sources.push({
+        origin: 'project',
+        rules: Array.isArray(raw.guardrails) ? raw.guardrails : [],
+        settings,
+        trusted: !weakens || (store?.isTrusted(project, settingsHash(settings)) ?? false),
+      });
+      alerts.push(...alertTargets(raw, project));
+      if (typeof raw.dashboard?.port === 'number') dashboardPort = raw.dashboard.port;
+      stopOnDrift = raw.drift?.stopOnCritical === true;
+    }
+  } catch (error) {
+    problems.push(`.hawkeye/config.json: ${message(error)}`);
+  }
+
+  if (existsSync(join(project, '.hawkeye', 'policies.yml'))) {
+    try {
+      const { loadPolicy } = await import('./policy.js');
+      sources.push({ origin: 'project', rules: loadPolicy(project)?.rules ?? [] });
+    } catch (error) {
+      problems.push(`.hawkeye/policies.yml: ${message(error)}`);
+    }
+  }
+
+  const loaded = buildPolicy(sources);
+  loaded.policy.dashboardPort = dashboardPort;
+  return {
+    ...loaded,
+    project,
+    alerts,
+    dashboardPort,
+    stopOnDrift,
+    problem: problems.length > 0 ? problems.join('; ') : null,
+  };
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Packages listed by `hawkeye shield`, as `name` or `name@version`. */
+function localBadPackages(home: string): Set<string> {
+  const bad = new Set<string>();
+  try {
+    const db = readJson<{ packages?: { name: string; versions?: string[]; severity?: string }[] }>(
+      join(home, 'ioc.json'),
+    );
+    for (const item of db?.packages ?? []) {
+      if (item.severity === 'moderate') continue;
+      if (!item.versions?.length || item.versions.includes('*')) bad.add(item.name);
+      else for (const version of item.versions) bad.add(`${item.name}@${version}`);
+    }
+  } catch {
+    // A damaged list only removes this source. OSV and the other checks still apply.
+  }
+  return bad;
+}
+
+// ── Decisions ──
+
+export interface GuardRequest {
+  tool: string;
+  input: Record<string, unknown>;
+  session: string;
+  agent: string;
+  cwd: string;
+  /** A person can answer a question in the agent right now. */
+  interactive: boolean;
+}
+
+export interface Verdict {
+  decision: Decision;
+  /** Explains the decision to the agent and to the person. */
+  reason: string;
+  evaluation: Evaluation | null;
+  /** Set when a person can allow this action with `hawkeye approve`. */
+  approvalId: string | null;
+  /** The whole session is stopped, not just this action. */
+  stopped: boolean;
+}
+
+/** Short description of an action, for people. */
+export function describeAction(tool: string, input: Record<string, unknown>): string {
+  for (const key of [
+    'command',
+    'cmd',
+    'file_path',
+    'notebook_path',
+    'path',
+    'url',
+    'query',
+    'pattern',
+  ]) {
+    const value = input[key];
+    if (typeof value === 'string' && value) return value;
+  }
+  const text = JSON.stringify(input);
+  return tool.startsWith('mcp__') ? `${tool} ${text}` : text;
+}
+
+export class Guard {
+  readonly store: GuardStore;
+  readonly config: ProjectGuardConfig;
+
+  private constructor(store: GuardStore, config: ProjectGuardConfig) {
+    this.store = store;
+    this.config = config;
+  }
+
+  static async open(project: string): Promise<Guard> {
+    const store = new GuardStore();
+    try {
+      return new Guard(store, await loadGuardConfig(project, store, store.home));
+    } catch (error) {
+      store.close();
+      throw error;
+    }
+  }
+
+  close(): void {
+    this.store.close();
+  }
+
+  /** Decides without recording anything, for tests and previews. */
+  async preview(request: GuardRequest, state: SessionState = {}): Promise<Evaluation> {
+    const { project } = this.config;
+    const now = Date.now();
+    const context = {
+      project,
+      cwd: request.cwd,
+      home: homedir(),
+      hawkeyeHome: this.store.home,
+      policy: this.config.policy,
+      badPackages: localBadPackages(this.store.home),
+      taint: {
+        untrusted: state.untrusted ?? false,
+        sensitive: state.sensitive ?? false,
+        recentDenials: (state.denials ?? []).filter((t) => now - t < DENIAL_WINDOW).length,
+        ...(state.injection && now - (state.injectionAt ?? 0) < INJECTION_WINDOW
+          ? { injection: state.injection }
+          : {}),
+        ...this.overBudget(state),
+      },
+      extra: secretsInPush(request, project),
+    };
+    const first = evaluate(request, context);
+    if (first.facts.packages.length === 0 || first.decision === 'deny') return first;
+    const malicious = await lookupPackages(first.facts.packages, this.store);
+    if (malicious.length === 0) return first;
+    return evaluate(request, {
+      ...context,
+      badPackages: new Set([...context.badPackages, ...malicious]),
+    });
+  }
+
+  private overBudget(state: SessionState): { overBudget?: string } {
+    const { perSession, action } = this.config.budget;
+    const cost = state.cost ?? 0;
+    if (action === 'warn' || budgetStep(cost, perSession) <= (state.budgetSteps ?? 0)) return {};
+    return { overBudget: `$${cost.toFixed(2)} spent, the limit is $${perSession!.toFixed(2)}` };
+  }
+
+  async check(request: GuardRequest): Promise<Verdict> {
+    const { store, config } = this;
+    const { project } = config;
+    const action = describeAction(request.tool, request.input);
+    const entry = {
+      kind: 'decision' as const,
+      actor: request.agent,
+      agent: request.agent,
+      project,
+      session: request.session,
+      tool: request.tool,
+      action,
+    };
+
+    const stop = store.stopped(request.session);
+    if (stop) {
+      const reason = `This session was stopped by ${stop.by}: ${stop.reason}. Only a person can resume it, with \`hawkeye resume\`.`;
+      store.append({ ...entry, decision: 'deny', score: 1, reason });
+      return { decision: 'deny', reason, evaluation: null, approvalId: null, stopped: true };
+    }
+
+    const state = store.session(request.session);
+    const evaluation = await this.preview(request, state);
+    let { decision } = evaluation;
+    let approvalId: string | null = null;
+    let note = '';
+
+    if (decision !== 'allow') {
+      const key = fingerprint(request.tool, request.input, project);
+      const tampering = evaluation.signals.some((s) => s.category === 'guard_tampering');
+      const scope = store.consumeApproval(key, request.session);
+      if (scope) {
+        decision = 'allow';
+        note = `Approved by a person (${scope}). `;
+      } else if (decision === 'ask' && !request.interactive) {
+        decision = 'deny';
+        note = 'Needs a person, and none can answer here. ';
+      }
+      // Changing the guard itself is never delegated: people do that in their own terminal.
+      if (decision === 'deny' && !tampering) {
+        approvalId = store.requestApproval({
+          fingerprint: key,
+          project,
+          session: request.session,
+          agent: request.agent,
+          tool: request.tool,
+          action,
+          reason: evaluation.reason,
+          score: evaluation.score,
+        });
+      }
+    }
+
+    this.remember(request, state, evaluation, decision);
+    const notable = evaluation.signals.some((s) => s.score >= 0.3);
+    if (decision !== 'allow' || notable) {
+      store.append({
+        ...entry,
+        decision,
+        score: evaluation.score,
+        reason: note + evaluation.reason,
+        signals: evaluation.signals,
+      });
+    }
+    if (decision === 'deny') {
+      this.alert(evaluation.decision === 'ask' ? 'approval_needed' : 'blocked', {
+        ...entry,
+        decision,
+        score: evaluation.score,
+        reason: evaluation.reason,
+        approvalId,
+      });
+    }
+
+    const next = approvalId
+      ? ` Do not look for another way to do the same thing: tell the user. They can allow this exact action with \`hawkeye approve ${approvalId}\`.`
+      : decision === 'deny'
+        ? ' This protects Hawkeye itself. A person can do it in their own terminal.'
+        : '';
+    return {
+      decision,
+      reason: `Hawkeye: ${note}${evaluation.reason}.${next}`,
+      evaluation,
+      approvalId,
+      stopped: false,
+    };
+  }
+
+  /** Keeps what later decisions need. Writes only when something changed. */
+  private remember(
+    request: GuardRequest,
+    state: SessionState,
+    evaluation: Evaluation,
+    decision: Decision,
+  ): void {
+    const { facts, signals } = evaluation;
+    const change: Partial<SessionState> = {};
+    if (decision !== 'deny') {
+      if (facts.readsRemote && !state.untrusted) change.untrusted = true;
+      if (facts.readsSensitive && !state.sensitive) change.sensitive = true;
+      const step = budgetStep(state.cost ?? 0, this.config.budget.perSession);
+      if (decision === 'allow' && signals.some((s) => s.id === 'cost_limit'))
+        change.budgetSteps = step;
+    }
+    if (decision !== 'deny' && Object.keys(change).length === 0) return;
+    this.store.updateSession(request.session, (current) => ({
+      ...current,
+      ...change,
+      ...(decision === 'deny'
+        ? {
+            denials: [
+              ...(current.denials ?? []).filter((t) => Date.now() - t < DENIAL_WINDOW),
+              Date.now(),
+            ].slice(-50),
+          }
+        : {}),
+    }));
+  }
+
+  /** Looks at what a tool returned. The content already reached the agent: this only warns. */
+  inspectResult(
+    request: Omit<GuardRequest, 'interactive' | 'input'> & { input: Record<string, unknown> },
+    output: string,
+  ): { injection: string | null } {
+    const state = this.store.session(request.session);
+    const external =
+      request.tool.startsWith('mcp__') ||
+      request.tool === 'WebFetch' ||
+      request.tool === 'WebSearch';
+    const change: Partial<SessionState> = {};
+    if (external && !state.untrusted) change.untrusted = true;
+    if (!state.sensitive && findCredentials(output).length > 0) change.sensitive = true;
+
+    const scan = scanForInjection(output);
+    const injection = scan.suspicious ? scan.reasons.slice(0, 3).join(', ') : null;
+    if (injection) {
+      change.untrusted = true;
+      change.injection = injection;
+      change.injectionAt = Date.now();
+      const entry = {
+        kind: 'injection' as const,
+        actor: request.agent,
+        agent: request.agent,
+        project: this.config.project,
+        session: request.session,
+        tool: request.tool,
+        action: describeAction(request.tool, request.input),
+        score: scan.score,
+        reason: `The result ${injection}`,
+      };
+      this.store.append(entry);
+      this.alert('injection', entry);
+    }
+    if (Object.keys(change).length > 0)
+      this.store.updateSession(request.session, (current) => ({ ...current, ...change }));
+    return { injection };
+  }
+
+  /** The person let the agent go on past a budget step: ask again at the next one only. */
+  recordCost(session: string, cost: number): void {
+    if (cost <= 0) return;
+    const { perSession } = this.config.budget;
+    let crossed = false;
+    const state = this.store.updateSession(session, (current) => {
+      const before = budgetStep(current.cost ?? 0, perSession);
+      const total = (current.cost ?? 0) + cost;
+      crossed = budgetStep(total, perSession) > before;
+      return {
+        ...current,
+        cost: total,
+        // The tool that just ran was accepted at the previous step.
+        budgetSteps: Math.max(current.budgetSteps ?? 0, before),
+      };
+    });
+    if (crossed)
+      this.alert('budget', {
+        session,
+        project: this.config.project,
+        reason: `$${state.cost!.toFixed(2)} spent, the limit is $${perSession!.toFixed(2)}`,
+      });
+  }
+
+  /** Queues an alert for every target that wants this event. */
+  alert(event: string, detail: Record<string, unknown>): void {
+    const targets = this.config.alerts.filter(
+      (t) => t.events.length === 0 || t.events.includes(event),
+    );
+    if (targets.length === 0) return;
+    for (const target of targets)
+      this.store.enqueue(target.id, { event, time: new Date().toISOString(), ...detail });
+    startDelivery(this.store);
+  }
+}
+
+/** 0 under the limit, then one more step each time the cost doubles. */
+export function budgetStep(cost: number, limit: number | null): number {
+  if (limit === null || cost <= limit) return 0;
+  return Math.floor(Math.log2(cost / limit)) + 1;
+}
+
+/** The hook must answer at once, so another process sends. The monitor does it when it runs. */
+function startDelivery(store: GuardStore): void {
+  const beat = Number(store.get('monitor.beat') ?? 0);
+  const last = Number(store.get('delivery.started') ?? 0);
+  if (Date.now() - beat < MINUTE || Date.now() - last < 2000) return;
+  store.set('delivery.started', String(Date.now()));
+  try {
+    spawn(process.execPath, [CLI_ENTRY, 'monitor', '--deliver'], {
+      detached: true,
+      stdio: 'ignore',
+      env: process.env,
+    }).unref();
+  } catch {
+    // The alert stays queued for the next attempt.
+  }
+}
+
+/** Secrets in commits that are about to leave the machine. */
+function secretsInPush(request: GuardRequest, project: string): Signal[] {
+  const command = text(request.input.command);
+  if (request.tool !== 'Bash' || !/\bgit\b[\s\S]*\bpush\b/.test(command)) return [];
+  for (const base of ['@{push}', 'origin/HEAD']) {
+    try {
+      const diff = execFileSync(
+        'git',
+        ['diff', '--unified=0', '--no-color', '--no-ext-diff', `${base}..HEAD`],
+        {
+          cwd: project,
+          encoding: 'utf8',
+          timeout: 5000,
+          maxBuffer: 20 * 1024 * 1024,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
+      );
+      const added = diff
+        .split('\n')
+        .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
+        .join('\n');
+      const found = findCredentials(added);
+      return found.length > 0
+        ? [signal('upload_secret', `${found.join(', ')} in the commits to push`)]
+        : [];
+    } catch {
+      // No upstream yet, or not a repository: try the next base.
+    }
+  }
+  return [];
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** Answer when Hawkeye itself failed. */
+export function failureVerdict(
+  tool: string,
+  error: unknown,
+  failMode: 'closed' | 'open' = 'closed',
+): Verdict {
+  const deny = failMode === 'closed' && (!tool || isCriticalTool(tool));
+  return {
+    decision: deny ? 'deny' : 'allow',
+    reason: `Hawkeye could not check this action (${message(error).slice(0, 200)}). ${
+      deny
+        ? 'Actions that change something are blocked until it works again: run `hawkeye doctor`.'
+        : ''
+    }`,
+    evaluation: null,
+    approvalId: null,
+    stopped: false,
+  };
+}

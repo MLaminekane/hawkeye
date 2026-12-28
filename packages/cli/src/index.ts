@@ -54,6 +54,11 @@ Run hawkeye <command> --help for command-specific options.`);
 }
 
 const userArgs = process.argv.slice(2);
+if (userArgs[0] === 'hook-handler') {
+  // Runs before every tool call: load nothing else.
+  const { startHook } = await import('./hook/start.js');
+  await startHook(userArgs.slice(1));
+}
 if (userArgs.includes('--version') || userArgs.includes('-V')) {
   console.log(readCliVersion());
   process.exit(0);
