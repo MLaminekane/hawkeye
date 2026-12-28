@@ -497,8 +497,6 @@ async function executeCommand(cmd: string, dbPath: string, cwd: string): Promise
     await runCli(c, ...(args ? args.split(/\s+/) : []));
   } else if (c === 'analyze') {
     await cmdAnalyze(dbPath, cwd, args);
-  } else if (c === 'autocorrect') {
-    await cmdAutocorrect(dbPath, cwd, args);
   } else if (c === 'ci') {
     await cmdCI(dbPath, cwd, args);
   } else if (c === 'policy') {

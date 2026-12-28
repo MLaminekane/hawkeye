@@ -136,7 +136,7 @@ describe('when Hawkeye itself fails', () => {
 
 describe('policy of a cloned project', () => {
   it('cannot lower the protection by itself', () => {
-    box.config({ protection: { overrides: { delete_home: 'off' }, failMode: 'open' } });
+    box.config({ protection: { overrides: { delete_home: 'allow' }, failMode: 'open' } });
     expect(box.bash('rm -rf ~').decision).toBe('deny');
   });
 
@@ -185,6 +185,15 @@ describe('after a tool ran', () => {
     const data = events.ok ? events.value[0]!.data : '';
     expect(JSON.parse(data)).toMatchObject({ prevented: true, originalType: 'command' });
     expect(data).not.toContain(word);
+  });
+
+  it('names the session after what the person wrote, not after what the editor adds', () => {
+    const prompt = '<ide_opened_file>The user opened a.md</ide_opened_file>start the app';
+    box.hook('UserPromptSubmit', { prompt });
+    const storage = new Storage(join(box.project, '.hawkeye', 'traces.db'));
+    const sessions = storage.listSessions();
+    storage.close();
+    expect(sessions.ok && sessions.value[0]!.objective).toBe('start the app');
   });
 
   it('records tool calls that ran at the same moment without losing any', async () => {

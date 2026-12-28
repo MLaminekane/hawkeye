@@ -1,7 +1,7 @@
 {
   "name": "hawkeye-ai",
-  "version": "0.3.2",
-  "description": "The flight recorder for AI agents - observability, security, multi-agent orchestration, and autonomous control for Claude Code, Aider, Codex, Cursor, and more",
+  "version": "0.4.0",
+  "description": "Guardrails and a flight recorder for AI agents: checks what Claude Code, Codex and MCP servers are about to do, blocks the dangerous part and keeps a verifiable log",
   "license": "MIT",
   "homepage": "https://github.com/MLaminekane/hawkeye#readme",
   "repository": {
@@ -15,21 +15,18 @@
   "keywords": [
     "ai",
     "agent",
-    "observability",
     "security",
-    "claude",
-    "llm",
-    "flight-recorder",
     "guardrails",
-    "drift-detection",
-    "multi-agent",
-    "orchestration",
-    "autocorrect",
-    "memory-diff",
-    "mcp",
-    "aider",
+    "claude-code",
     "codex",
-    "cursor"
+    "mcp",
+    "prompt-injection",
+    "audit-log",
+    "observability",
+    "flight-recorder",
+    "drift-detection",
+    "llm",
+    "cli"
   ],
   "type": "module",
   "bin": {

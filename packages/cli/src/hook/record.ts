@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  ensureLlmOtelContext,
   guardrailEventData,
   redactDeep,
   scoreHeuristic,
@@ -139,31 +138,18 @@ export function recordToolCall(
 
   if (usage) {
     const input = usage.inputTokens + usage.cacheCreateTokens + usage.cacheReadTokens;
-    const llm = ensureLlmOtelContext(
-      {
-        semanticConvention: 'opentelemetry.gen_ai',
-        operationName: 'chat',
-        conversationId: session.hawkeyeSessionId,
-        provider: 'anthropic',
-        model: usage.model,
-        requestModel: usage.model,
-        responseModel: usage.model,
-        promptTokens: input,
-        completionTokens: usage.outputTokens,
-        totalTokens: input + usage.outputTokens,
-        inputTokens: input,
-        outputTokens: usage.outputTokens,
-        cacheCreationInputTokens: usage.cacheCreateTokens,
-        cacheReadInputTokens: usage.cacheReadTokens,
-        cacheCreateTokens: usage.cacheCreateTokens,
-        cacheReadTokens: usage.cacheReadTokens,
-        costUsd,
-        latencyMs: 0,
-        usageSource: 'real',
-      } as LlmEvent,
-      { sessionId: session.hawkeyeSessionId },
-    );
-    addEvent(storage, session, 'llm_call', llm as unknown as Record<string, unknown>, { costUsd });
+    const llm = {
+      provider: 'anthropic',
+      model: usage.model,
+      promptTokens: input,
+      completionTokens: usage.outputTokens,
+      totalTokens: input + usage.outputTokens,
+      cacheCreateTokens: usage.cacheCreateTokens,
+      cacheReadTokens: usage.cacheReadTokens,
+      costUsd,
+      latencyMs: 0,
+    } satisfies LlmEvent;
+    addEvent(storage, session, 'llm_call', llm, { costUsd });
   }
 
   const count = withSessions(project, (sessions) => {

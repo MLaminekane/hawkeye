@@ -252,7 +252,10 @@ function onCriticalDrift(
 
 function objective(data: HookData): string | undefined {
   const value = data.objective ?? data.prompt ?? data.initial_user_message;
-  return typeof value === 'string' && value.trim() ? value.trim().slice(0, 300) : undefined;
+  if (typeof value !== 'string') return undefined;
+  // Editors add their context in front of what the person wrote.
+  const written = value.replace(/<(ide_\w+|system-reminder)>[\s\S]*?<\/\1>/g, '').trim();
+  return written ? written.slice(0, 300) : undefined;
 }
 
 // ── Other events ──

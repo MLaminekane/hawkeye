@@ -5,8 +5,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
 import { analyzeCommand } from './commands/analyze.js';
-import { approveCommand } from './commands/approve.js';
-import { autocorrectCommand } from './commands/autocorrect.js';
+import {
+  approveCommand,
+  auditCommand,
+  doctorCommand,
+  resumeCommand,
+  stopCommand,
+} from './commands/control.js';
+import { mcpProxyCommand, mcpToolsCommand } from './commands/mcp-proxy.js';
+import { monitorCommand, serviceCommand } from './commands/monitor.js';
 import { ciCommand } from './commands/ci.js';
 import { initCommand } from './commands/init.js';
 import { compareCommand } from './commands/compare.js';
@@ -37,7 +44,7 @@ const packageJson = JSON.parse(readFileSync(join(currentDir, '..', 'package.json
 };
 const cliVersion = packageJson.version ?? '0.3.0';
 
-const program = new Command();
+const program = new Command().enablePositionalOptions();
 const compareCommands = (left: Command, right: Command) => left.name().localeCompare(right.name());
 
 program
@@ -49,9 +56,10 @@ program
   accessCommand,
   analyzeCommand,
   approveCommand,
-  autocorrectCommand,
+  auditCommand,
   ciCommand,
   compareCommand,
+  doctorCommand,
   endCommand,
   exportCommand,
   hookHandlerCommand,
@@ -59,17 +67,23 @@ program
   initCommand,
   inspectCommand,
   mcpCommand,
+  mcpProxyCommand,
+  mcpToolsCommand,
+  monitorCommand,
   otelExportCommand,
   policyCommand,
   recordCommand,
   replayCommand,
   reportCommand,
   restartCommand,
+  resumeCommand,
   revertCommand,
   serveCommand,
+  serviceCommand,
   sessionsCommand,
   shieldCommand,
   statsCommand,
+  stopCommand,
 ]
   .sort(compareCommands)
   .forEach((command) => program.addCommand(command));

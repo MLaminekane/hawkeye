@@ -10,6 +10,7 @@ import childProcess from 'node:child_process';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { homedir } from 'node:os';
+import { estimateCostBreakdown, loadLlmCostRegistry } from '@mklamine/hawkeye-core';
 import {
   evaluate,
   hawkeyeHome,
@@ -37,14 +38,40 @@ function refusal(tool: string, input: Record<string, unknown>): string | null {
     process.send?.({
       type: 'hawkeye:guard',
       blocked,
+      kind: tool === 'Bash' ? 'command' : tool === 'Write' ? 'file_write' : 'api_call',
       rule: result.signals[0]?.id ?? 'policy',
-      detail: redact(String(input.command ?? input.file_path)).slice(0, 500),
+      detail: redact(String(input.command ?? input.file_path ?? input.url)).slice(0, 500),
       reason: result.reason,
     });
   } catch {
     // The recorder is gone. The decision does not depend on it.
   }
   return blocked ? `Hawkeye blocked this action: ${result.reason}` : null;
+}
+
+const registry = loadLlmCostRegistry();
+
+/** Same prices as everywhere else, the custom registry included. */
+export function costOf(
+  model: string,
+  input: number,
+  output: number,
+  cacheCreate: number,
+  cacheRead: number,
+): number {
+  return estimateCostBreakdown({
+    model,
+    inputTokens: input,
+    outputTokens: output,
+    cacheCreationInputTokens: cacheCreate,
+    cacheReadInputTokens: cacheRead,
+    registry,
+  }).totalUsd;
+}
+
+/** Used by the fetch and http patches of the generated preload. */
+export function networkRefusal(url: string): string | null {
+  return settings ? refusal('WebFetch', { url }) : null;
 }
 
 const quote = (word: string): string =>

@@ -863,7 +863,7 @@ export function SessionDetailPage() {
                   fontSize: 12,
                   fontFamily: 'monospace',
                 }}
-                formatter={(value: number) => [`${value}/100`, 'Score']}
+                formatter={(value) => [`${value}/100`, 'Score']}
               />
               <ReferenceArea y1={0} y2={40} fill="#ef4444" fillOpacity={0.06} />
               <ReferenceArea y1={40} y2={70} fill="#f0a830" fillOpacity={0.06} />

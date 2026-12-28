@@ -320,8 +320,8 @@ export async function pickClineLaunch(
     };
   }
 
-  let sessionModel: string | null = null;
-  let profileCommand = '';
+  let sessionModel: string | null;
+  let profileCommand: string;
 
   if (chosen.id === 'ollama' || chosen.id === 'lmstudio') {
     const model = await pickLocalModel(config, chosen.id, ask);

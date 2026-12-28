@@ -87,38 +87,7 @@ export interface HawkeyeConfig {
 
 // ─── Provider models ─────────────────────────────────────────
 
-export const PROVIDER_MODELS: Record<string, string[]> = {
-  ollama: [], // Populated dynamically from `ollama list` via /api/providers/local
-  lmstudio: [], // Populated dynamically from LM Studio via /api/providers/local
-  anthropic: [
-    'claude-sonnet-4-6',
-    'claude-opus-4-6',
-    'claude-haiku-4-5',
-    'claude-sonnet-4-5',
-    'claude-opus-4-5',
-  ],
-  openai: [
-    'gpt-4o',
-    'gpt-4o-mini',
-    'gpt-4.1',
-    'gpt-4.1-mini',
-    'gpt-4.1-nano',
-    'gpt-5',
-    'gpt-5-mini',
-    'o3',
-    'o3-mini',
-    'o4-mini',
-  ],
-  deepseek: ['deepseek-chat', 'deepseek-reasoner'],
-  mistral: [
-    'mistral-large-latest',
-    'mistral-medium-latest',
-    'mistral-small-latest',
-    'codestral-latest',
-    'devstral-latest',
-  ],
-  google: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'],
-};
+export { PROVIDER_MODELS } from '@mklamine/hawkeye-core';
 
 // ─── Defaults ────────────────────────────────────────────────
 

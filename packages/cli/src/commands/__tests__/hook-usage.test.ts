@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Storage } from '@mklamine/hawkeye-core';
 import { estimateMessageCost, readClaudeCodeUsage } from '../../hook/usage.js';
-import { getStableNodePath } from '../hooks.js';
+import { getStableNodePath } from '../../hook-config.js';
 
 describe('hook cost tracking', () => {
   let dir: string;

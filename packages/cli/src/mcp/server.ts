@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { findProject, Guard } from '../guard.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Storage, EventType } from '@mklamine/hawkeye-core';
@@ -375,120 +376,38 @@ export function createMcpServer(storage: Storage, cwd?: string): McpServer {
         ),
     },
     async ({ action_type, target }) => {
-      const config = loadConfigSafe(workingDir);
-      const enabledRules = config.guardrails.filter((r) => r.enabled);
-      const violations: Array<{ rule: string; type: string; severity: string; reason: string }> =
-        [];
-
-      for (const rule of enabledRules) {
-        if (action_type === 'command' && rule.type === 'command_block') {
-          const patterns = (rule.config.patterns || []) as string[];
-          for (const pattern of patterns) {
-            if (matchesPattern(target, pattern)) {
-              violations.push({
-                rule: rule.name,
-                type: 'command_block',
-                severity: rule.action,
-                reason: `Command "${target}" matches blocked pattern "${pattern}"`,
-              });
-            }
-          }
-        }
-
-        if (action_type === 'command' && rule.type === 'review_gate') {
-          const patterns = (rule.config.patterns || []) as string[];
-          for (const pattern of patterns) {
-            if (matchesPattern(target, pattern)) {
-              violations.push({
-                rule: rule.name,
-                type: 'review_gate',
-                severity: 'block',
-                reason: `Command "${target}" requires human approval (matches "${pattern}")`,
-              });
-            }
-          }
-        }
-
-        if (
-          (action_type === 'file_write' ||
-            action_type === 'file_read' ||
-            action_type === 'file_delete') &&
-          rule.type === 'file_protect'
-        ) {
-          const paths = (rule.config.paths || []) as string[];
-          for (const pattern of paths) {
-            if (matchesGlob(target, pattern)) {
-              violations.push({
-                rule: rule.name,
-                type: 'file_protect',
-                severity: rule.action,
-                reason: `File "${target}" matches protected pattern "${pattern}"`,
-              });
-            }
-          }
-        }
-
-        if (
-          (action_type === 'file_write' ||
-            action_type === 'file_read' ||
-            action_type === 'file_delete') &&
-          rule.type === 'directory_scope'
-        ) {
-          const blockedDirs = (rule.config.blockedDirs || []) as string[];
-          for (const dir of blockedDirs) {
-            const resolved = dir.replace('~', process.env.HOME || '');
-            if (target.startsWith(resolved)) {
-              violations.push({
-                rule: rule.name,
-                type: 'directory_scope',
-                severity: rule.action,
-                reason: `File "${target}" is in blocked directory "${dir}"`,
-              });
-            }
-          }
-        }
-
-        if (action_type === 'network' && rule.type === 'network_lock') {
-          const blockedHosts = (rule.config.blockedHosts || []) as string[];
-          const allowedHosts = (rule.config.allowedHosts || []) as string[];
-
-          for (const pattern of blockedHosts) {
-            if (target === pattern || target.endsWith('.' + pattern)) {
-              violations.push({
-                rule: rule.name,
-                type: 'network_lock',
-                severity: rule.action,
-                reason: `Host "${target}" is in the blocklist (matched "${pattern}")`,
-              });
-            }
-          }
-
-          if (allowedHosts.length > 0) {
-            const isAllowed = allowedHosts.some((p) => target === p || target.endsWith('.' + p));
-            if (!isAllowed) {
-              violations.push({
-                rule: rule.name,
-                type: 'network_lock',
-                severity: rule.action,
-                reason: `Host "${target}" is not in the allowlist`,
-              });
-            }
-          }
-        }
+      const guard = await Guard.open(findProject(workingDir));
+      let result;
+      try {
+        result = await guard.preview({
+          ...toToolCall(action_type, target),
+          session: 'preview',
+          agent: 'mcp',
+          cwd: workingDir,
+          interactive: true,
+        });
+      } finally {
+        guard.close();
       }
-
-      const allowed = violations.filter((v) => v.severity === 'block').length === 0;
-
       const response = {
         action_type,
         target,
-        allowed,
-        violations,
-        summary: allowed
-          ? violations.length > 0
-            ? `Action is allowed but has ${violations.length} warning(s).`
-            : 'Action is allowed. No guardrail rules triggered.'
-          : `Action BLOCKED by ${violations.filter((v) => v.severity === 'block').length} rule(s).`,
+        decision: result.decision,
+        allowed: result.decision === 'allow',
+        risk_score: result.score,
+        reasons: result.signals.map(({ id, title, evidence, score, refs }) => ({
+          id,
+          title,
+          evidence,
+          score,
+          refs,
+        })),
+        summary:
+          result.decision === 'allow'
+            ? 'This action would run.'
+            : result.decision === 'ask'
+              ? `A person would have to accept this action: ${result.reason}.`
+              : `This action would be blocked: ${result.reason}.`,
       };
 
       return {
@@ -975,4 +894,23 @@ function matchesGlob(filePath: string, pattern: string): boolean {
     .replace(/\*/g, '[^/]*')
     .replace(/\{\{GLOBSTAR\}\}/g, '.*');
   return new RegExp(`(^|/)${regex}$`).test(filePath);
+}
+
+function toToolCall(
+  action: string,
+  target: string,
+): { tool: string; input: Record<string, unknown> } {
+  switch (action) {
+    case 'command':
+      return { tool: 'Bash', input: { command: target } };
+    case 'network':
+      return {
+        tool: 'WebFetch',
+        input: { url: target.includes('://') ? target : `https://${target}` },
+      };
+    case 'file_read':
+      return { tool: 'Read', input: { file_path: target } };
+    default:
+      return { tool: 'Write', input: { file_path: target } };
+  }
 }

@@ -28,7 +28,6 @@ export type {
   SessionStats,
   SessionComparison,
   DeveloperAnalytics,
-  CorrectionRow,
 } from './storage/sqlite.js';
 
 export { createRecorder } from './recorder.js';
@@ -63,7 +62,16 @@ export type {
   NetworkLockConfig,
 } from './interceptors/network.js';
 
-export { estimateCost, COST_TABLE, LLM_ENDPOINTS } from './interceptors/llm.js';
+export { LLM_ENDPOINTS } from './interceptors/llm.js';
+export {
+  COST_TABLE,
+  DEFAULT_LLM_COST_REGISTRY,
+  estimateCost,
+  estimateCostBreakdown,
+  loadLlmCostRegistry,
+  resolveModelPricing,
+} from './llm/cost-registry.js';
+export type { LlmCostRegistry } from './llm/cost-registry.js';
 export type { TokenInfo, LlmEndpointConfig } from './interceptors/llm.js';
 
 export { createDriftEngine } from './drift/engine.js';
@@ -135,48 +143,5 @@ export type {
   DriftAnalysis,
   RcaLlmResult,
 } from './analysis/rca.js';
-
-export {
-  evaluateAndCorrect,
-  shouldTriggerAutocorrect,
-  planCorrections,
-  executeCorrection,
-  buildCorrectionHint,
-  getDefaultAutocorrectConfig,
-} from './analysis/autocorrect.js';
-export type {
-  AutocorrectConfig,
-  AutocorrectContext,
-  CorrectionRecord,
-  ExecutedCorrection,
-  ExecutableCorrection,
-  CorrectionHint,
-  CorrectionType,
-} from './analysis/autocorrect.js';
-
-export {
-  parseSwarmYaml,
-  validateSwarmConfig,
-  resolveDependencies,
-  isInScope,
-  generateSwarmTemplate,
-} from './swarm/config.js';
-export { detectConflicts, suggestMergeOrder } from './swarm/conflict.js';
-export type {
-  AgentPersona,
-  AgentScope,
-  SwarmConfig,
-  SwarmTask,
-  SwarmStatus,
-  SwarmAgentStatus,
-  SwarmAgent,
-  SwarmResult,
-  FileConflict,
-  SwarmRow,
-  SwarmAgentRow,
-  SwarmConflictRow,
-} from './swarm/types.js';
-
-export { Logger } from './logger.js';
 
 export { Logger } from './logger.js';

@@ -1,20 +1,22 @@
 import { Command } from 'commander';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync, openSync } from 'node:fs';
 import { ReadStream } from 'node:tty';
 import chalk from 'chalk';
 import {
   createRecorder,
+  DEFAULT_DRIFT_MODELS,
+  guardrailEventData,
   Logger,
   type DriftCheckResult,
   type GuardrailViolation,
   type TraceEvent,
-  type GuardrailRuleConfig,
 } from '@mklamine/hawkeye-core';
 import { RecordOverlay } from './record-overlay.js';
 import { loadConfig, getDefaultConfig } from '../config.js';
-import { fireWebhooks } from '../webhooks.js';
+import { Guard } from '../guard.js';
 import { createCodexSessionBridge, type CodexSessionBridge } from './codex-session.js';
 
 export const recordCommand = new Command('record')
@@ -75,7 +77,8 @@ export const recordCommand = new Command('record')
     }
 
     const config = loadConfig(cwd);
-    const webhooks = config.webhooks || [];
+    const guard = await Guard.open(cwd);
+    if (guard.config.problem) console.log(chalk.yellow(`  ${guard.config.problem}`));
 
     // Inject saved API keys into current process env (for drift engine)
     // and they will also be inherited by the child process via ...process.env
@@ -113,16 +116,10 @@ export const recordCommand = new Command('record')
       if (validProviders.includes(detectedProvider)) {
         driftProvider = detectedProvider as typeof driftProvider;
         // Use a sensible default drift model for the detected provider
-        const driftModelMap: Record<string, string> = {
-          deepseek: 'deepseek-chat',
-          openai: 'gpt-4o',
-          anthropic: 'claude-sonnet-4-6',
-          lmstudio: options.model.split('/').slice(1).join('/'),
-          mistral: 'mistral-large-latest',
-          google: 'gemini-2.0-flash',
-          ollama: 'llama3.2',
-        };
-        driftModel = driftModelMap[detectedProvider] || driftModel;
+        driftModel =
+          detectedProvider === 'lmstudio'
+            ? options.model.split('/').slice(1).join('/')
+            : DEFAULT_DRIFT_MODELS[detectedProvider] || driftModel;
       }
     }
 
@@ -148,7 +145,7 @@ export const recordCommand = new Command('record')
                 critical: config.drift.criticalThreshold,
               },
               contextWindow: config.drift.contextWindow,
-              autoPause: config.drift.autoPause ?? false,
+              autoPause: false,
               ollamaUrl: config.drift.ollamaUrl,
               lmstudioUrl: config.drift.lmstudioUrl,
             }
@@ -165,17 +162,7 @@ export const recordCommand = new Command('record')
         options.guardrails !== false
           ? {
               enabled: true,
-              rules: config.guardrails
-                .filter((r) => r.enabled)
-                .map(
-                  (r) =>
-                    ({
-                      name: r.name,
-                      type: r.type,
-                      action: r.action,
-                      ...r.config,
-                    }) as GuardrailRuleConfig,
-                ),
+              rules: guard.config,
             }
           : { enabled: false, rules: [] },
     });
@@ -228,29 +215,6 @@ export const recordCommand = new Command('record')
       });
     }
 
-    // Read a single keypress from /dev/tty for review gate approval
-    function promptReviewAction(): Promise<'approve' | 'deny' | 'skip'> {
-      return new Promise((resolve) => {
-        try {
-          const fd = openSync('/dev/tty', 'r');
-          const ttyIn = new ReadStream(fd);
-          ttyIn.setRawMode(true);
-          ttyIn.resume();
-          ttyIn.once('data', (data: Buffer) => {
-            const key = data.toString().toLowerCase();
-            ttyIn.setRawMode(false);
-            ttyIn.destroy();
-            if (key === 'a') resolve('approve');
-            else if (key === 'd') resolve('deny');
-            else resolve('skip');
-          });
-        } catch {
-          // /dev/tty not available (CI, piped mode) — auto-deny for safety
-          resolve('deny');
-        }
-      });
-    }
-
     // Wire up drift alerts with interactive prompt for critical
     recorder.onDriftAlert((result: DriftCheckResult) => {
       overlay.update({ driftScore: result.score, driftFlag: result.flag });
@@ -260,11 +224,12 @@ export const recordCommand = new Command('record')
         recorder.pause();
         overlay.stop();
 
-        fireWebhooks(webhooks, 'drift_critical', {
-          sessionId: recorder.sessionId,
+        guard.alert('drift', {
+          session: recorder.sessionId,
+          project: cwd,
+          agent,
           score: result.score,
           reason: result.reason,
-          suggestion: result.suggestion,
         });
 
         console.error('');
@@ -318,50 +283,20 @@ export const recordCommand = new Command('record')
       overlay.stop();
       console.error('');
       if (violation.severity === 'block') {
-        fireWebhooks(webhooks, 'guardrail_block', {
-          sessionId: recorder.sessionId,
-          ruleName: violation.ruleName,
-          description: violation.description,
+        // Seen after the fact: the Node preload is what refuses, and reports separately.
+        guard.alert('violation', {
+          session: recorder.sessionId,
+          project: cwd,
+          agent,
+          reason: violation.description,
         });
-        console.error(chalk.red(`  ⛔ GUARDRAIL BLOCKED [${violation.ruleName}]`));
+        console.error(chalk.red(`  ⛔ FORBIDDEN ACTION DETECTED [${violation.ruleName}]`));
       } else {
         console.error(chalk.yellow(`  ⚠ GUARDRAIL WARNING [${violation.ruleName}]`));
       }
       console.error(chalk.dim(`    ${violation.description}`));
       console.error('');
       overlay.start();
-    });
-
-    // Wire up review gate interactive prompt
-    recorder.onReviewGate(async (violation, _event) => {
-      overlay.stop();
-      console.error('');
-      console.error(
-        chalk.yellow('  ┌─ REVIEW GATE ─────────────────────────────────────────────┐'),
-      );
-      console.error(chalk.yellow(`  │  ${violation.description}`));
-      if (violation.matchedPattern) {
-        console.error(chalk.dim(`  │  Pattern: "${violation.matchedPattern}"`));
-      }
-      console.error('  │');
-      console.error(
-        `  │  ${chalk.green('[A]')}pprove   ${chalk.red('[D]')}eny   ${chalk.yellow('[S]')}kip (once)`,
-      );
-      console.error(
-        chalk.yellow('  └────────────────────────────────────────────────────────────┘'),
-      );
-
-      const action = await promptReviewAction();
-      if (action === 'approve') {
-        console.error(chalk.green('  Approved (pattern allowlisted for this session)'));
-      } else if (action === 'deny') {
-        console.error(chalk.red('  Denied'));
-      } else {
-        console.error(chalk.yellow('  Skipped (allowed once)'));
-      }
-      console.error('');
-      overlay.start();
-      return action;
     });
 
     // Track events for overlay
@@ -384,49 +319,13 @@ export const recordCommand = new Command('record')
     const preloadPath = join(hawkDir, '_preload.mjs');
     writeFileSync(preloadPath, generatePreloadScript());
 
-    // Build network lock env var for the preload script
-    const networkLockRule = config.guardrails.find((r) => r.type === 'network_lock' && r.enabled);
-    const networkLockEnv: Record<string, string> = {};
-    if (networkLockRule && options.guardrails !== false) {
-      networkLockEnv.HAWKEYE_NETWORK_LOCK = JSON.stringify({
-        enabled: true,
-        action: networkLockRule.action,
-        allowedHosts: (networkLockRule.config as Record<string, unknown>).allowedHosts || [],
-        blockedHosts: (networkLockRule.config as Record<string, unknown>).blockedHosts || [],
-      });
-    }
-
-    // Build guardrails env var for proactive file/command blocking in the preload script
+    // The preload applies the same policy inside the Node programs we start.
     const guardrailEnv: Record<string, string> = {};
     if (options.guardrails !== false) {
-      const activeRules = config.guardrails.filter((r) => r.enabled);
-      const fileProtect = activeRules.find((r) => r.type === 'file_protect');
-      const commandBlock = activeRules.find((r) => r.type === 'command_block');
-      const directoryScope = activeRules.find((r) => r.type === 'directory_scope');
-
-      if (fileProtect || commandBlock || directoryScope) {
-        guardrailEnv.HAWKEYE_GUARDRAILS = JSON.stringify({
-          fileProtect: fileProtect
-            ? {
-                paths: (fileProtect.config as Record<string, unknown>).paths,
-                action: fileProtect.action,
-              }
-            : null,
-          commandBlock: commandBlock
-            ? {
-                patterns: (commandBlock.config as Record<string, unknown>).patterns,
-                action: commandBlock.action,
-              }
-            : null,
-          directoryScope: directoryScope
-            ? {
-                blockedDirs: (directoryScope.config as Record<string, unknown>).blockedDirs,
-                action: directoryScope.action,
-              }
-            : null,
-          workingDir: cwd,
-        });
-      }
+      guardrailEnv.HAWKEYE_RECORD_POLICY = JSON.stringify({
+        project: cwd,
+        policy: guard.config.policy,
+      });
     }
 
     // Spawn the wrapped command with IPC channel + network preload
@@ -458,7 +357,6 @@ export const recordCommand = new Command('record')
       stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
       env: {
         ...process.env,
-        ...networkLockEnv,
         ...guardrailEnv,
         NODE_OPTIONS: `${existingNodeOpts} --import file://${preloadPath}`.trim(),
       },
@@ -469,33 +367,60 @@ export const recordCommand = new Command('record')
       const m = msg as {
         type?: string;
         event?: Record<string, unknown>;
-        hostname?: string;
-        url?: string;
-        reason?: string;
-        guardType?: string;
+        blocked?: boolean;
+        kind?: string;
+        rule?: string;
         detail?: string;
+        reason?: string;
       };
       if (m?.type === 'hawkeye:llm' && m.event) {
         recorder.recordLlmEvent(m.event as unknown as import('@mklamine/hawkeye-core').LlmEvent);
-      } else if (m?.type === 'hawkeye:network_block' && m.hostname && m.reason) {
-        // Network block happened in child process — log it in the parent
+      } else if (m?.type === 'hawkeye:guard' && m.blocked && m.reason) {
+        const rule = m.rule ?? 'policy';
+        const action = m.detail ?? '';
+        recorder.recordTraceEvent(
+          'guardrail_block',
+          guardrailEventData(
+            {
+              ruleName: rule,
+              severity: 'block',
+              description: m.reason,
+              actionTaken: 'blocked',
+            },
+            action,
+            m.kind ?? 'command',
+          ) as unknown as TraceEvent['data'],
+        );
+        const entry = {
+          actor: agent,
+          agent,
+          project: cwd,
+          session: recorder.sessionId,
+          action,
+          reason: m.reason,
+        };
+        guard.store.append({ ...entry, kind: 'decision', decision: 'deny' });
+        guard.alert('blocked', entry);
         overlay.stop();
         console.error('');
-        console.error(chalk.red(`  ⛔ NETWORK BLOCKED [network_lock]`));
+        console.error(chalk.red(`  ⛔ BLOCKED [${rule}]`));
         console.error(chalk.dim(`    ${m.reason}`));
-        console.error('');
-        overlay.start();
-      } else if (m?.type === 'hawkeye:guardrail_block' && m.reason) {
-        // Proactive guardrail block happened in child process (fs/command interception)
-        overlay.stop();
-        console.error('');
-        console.error(chalk.red(`  ⛔ GUARDRAIL BLOCKED [${m.guardType || 'unknown'}]`));
-        console.error(chalk.dim(`    ${m.reason}`));
-        if (m.detail) console.error(chalk.dim(`    Target: ${m.detail}`));
         console.error('');
         overlay.start();
       }
     });
+
+    // `hawkeye stop` ends a recorded program too.
+    const stopWatch = setInterval(() => {
+      const stop = guard.store.stopped(recorder.sessionId);
+      if (!stop) return;
+      clearInterval(stopWatch);
+      overlay.stop();
+      console.error(chalk.red(`  ⛔ Stopped by ${stop.by}: ${stop.reason}`));
+      childProcess?.kill('SIGTERM');
+      setTimeout(() => childProcess?.kill('SIGKILL'), 5000).unref();
+    }, 1000);
+    stopWatch.unref();
 
     // Ignore IPC disconnect errors (child may not be Node.js)
     childProcess.on('error', () => {});
@@ -565,12 +490,11 @@ function detectAgent(command: string): string {
  * use Node.js native fetch (undici) which bypasses http.request entirely.
  */
 function generatePreloadScript(): string {
+  const guardUrl = pathToFileURL(join(import.meta.dirname, '..', 'preload-guard.js')).href;
   return `
 import http from 'node:http';
 import https from 'node:https';
-import fs from 'node:fs';
-import childProc from 'node:child_process';
-import { EventEmitter } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
 
 const LLM_HOSTS = new Set([
   'api.anthropic.com', 'api.openai.com',
@@ -580,366 +504,14 @@ const LLM_HOSTS = new Set([
   'localhost:1234', '127.0.0.1:1234',
 ]);
 
-// ── Network Lock (blocking) ──
-const LOCALHOST_SET = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0']);
-let _networkLock = null;
-try {
-  const raw = process.env.HAWKEYE_NETWORK_LOCK;
-  if (raw) _networkLock = JSON.parse(raw);
-} catch {}
+// ── Commands, files and hosts ──
+const { networkRefusal, costOf } = await import(${JSON.stringify(guardUrl)});
 
-function isNetworkBlocked(hostname, port) {
-  if (!_networkLock || !_networkLock.enabled || _networkLock.action !== 'block') return null;
-  // Always allow localhost / internal
-  if (LOCALHOST_SET.has(hostname)) return null;
-  // Always allow known LLM hosts (Hawkeye uses these for drift detection)
+function blockedRequest(hostname, port, url) {
+  // Model providers stay reachable under an allowlist: the agent cannot work without them.
   const hostPort = port ? hostname + ':' + port : hostname;
   if (LLM_HOSTS.has(hostPort) || LLM_HOSTS.has(hostname)) return null;
-
-  // Check blocked hosts
-  const blockedHosts = _networkLock.blockedHosts || [];
-  for (const pattern of blockedHosts) {
-    if (hostname === pattern || hostname.endsWith('.' + pattern)) {
-      return 'Network request blocked by Hawkeye guardrail: hostname "' + hostname + '" is in the blocklist (matched: "' + pattern + '")';
-    }
-  }
-
-  // Check allowlist
-  const allowedHosts = _networkLock.allowedHosts || [];
-  if (allowedHosts.length > 0) {
-    let allowed = false;
-    for (const pattern of allowedHosts) {
-      if (hostname === pattern || hostname.endsWith('.' + pattern)) { allowed = true; break; }
-    }
-    if (!allowed) {
-      return 'Network request blocked by Hawkeye guardrail: hostname "' + hostname + '" is not in the allowlist';
-    }
-  }
-
-  return null;
-}
-
-function sendBlockEvent(hostname, url, reason) {
-  try {
-    if (typeof process.send === 'function') {
-      process.send({ type: 'hawkeye:network_block', hostname, url, reason });
-    }
-  } catch {}
-}
-
-// ── Guardrails (proactive file + command blocking) ──
-let _guardrails = null;
-try {
-  const rawG = process.env.HAWKEYE_GUARDRAILS;
-  if (rawG) _guardrails = JSON.parse(rawG);
-} catch {}
-
-function sendGuardrailBlock(type, detail, reason) {
-  try {
-    if (typeof process.send === 'function') {
-      process.send({ type: 'hawkeye:guardrail_block', guardType: type, detail, reason });
-    }
-  } catch {}
-}
-
-function matchesSimpleGlob(str, pattern) {
-  // Simple glob: *.ext, .env.*, .env, **/*.key
-  const regex = pattern
-    .replace(/\\./g, '\\\\.')
-    .replace(/\\*\\*/g, '{{GLOBSTAR}}')
-    .replace(/\\*/g, '[^/]*')
-    .replace(/\\{\\{GLOBSTAR\\}\\}/g, '.*');
-  return new RegExp('(^|/)' + regex + '$').test(str);
-}
-
-function isFileBlocked(filePath) {
-  if (!_guardrails) return null;
-  const resolved = typeof filePath === 'string' ? filePath : String(filePath);
-
-  // Check directory scope
-  if (_guardrails.directoryScope && _guardrails.directoryScope.action === 'block') {
-    const home = process.env.HOME || '/root';
-    for (const dir of _guardrails.directoryScope.blockedDirs) {
-      const expanded = dir.replace('~', home);
-      if (resolved.startsWith(expanded + '/') || resolved === expanded) {
-        return 'Hawkeye guardrail: file operation in blocked directory "' + dir + '"';
-      }
-    }
-  }
-
-  // Check file protect
-  if (_guardrails.fileProtect && _guardrails.fileProtect.action === 'block') {
-    const relativePath = _guardrails.workingDir ? resolved.replace(_guardrails.workingDir + '/', '') : resolved;
-    const basename = resolved.split('/').pop() || '';
-    for (const pattern of _guardrails.fileProtect.paths) {
-      if (matchesSimpleGlob(relativePath, pattern) || matchesSimpleGlob(basename, pattern)) {
-        return 'Hawkeye guardrail: protected file blocked "' + basename + '" (matches "' + pattern + '")';
-      }
-    }
-  }
-
-  return null;
-}
-
-function isCommandBlocked(command) {
-  if (!_guardrails || !_guardrails.commandBlock || _guardrails.commandBlock.action !== 'block') return null;
-
-  for (const pattern of _guardrails.commandBlock.patterns) {
-    if (pattern.includes('*')) {
-      // Split on *, escape each part for regex, join with .*
-      const parts = pattern.split('*');
-      // Escape regex special chars in each literal part
-      const escaped = parts.map(function(p) {
-        var result = '';
-        for (var i = 0; i < p.length; i++) {
-          var c = p.charAt(i);
-          var specials = '.+^' + String.fromCharCode(36) + '{}()|/';
-          if (specials.indexOf(c) !== -1 || c === String.fromCharCode(92) || c === String.fromCharCode(91) || c === String.fromCharCode(93)) {
-            result += String.fromCharCode(92) + c;
-          } else {
-            result += c;
-          }
-        }
-        return result;
-      });
-      if (new RegExp(escaped.join('.*'), 'i').test(command)) {
-        return 'Hawkeye guardrail: dangerous command blocked (matches "' + pattern + '")';
-      }
-    } else if (command.toLowerCase().includes(pattern.toLowerCase())) {
-      return 'Hawkeye guardrail: dangerous command blocked (matches "' + pattern + '")';
-    }
-  }
-  return null;
-}
-
-// ── Proactive fs + child_process patching ──
-if (_guardrails) {
-  // -- fs.writeFileSync --
-  const origWriteFileSync = fs.writeFileSync;
-  fs.writeFileSync = function(path, ...args) {
-    const reason = isFileBlocked(String(path));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(path), reason);
-      throw new Error(reason);
-    }
-    return origWriteFileSync.call(this, path, ...args);
-  };
-
-  // -- fs.writeFile (callback) --
-  const origWriteFile = fs.writeFile;
-  fs.writeFile = function(path, data, ...args) {
-    const reason = isFileBlocked(String(path));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(path), reason);
-      const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
-      if (cb) cb(new Error(reason));
-      return;
-    }
-    return origWriteFile.call(this, path, data, ...args);
-  };
-
-  // -- fs.unlinkSync --
-  const origUnlinkSync = fs.unlinkSync;
-  fs.unlinkSync = function(path) {
-    const reason = isFileBlocked(String(path));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(path), reason);
-      throw new Error(reason);
-    }
-    return origUnlinkSync.call(this, path);
-  };
-
-  // -- fs.unlink (callback) --
-  const origUnlink = fs.unlink;
-  fs.unlink = function(path, ...args) {
-    const reason = isFileBlocked(String(path));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(path), reason);
-      const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
-      if (cb) cb(new Error(reason));
-      return;
-    }
-    return origUnlink.call(this, path, ...args);
-  };
-
-  // -- fs.renameSync --
-  const origRenameSync = fs.renameSync;
-  fs.renameSync = function(oldPath, newPath) {
-    const reason = isFileBlocked(String(newPath)) || isFileBlocked(String(oldPath));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(newPath || oldPath), reason);
-      throw new Error(reason);
-    }
-    return origRenameSync.call(this, oldPath, newPath);
-  };
-
-  // -- fs.rename (callback) --
-  const origRename = fs.rename;
-  fs.rename = function(oldPath, newPath, ...args) {
-    const reason = isFileBlocked(String(newPath)) || isFileBlocked(String(oldPath));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(newPath || oldPath), reason);
-      const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
-      if (cb) cb(new Error(reason));
-      return;
-    }
-    return origRename.call(this, oldPath, newPath, ...args);
-  };
-
-  // -- fs.appendFileSync --
-  const origAppendFileSync = fs.appendFileSync;
-  fs.appendFileSync = function(path, ...args) {
-    const reason = isFileBlocked(String(path));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(path), reason);
-      throw new Error(reason);
-    }
-    return origAppendFileSync.call(this, path, ...args);
-  };
-
-  // -- fs.appendFile (callback) --
-  const origAppendFile = fs.appendFile;
-  fs.appendFile = function(path, data, ...args) {
-    const reason = isFileBlocked(String(path));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(path), reason);
-      const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
-      if (cb) cb(new Error(reason));
-      return;
-    }
-    return origAppendFile.call(this, path, data, ...args);
-  };
-
-  // -- fs.promises.writeFile --
-  const origPromisesWriteFile = fs.promises.writeFile;
-  fs.promises.writeFile = async function(path, ...args) {
-    const reason = isFileBlocked(String(path));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(path), reason);
-      throw new Error(reason);
-    }
-    return origPromisesWriteFile.call(this, path, ...args);
-  };
-
-  // -- fs.promises.unlink --
-  const origPromisesUnlink = fs.promises.unlink;
-  fs.promises.unlink = async function(path) {
-    const reason = isFileBlocked(String(path));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(path), reason);
-      throw new Error(reason);
-    }
-    return origPromisesUnlink.call(this, path);
-  };
-
-  // -- fs.promises.rename --
-  const origPromisesRename = fs.promises.rename;
-  fs.promises.rename = async function(oldPath, newPath) {
-    const reason = isFileBlocked(String(newPath)) || isFileBlocked(String(oldPath));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(newPath || oldPath), reason);
-      throw new Error(reason);
-    }
-    return origPromisesRename.call(this, oldPath, newPath);
-  };
-
-  // -- fs.promises.appendFile --
-  const origPromisesAppendFile = fs.promises.appendFile;
-  fs.promises.appendFile = async function(path, ...args) {
-    const reason = isFileBlocked(String(path));
-    if (reason) {
-      sendGuardrailBlock('file_protect', String(path), reason);
-      throw new Error(reason);
-    }
-    return origPromisesAppendFile.call(this, path, ...args);
-  };
-
-  // -- child_process.execSync --
-  const origExecSync = childProc.execSync;
-  childProc.execSync = function(command, ...args) {
-    const reason = isCommandBlocked(String(command));
-    if (reason) {
-      sendGuardrailBlock('command_block', String(command), reason);
-      throw new Error(reason);
-    }
-    return origExecSync.call(this, command, ...args);
-  };
-
-  // -- child_process.exec --
-  const origExec = childProc.exec;
-  childProc.exec = function(command, ...args) {
-    const reason = isCommandBlocked(String(command));
-    if (reason) {
-      sendGuardrailBlock('command_block', String(command), reason);
-      const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
-      if (cb) cb(new Error(reason));
-      return;
-    }
-    return origExec.call(this, command, ...args);
-  };
-
-  // -- child_process.execFileSync --
-  const origExecFileSync = childProc.execFileSync;
-  childProc.execFileSync = function(file, execArgs, ...rest) {
-    const fullCmd = execArgs ? file + ' ' + (Array.isArray(execArgs) ? execArgs.join(' ') : '') : String(file);
-    const reason = isCommandBlocked(fullCmd);
-    if (reason) {
-      sendGuardrailBlock('command_block', fullCmd, reason);
-      throw new Error(reason);
-    }
-    return origExecFileSync.call(this, file, execArgs, ...rest);
-  };
-
-  // -- child_process.execFile --
-  const origExecFile = childProc.execFile;
-  childProc.execFile = function(file, execArgs, ...rest) {
-    const fullCmd = execArgs ? file + ' ' + (Array.isArray(execArgs) ? execArgs.join(' ') : '') : String(file);
-    const reason = isCommandBlocked(fullCmd);
-    if (reason) {
-      sendGuardrailBlock('command_block', fullCmd, reason);
-      const cb = typeof rest[rest.length - 1] === 'function' ? rest[rest.length - 1] : null;
-      if (cb) cb(new Error(reason));
-      return;
-    }
-    return origExecFile.call(this, file, execArgs, ...rest);
-  };
-
-  // -- child_process.spawn --
-  const origSpawn = childProc.spawn;
-  childProc.spawn = function(command, spawnArgs, ...rest) {
-    const fullCmd = spawnArgs && Array.isArray(spawnArgs) ? command + ' ' + spawnArgs.join(' ') : String(command);
-    const reason = isCommandBlocked(fullCmd);
-    if (reason) {
-      sendGuardrailBlock('command_block', fullCmd, reason);
-      // Return a fake child process that immediately errors
-      const fake = new EventEmitter();
-      fake.pid = -1;
-      fake.stdin = null;
-      fake.stdout = null;
-      fake.stderr = null;
-      fake.kill = () => {};
-      fake.ref = () => fake;
-      fake.unref = () => fake;
-      process.nextTick(() => {
-        fake.emit('error', new Error(reason));
-        fake.emit('close', 1);
-      });
-      return fake;
-    }
-    return origSpawn.call(this, command, spawnArgs, ...rest);
-  };
-
-  // -- child_process.spawnSync --
-  const origSpawnSync = childProc.spawnSync;
-  childProc.spawnSync = function(command, spawnArgs, ...rest) {
-    const fullCmd = spawnArgs && Array.isArray(spawnArgs) ? command + ' ' + spawnArgs.join(' ') : String(command);
-    const reason = isCommandBlocked(fullCmd);
-    if (reason) {
-      sendGuardrailBlock('command_block', fullCmd, reason);
-      return { pid: -1, output: [null, null, Buffer.from(reason)], stdout: Buffer.alloc(0), stderr: Buffer.from(reason), status: 1, signal: null, error: new Error(reason) };
-    }
-    return origSpawnSync.call(this, command, spawnArgs, ...rest);
-  };
+  return networkRefusal(url);
 }
 
 const LLM_PATHS = {
@@ -947,34 +519,6 @@ const LLM_PATHS = {
   '/v1/chat/completions': 'openai',
   '/api/generate': 'ollama',
   '/api/chat': 'ollama',
-};
-
-const COST_TABLE = {
-  'claude-opus-4-6': { input: 5, output: 25 },
-  'claude-sonnet-4-6': { input: 3, output: 15 },
-  'claude-opus-4-5': { input: 5, output: 25 },
-  'claude-sonnet-4-5': { input: 3, output: 15 },
-  'claude-haiku-4-5': { input: 1, output: 5 },
-  'claude-opus-4-20250514': { input: 15, output: 75 },
-  'claude-sonnet-4-20250514': { input: 3, output: 15 },
-  'gpt-4o': { input: 2.5, output: 10 },
-  'gpt-4o-mini': { input: 0.15, output: 0.6 },
-  'gpt-4.1': { input: 2, output: 8 },
-  'gpt-4.1-mini': { input: 0.4, output: 1.6 },
-  'gpt-4.1-nano': { input: 0.1, output: 0.4 },
-  'gpt-5': { input: 1.25, output: 10 },
-  'gpt-5-mini': { input: 0.25, output: 2 },
-  'o3': { input: 2, output: 8 },
-  'o3-mini': { input: 1.1, output: 4.4 },
-  'o4-mini': { input: 1.1, output: 4.4 },
-  'deepseek-chat': { input: 0.28, output: 0.42 },
-  'deepseek-reasoner': { input: 0.28, output: 0.42 },
-  'mistral-large-latest': { input: 0.5, output: 1.5 },
-  'mistral-small-latest': { input: 0.1, output: 0.3 },
-  'codestral-latest': { input: 0.3, output: 0.9 },
-  'gemini-2.5-pro': { input: 1.25, output: 10 },
-  'gemini-2.5-flash': { input: 0.3, output: 2.5 },
-  'gemini-2.0-flash': { input: 0.1, output: 0.4 },
 };
 
 function sendEvent(event) {
@@ -1016,21 +560,46 @@ function detectProvider(hostname, port, path, headers) {
   return null;
 }
 
+// Anthropic counts cached input apart; everywhere else it is part of the input.
+function anthropicTokens(u) {
+  const cacheCreate = u.cache_creation_input_tokens || 0;
+  const cacheRead = u.cache_read_input_tokens || 0;
+  return {
+    input: (u.input_tokens || 0) + cacheCreate + cacheRead,
+    output: u.output_tokens || 0,
+    cacheCreate,
+    cacheRead,
+  };
+}
+
+function llmEvent(provider, { model, input, output, cacheCreate = 0, cacheRead = 0 }, latencyMs) {
+  return {
+    provider,
+    model,
+    promptTokens: input,
+    completionTokens: output,
+    totalTokens: input + output,
+    cacheCreateTokens: cacheCreate,
+    cacheReadTokens: cacheRead,
+    costUsd: costOf(model, input, output, cacheCreate, cacheRead),
+    latencyMs,
+  };
+}
+
 function extractTokens(provider, body) {
   const u = body.usage || {};
   if (provider === 'anthropic') {
-    return { model: body.model || 'unknown', input: u.input_tokens || 0, output: u.output_tokens || 0 };
+    return { model: body.model || 'unknown', ...anthropicTokens(u) };
   }
   if (provider === 'openai' || provider === 'lmstudio') {
-    return { model: body.model || 'unknown', input: u.prompt_tokens || 0, output: u.completion_tokens || 0 };
+    return {
+      model: body.model || 'unknown',
+      input: u.prompt_tokens || 0,
+      output: u.completion_tokens || 0,
+      cacheRead: u.prompt_tokens_details?.cached_tokens || 0,
+    };
   }
   return { model: body.model || 'unknown', input: body.prompt_eval_count || 0, output: body.eval_count || 0 };
-}
-
-function estimateCost(model, input, output) {
-  const c = COST_TABLE[model] || Object.entries(COST_TABLE).find(([k]) => model.startsWith(k))?.[1];
-  if (!c) return 0;
-  return (input * c.input + output * c.output) / 1000000;
 }
 
 // ── Patch fetch() (used by Anthropic SDK, OpenAI SDK, and modern Node.js apps) ──
@@ -1051,13 +620,9 @@ if (originalFetch) {
 
     if (!url) return originalFetch.call(this, input, init);
 
-    // ── Network lock check (BEFORE making the request) ──
-    const blockReason = isNetworkBlocked(url.hostname, url.port);
-    if (blockReason) {
-      const fullUrl = url.href;
-      sendBlockEvent(url.hostname, fullUrl, blockReason);
-      throw new Error(blockReason);
-    }
+    // ── Network lock check before making the request ──
+    const blockReason = blockedRequest(url.hostname, url.port, url.href);
+    if (blockReason) throw new Error(blockReason);
 
     const headers = {};
     const rawHeaders = init?.headers || (input && typeof input === 'object' ? input.headers : null);
@@ -1088,49 +653,32 @@ if (originalFetch) {
         if (contentType.includes('text/event-stream')) {
           // SSE streaming response (Anthropic/OpenAI streaming mode)
           // Parse SSE events to extract usage from message_start + message_delta
-          let model = 'unknown';
-          let inputTokens = 0;
-          let outputTokens = 0;
+          const total = { model: 'unknown', input: 0, output: 0 };
           for (const line of text.split('\\n')) {
             if (!line.startsWith('data: ')) continue;
             const data = line.slice(6).trim();
             if (data === '[DONE]') continue;
             try {
               const evt = JSON.parse(data);
-              // Anthropic streaming: message_start has model + input_tokens
+              // Anthropic streaming: message_start has the model and the input tokens
               if (evt.type === 'message_start' && evt.message) {
-                model = evt.message.model || model;
-                inputTokens = evt.message.usage?.input_tokens || 0;
+                Object.assign(total, anthropicTokens(evt.message.usage || {}));
+                total.model = evt.message.model || total.model;
               }
               // Anthropic streaming: message_delta has output_tokens
               if (evt.type === 'message_delta' && evt.usage) {
-                outputTokens = evt.usage.output_tokens || 0;
+                total.output = evt.usage.output_tokens || 0;
               }
-              // OpenAI streaming: last chunk may have usage
-              if (evt.usage) {
-                if (evt.usage.prompt_tokens) inputTokens = evt.usage.prompt_tokens;
-                if (evt.usage.completion_tokens) outputTokens = evt.usage.completion_tokens;
-              }
-              if (evt.model) model = evt.model;
+              // OpenAI streaming: the last chunk may have usage
+              if (evt.usage?.prompt_tokens) Object.assign(total, extractTokens('openai', evt));
+              if (evt.model) total.model = evt.model;
             } catch {}
           }
-          if (inputTokens > 0 || outputTokens > 0) {
-            const costUsd = estimateCost(model, inputTokens, outputTokens);
-            sendEvent({
-              provider, model, promptTokens: inputTokens, completionTokens: outputTokens,
-              totalTokens: inputTokens + outputTokens, costUsd, latencyMs,
-            });
-          }
+          if (total.input > 0 || total.output > 0) sendEvent(llmEvent(provider, total, latencyMs));
         } else {
           // Regular JSON response (non-streaming)
           const json = JSON.parse(text);
-          const tokens = extractTokens(provider, json);
-          const costUsd = estimateCost(tokens.model, tokens.input, tokens.output);
-          sendEvent({
-            provider, model: tokens.model,
-            promptTokens: tokens.input, completionTokens: tokens.output,
-            totalTokens: tokens.input + tokens.output, costUsd, latencyMs,
-          });
+          sendEvent(llmEvent(provider, extractTokens(provider, json), latencyMs));
         }
       } catch {}
     }).catch(() => {});
@@ -1156,12 +704,11 @@ function patchModule(mod) {
       method = first.method || 'GET';
     } else { return origRequest.apply(this, args); }
 
-    // ── Network lock check (BEFORE making the request) ──
-    const blockReason = isNetworkBlocked(hostname, port);
+    // ── Network lock check before making the request ──
+    const proto = mod === https ? 'https:' : 'http:';
+    const fullUrl = proto + '//' + hostname + (port ? ':' + port : '') + (path || '/');
+    const blockReason = blockedRequest(hostname, port, fullUrl);
     if (blockReason) {
-      const proto = mod === https ? 'https:' : 'http:';
-      const fullUrl = proto + '//' + hostname + (port ? ':' + port : '') + (path || '/');
-      sendBlockEvent(hostname, fullUrl, blockReason);
       // Return a fake request that immediately errors
       const fakeReq = origRequest.call(this, { hostname: 'localhost', port: 1, path: '/__hawkeye_blocked' });
       process.nextTick(() => {
@@ -1196,17 +743,7 @@ function patchModule(mod) {
         if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) return;
         try {
           const json = JSON.parse(responseBody);
-          const tokens = extractTokens(provider, json);
-          const costUsd = estimateCost(tokens.model, tokens.input, tokens.output);
-          sendEvent({
-            provider,
-            model: tokens.model,
-            promptTokens: tokens.input,
-            completionTokens: tokens.output,
-            totalTokens: tokens.input + tokens.output,
-            costUsd,
-            latencyMs: Date.now() - startTime,
-          });
+          sendEvent(llmEvent(provider, extractTokens(provider, json), Date.now() - startTime));
         } catch {}
       });
     });

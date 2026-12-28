@@ -2,10 +2,10 @@ import http from 'node:http';
 import https from 'node:https';
 import type { LlmEvent, ApiEvent } from '../types.js';
 import { Logger } from '../logger.js';
+import { estimateCost } from '../llm/cost-registry.js';
 import {
   LLM_ENDPOINTS,
   PATH_SIGNATURES,
-  estimateCost,
   extractPromptText,
   extractResponseText,
   extractToolCalls,

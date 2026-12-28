@@ -1,0 +1,38 @@
+{
+  "name": "hawkeye",
+  "version": "0.4.0",
+  "description": "Checks what an AI agent does before it happens, and records it.",
+  "author": {
+    "name": "MLaminekane",
+    "url": "https://github.com/MLaminekane"
+  },
+  "homepage": "https://github.com/MLaminekane/hawkeye#readme",
+  "repository": "https://github.com/MLaminekane/hawkeye",
+  "license": "MIT",
+  "keywords": [
+    "observability",
+    "guardrails",
+    "codex",
+    "claude-code",
+    "mcp",
+    "drift-detection",
+    "approvals"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Hawkeye",
+    "shortDescription": "Guardrails and a flight recorder for AI agents.",
+    "longDescription": "Hawkeye checks shell commands, file edits and MCP calls before they run, asks a person or refuses when they are risky, and keeps a log that shows any change. Trust its hooks with /hooks: Codex does not run them before.",
+    "developerName": "MLaminekane",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Write"],
+    "websiteURL": "https://github.com/MLaminekane/hawkeye",
+    "brandColor": "#0F766E",
+    "defaultPrompt": [
+      "Explain what Hawkeye refused in this session.",
+      "What did this session cost so far?",
+      "Summarize the latest Hawkeye session."
+    ]
+  }
+}

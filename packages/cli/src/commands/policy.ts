@@ -25,12 +25,57 @@ import {
   getPolicyPath,
 } from '../policy.js';
 import { loadConfig } from '../config.js';
+import { GuardStore } from '@mklamine/hawkeye-core/protection';
+import { findProject, Guard, projectTrust, readProjectConfig } from '../guard.js';
+import { person, refuseInsideAgent } from './control.js';
 
 const o = chalk.hex('#ff5f1f');
 const compareCommands = (left: Command, right: Command) => left.name().localeCompare(right.name());
 
 export const policyCommand = new Command('policy')
   .description('Manage declarative security policies (.hawkeye/policies.yml)')
+  .addCommand(
+    new Command('trust')
+      .description('accept the settings of this project that lower the protection or send alerts')
+      .action(() => {
+        refuseInsideAgent();
+        const project = findProject(process.cwd());
+        const { needed, hash } = projectTrust(readProjectConfig(project) ?? {}, project);
+        if (needed.length === 0) return console.log('  Nothing in this project needs your trust.');
+        const store = new GuardStore();
+        store.trust(project, hash, person());
+        store.close();
+        console.log('  Accepted for this project, until they change:');
+        for (const item of needed) console.log(`    ${item}`);
+      }),
+  )
+  .addCommand(
+    new Command('test')
+      .description('show what would be decided for a command, without running it')
+      .argument('<command...>', 'command line to test')
+      .option('--json', 'print JSON')
+      .action(async (words: string[], { json }: { json?: boolean }) => {
+        const guard = await Guard.open(findProject(process.cwd()));
+        const result = await guard.preview({
+          tool: 'Bash',
+          input: { command: words.join(' ') },
+          session: 'test',
+          agent: 'test',
+          cwd: process.cwd(),
+          interactive: true,
+        });
+        guard.close();
+        if (json) return console.log(JSON.stringify(result, null, 2));
+        const color = { allow: chalk.green, ask: chalk.yellow, deny: chalk.red };
+        console.log(
+          `  ${color[result.decision](result.decision)}  risk ${result.score.toFixed(2)}`,
+        );
+        for (const s of result.signals)
+          console.log(
+            `    ${s.score.toFixed(2)}  ${s.id}  ${s.evidence}  ${chalk.dim(s.refs.join(' '))}`,
+          );
+      }),
+  )
   .addCommand(
     new Command('init')
       .description('Generate a default policies.yml template')

@@ -68,7 +68,7 @@ export function consumeCodexJsonLine(line: string, state: CodexLineState): Comma
     payload.name === 'exec_command' &&
     typeof payload.call_id === 'string'
   ) {
-    let args: unknown = null;
+    let args: unknown;
     try {
       args = JSON.parse(String(payload.arguments || '{}'));
     } catch {
@@ -133,7 +133,7 @@ export function createCodexSessionBridge(options: CodexSessionBridgeOptions): Co
   function processLinkedFile(): void {
     if (!linkedFile || !existsSync(linkedFile)) return;
 
-    let content = '';
+    let content: string;
     try {
       content = readFileSync(linkedFile, 'utf-8');
     } catch {

@@ -65,6 +65,7 @@ export interface Recorder {
   getTerminalInterceptor(): TerminalInterceptor;
   recordCommandEvent(event: CommandEvent): void;
   recordLlmEvent(event: LlmEvent): void;
+  recordTraceEvent(type: TraceEvent['type'], data: TraceEvent['data']): void;
   onEvent(handler: EventHandler): () => void;
   onDriftAlert(handler: DriftAlertHandler): void;
   onGuardrailViolation(handler: GuardrailViolationHandler): void;
@@ -250,6 +251,10 @@ export function createRecorder(options: RecorderOptions): Recorder {
 
     recordLlmEvent(event: LlmEvent): void {
       recordEvent('llm_call', event, event.latencyMs, event.costUsd);
+    },
+
+    recordTraceEvent(type: TraceEvent['type'], data: TraceEvent['data']): void {
+      recordEvent(type, data);
     },
 
     pause(): void {

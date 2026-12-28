@@ -105,6 +105,9 @@ export interface LlmEvent {
   totalTokens: number;
   costUsd: number;
   latencyMs: number;
+  /** Part of `promptTokens` that was read from, or written to, the prompt cache. */
+  cacheReadTokens?: number;
+  cacheCreateTokens?: number;
   prompt?: string;
   response?: string;
   toolCalls?: string[];

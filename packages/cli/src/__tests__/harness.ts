@@ -63,7 +63,9 @@ export function sandbox(): Sandbox {
     CLAUDE_PROJECT_DIR: project,
     NO_COLOR: '1',
   };
-  delete env.NODE_OPTIONS;
+  // The tests may themselves run inside an agent.
+  for (const name of ['NODE_OPTIONS', 'CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_THREAD_ID'])
+    delete env[name];
 
   const cli: Sandbox['cli'] = (args, input = '') => {
     const run = spawnSync(process.execPath, [CLI, ...args], {

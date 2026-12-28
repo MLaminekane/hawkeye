@@ -53,51 +53,6 @@ export const PATH_SIGNATURES: Record<string, PathSignature> = {
   },
 };
 
-// Cost per 1M tokens in USD — updated 2026-03
-export const COST_TABLE: Record<string, { input: number; output: number }> = {
-  // Anthropic Claude
-  'claude-opus-4-6': { input: 5, output: 25 },
-  'claude-sonnet-4-6': { input: 3, output: 15 },
-  'claude-opus-4-5': { input: 5, output: 25 },
-  'claude-sonnet-4-5': { input: 3, output: 15 },
-  'claude-haiku-4-5': { input: 1, output: 5 },
-  'claude-opus-4-20250514': { input: 15, output: 75 },
-  'claude-sonnet-4-20250514': { input: 3, output: 15 },
-  'claude-haiku-4-5-20251001': { input: 1, output: 5 },
-  // OpenAI
-  'gpt-4o': { input: 2.5, output: 10 },
-  'gpt-4o-mini': { input: 0.15, output: 0.6 },
-  'gpt-4.1': { input: 2, output: 8 },
-  'gpt-4.1-mini': { input: 0.4, output: 1.6 },
-  'gpt-4.1-nano': { input: 0.1, output: 0.4 },
-  'gpt-5': { input: 1.25, output: 10 },
-  'gpt-5-mini': { input: 0.25, output: 2 },
-  o3: { input: 2, output: 8 },
-  'o3-mini': { input: 1.1, output: 4.4 },
-  'o4-mini': { input: 1.1, output: 4.4 },
-  o1: { input: 15, output: 60 },
-  // DeepSeek
-  'deepseek-chat': { input: 0.28, output: 0.42 },
-  'deepseek-reasoner': { input: 0.28, output: 0.42 },
-  // Mistral
-  'mistral-large-latest': { input: 0.5, output: 1.5 },
-  'mistral-medium-latest': { input: 0.4, output: 2 },
-  'mistral-small-latest': { input: 0.1, output: 0.3 },
-  'codestral-latest': { input: 0.3, output: 0.9 },
-  'devstral-latest': { input: 0.4, output: 2 },
-  // Google Gemini
-  'gemini-2.5-pro': { input: 1.25, output: 10 },
-  'gemini-2.5-flash': { input: 0.3, output: 2.5 },
-  'gemini-2.5-flash-lite': { input: 0.1, output: 0.4 },
-  'gemini-2.0-flash': { input: 0.1, output: 0.4 },
-  // Ollama (local, free)
-  llama4: { input: 0, output: 0 },
-  'llama3.2': { input: 0, output: 0 },
-  mistral: { input: 0, output: 0 },
-  codellama: { input: 0, output: 0 },
-  'deepseek-coder': { input: 0, output: 0 },
-};
-
 // Token extraction per provider
 export function extractAnthropicTokens(body: unknown): TokenInfo {
   const b = body as Record<string, unknown>;
@@ -140,17 +95,6 @@ export function extractOllamaTokens(body: unknown): TokenInfo {
     completionTokens: (b.eval_count as number) ?? 0,
     totalTokens: ((b.prompt_eval_count as number) ?? 0) + ((b.eval_count as number) ?? 0),
   };
-}
-
-export function estimateCost(
-  model: string,
-  promptTokens: number,
-  completionTokens: number,
-): number {
-  const costs =
-    COST_TABLE[model] ?? Object.entries(COST_TABLE).find(([k]) => model.startsWith(k))?.[1];
-  if (!costs) return 0;
-  return (promptTokens * costs.input + completionTokens * costs.output) / 1_000_000;
 }
 
 // Content extraction helpers (for capturePrompts mode)

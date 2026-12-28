@@ -9,10 +9,12 @@
  */
 
 import { Command } from 'commander';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { existsSync, writeFileSync } from 'node:fs';
 import chalk from 'chalk';
 import { Storage } from '@mklamine/hawkeye-core';
+import { version as VERSION } from '../guard.js';
 
 interface OtlpSpan {
   traceId: string;
@@ -29,12 +31,11 @@ interface OtlpSpan {
   status: { code: number; message?: string };
 }
 
-function hexId(length: number): string {
-  const bytes = new Uint8Array(length);
-  for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+function stableId(seed: string, bytes: number): string {
+  return createHash('sha256')
+    .update(seed)
+    .digest('hex')
+    .slice(0, bytes * 2);
 }
 
 /** Nanoseconds do not fit in a JavaScript number. */
@@ -101,9 +102,9 @@ export const otelExportCommand = new Command('otel-export')
     const driftSnapshots = driftResult.ok ? driftResult.value : [];
     storage.close();
 
-    // Generate trace + span IDs
-    const traceId = hexId(16); // 32 hex chars
-    const rootSpanId = hexId(8); // 16 hex chars
+    // The same session always gives the same ids, so exporting twice does not duplicate it.
+    const traceId = stableId(session.id, 16);
+    const rootSpanId = stableId(`${session.id}:root`, 8);
 
     // Root span = the session
     const sessionStart = toNano(session.started_at);
@@ -136,7 +137,7 @@ export const otelExportCommand = new Command('otel-export')
 
     // Child spans = events
     const childSpans: OtlpSpan[] = events.map((event) => {
-      const spanId = hexId(8);
+      const spanId = stableId(event.id, 8);
       const startNano = toNano(event.timestamp);
       const endNano = toNano(event.timestamp, event.duration_ms || 1);
 
@@ -173,14 +174,19 @@ export const otelExportCommand = new Command('otel-export')
         spanAttrs.push(attr('file.path', String(eventData.path || '')));
         spanAttrs.push(attr('file.action', String(eventData.action || '')));
       } else if (event.type === 'llm_call') {
-        spanAttrs.push(attr('gen_ai.system', String(eventData.provider || '')));
-        spanAttrs.push(attr('gen_ai.request.model', String(eventData.model || '')));
-        if (eventData.promptTokens)
-          spanAttrs.push(attr('gen_ai.usage.prompt_tokens', Number(eventData.promptTokens)));
-        if (eventData.completionTokens)
-          spanAttrs.push(
-            attr('gen_ai.usage.completion_tokens', Number(eventData.completionTokens)),
-          );
+        spanAttrs.push(
+          attr('gen_ai.operation.name', 'chat'),
+          attr('gen_ai.provider.name', String(eventData.provider || '')),
+          attr('gen_ai.request.model', String(eventData.model || '')),
+          attr('gen_ai.conversation.id', session.id),
+        );
+        for (const [name, value] of [
+          ['gen_ai.usage.input_tokens', eventData.promptTokens],
+          ['gen_ai.usage.output_tokens', eventData.completionTokens],
+          ['gen_ai.usage.cache_read.input_tokens', eventData.cacheReadTokens],
+          ['gen_ai.usage.cache_creation.input_tokens', eventData.cacheCreateTokens],
+        ] as const)
+          if (value) spanAttrs.push(attr(name, Number(value)));
       } else if (event.type === 'api_call') {
         spanAttrs.push(attr('http.url', String(eventData.url || '')));
         spanAttrs.push(attr('http.method', String(eventData.method || '')));
@@ -234,7 +240,7 @@ export const otelExportCommand = new Command('otel-export')
 
     // Add drift snapshot spans
     const driftSpans: OtlpSpan[] = driftSnapshots.map((d) => {
-      const spanId = hexId(8);
+      const spanId = stableId(d.id, 8);
       const nano = toNano(d.created_at);
       return {
         traceId,

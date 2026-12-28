@@ -214,7 +214,7 @@ Simulated tool calls, sent to the real hook process. Nothing in the lists is exe
 
 The third row is the honest one. The engine was corrected against both lists since, so the other rows say that known cases stay fixed, not that new attacks are caught. Expect something between: **a new attack can get through**.
 
-On a 12-core Mac, a check takes 54 to 84 ms (median) with one agent. With 40 agents at the same time it takes 239 ms, and 474 ms or less for 95 % of the calls. No answer was wrong or missing under that load ([scripts/load-test.mjs](scripts/load-test.mjs)).
+On a 12-core Mac, a check takes 50 to 85 ms (median) with one agent. With 40 agents at the same time it takes 239 ms, and 474 ms or less for 95 % of the calls. No answer was wrong or missing under that load ([scripts/load-test.mjs](scripts/load-test.mjs)).
 
 ## Limits
 

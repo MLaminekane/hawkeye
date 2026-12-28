@@ -14,6 +14,8 @@ import {
 
 export const DEFAULT_MODEL = DEFAULT_CLAUDE_MODEL;
 
+interface MessageTokens {
+  input: number;
   output: number;
   cacheCreate?: number;
   cacheRead?: number;
@@ -168,10 +170,3 @@ export function readClaudeCodeUsage(
     return null;
   }
 }
-
-// ── File utilities ──
-
-function computeFileHash(filePath: string): string | undefined {
-  try {
-    if (!existsSync(filePath)) return undefined;
-    const content = readFileSync(filePath);
