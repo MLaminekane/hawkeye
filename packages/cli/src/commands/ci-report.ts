@@ -5,7 +5,12 @@
  * to GitHub PRs as a Check Run and/or comment.
  */
 
-import type { SessionRow, EventRow, SessionStats, GuardrailViolationRow } from '@mklamine/hawkeye-core';
+import type {
+  SessionRow,
+  EventRow,
+  SessionStats,
+  GuardrailViolationRow,
+} from '@mklamine/hawkeye-core';
 import { isSensitiveFile } from '../impact.js';
 
 // ── Types ────────────────────────────────────────────────────────
@@ -61,10 +66,14 @@ function driftEmoji(score: number | null): string {
 
 function riskEmoji(risk: RiskLevel): string {
   switch (risk) {
-    case 'low': return '🟢 Low';
-    case 'medium': return '🟡 Medium';
-    case 'high': return '🟠 High';
-    case 'critical': return '🔴 Critical';
+    case 'low':
+      return '🟢 Low';
+    case 'medium':
+      return '🟡 Medium';
+    case 'high':
+      return '🟠 High';
+    case 'critical':
+      return '🔴 Critical';
   }
 }
 
@@ -97,7 +106,9 @@ export function generateCIReport(input: CIReportInput): CIReportResult {
 
   for (const ev of events) {
     let data: Record<string, unknown> = {};
-    try { data = JSON.parse(ev.data); } catch {}
+    try {
+      data = JSON.parse(ev.data);
+    } catch {}
 
     // File events
     if (ev.type.startsWith('file_')) {
@@ -132,11 +143,11 @@ export function generateCIReport(input: CIReportInput): CIReportResult {
   const hasBlocks = violations.some((v) => v.action_taken === 'block');
   let overallRisk: RiskLevel = 'low';
 
-  if (drift !== null && drift < 30 || hasBlocks || dangerousCommands.length > 2) {
+  if ((drift !== null && drift < 30) || hasBlocks || dangerousCommands.length > 2) {
     overallRisk = 'critical';
-  } else if (drift !== null && drift < 50 || stats.error_count > 5 || sensitiveFiles.length > 3) {
+  } else if ((drift !== null && drift < 50) || stats.error_count > 5 || sensitiveFiles.length > 3) {
     overallRisk = 'high';
-  } else if (drift !== null && drift < 70 || stats.error_count > 0 || sensitiveFiles.length > 0) {
+  } else if ((drift !== null && drift < 70) || stats.error_count > 0 || sensitiveFiles.length > 0) {
     overallRisk = 'medium';
   }
 
@@ -145,7 +156,9 @@ export function generateCIReport(input: CIReportInput): CIReportResult {
   // ── Build flags ────────────────────────────────────────────
   const flags: string[] = [];
   if (sensitiveFiles.length > 0) {
-    flags.push(`⚠️ ${sensitiveFiles.length} sensitive file(s) modified: \`${sensitiveFiles.slice(0, 5).join('`, `')}\``);
+    flags.push(
+      `⚠️ ${sensitiveFiles.length} sensitive file(s) modified: \`${sensitiveFiles.slice(0, 5).join('`, `')}\``,
+    );
   }
   if (dangerousCommands.length > 0) {
     flags.push(`🚨 ${dangerousCommands.length} dangerous command(s) executed`);
@@ -188,8 +201,12 @@ export function generateCIReport(input: CIReportInput): CIReportResult {
     stats.command_count > 0 ? `${stats.command_count} cmd` : '',
     stats.file_count > 0 ? `${stats.file_count} file` : '',
     stats.llm_count > 0 ? `${stats.llm_count} llm` : '',
-  ].filter(Boolean).join(', ');
-  lines.push(`| **Actions** | ${session.total_actions} ${actionBreakdown ? `(${actionBreakdown})` : ''} |`);
+  ]
+    .filter(Boolean)
+    .join(', ');
+  lines.push(
+    `| **Actions** | ${session.total_actions} ${actionBreakdown ? `(${actionBreakdown})` : ''} |`,
+  );
   lines.push(`| **Status** | ${session.status} |`);
   lines.push('');
 
@@ -241,7 +258,10 @@ export function generateCIReport(input: CIReportInput): CIReportResult {
   if (filesChanged.size > 0) {
     lines.push(`### Files Changed (${filesChanged.size})`);
     lines.push('');
-    const fileList = Array.from(filesChanged).slice(0, 20).map((f) => `\`${f}\``).join(', ');
+    const fileList = Array.from(filesChanged)
+      .slice(0, 20)
+      .map((f) => `\`${f}\``)
+      .join(', ');
     lines.push(fileList);
     if (filesChanged.size > 20) {
       lines.push(`*...and ${filesChanged.size - 20} more*`);
@@ -257,7 +277,9 @@ export function generateCIReport(input: CIReportInput): CIReportResult {
 
   // Footer
   lines.push('---');
-  lines.push('<sub>🦅 Recorded by <a href="https://github.com/MLaminekane/hawkeye">Hawkeye</a> — AI Agent Observability</sub>');
+  lines.push(
+    '<sub>🦅 Recorded by <a href="https://github.com/MLaminekane/hawkeye">Hawkeye</a> — AI Agent Observability</sub>',
+  );
 
   return {
     markdown: lines.join('\n'),

@@ -1,7 +1,12 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { type EventRow } from '@mklamine/hawkeye-core';
-import { formatAmbiguousSessionMessage, openTraceStorage, resolveSession, traceDbExists } from './storage-helpers.js';
+import {
+  formatAmbiguousSessionMessage,
+  openTraceStorage,
+  resolveSession,
+  traceDbExists,
+} from './storage-helpers.js';
 
 export const replayCommand = new Command('replay')
   .description('Replay a recorded session action by action')
@@ -151,9 +156,8 @@ function printEvent(event: EventRow, index: number, total: number): void {
       summary = event.type;
   }
 
-  const driftStr = event.drift_score != null
-    ? ` ${driftBadge(event.drift_score, event.drift_flag)}`
-    : '';
+  const driftStr =
+    event.drift_score != null ? ` ${driftBadge(event.drift_score, event.drift_flag)}` : '';
 
   console.log(`  ${counter} ${chalk.dim(time)} ${icon} ${summary}${driftStr}`);
 }
@@ -177,7 +181,10 @@ function sleep(ms: number): Promise<void> {
 
 // ─── Interactive Replay ──────────────────────────────────────
 
-async function interactiveReplay(events: EventRow[], session: { objective: string; id: string }): Promise<void> {
+async function interactiveReplay(
+  events: EventRow[],
+  session: { objective: string; id: string },
+): Promise<void> {
   let cursor = 0;
 
   const renderCurrent = () => {
@@ -213,15 +220,23 @@ async function interactiveReplay(events: EventRow[], session: { objective: strin
     console.log(`  Type:      ${current.type}`);
     console.log(`  Time:      ${new Date(current.timestamp).toLocaleTimeString()}`);
     if (current.cost_usd > 0) console.log(`  Cost:      $${current.cost_usd.toFixed(4)}`);
-    if (current.drift_score != null) console.log(`  Drift:     ${driftBadge(current.drift_score, current.drift_flag)}`);
+    if (current.drift_score != null)
+      console.log(`  Drift:     ${driftBadge(current.drift_score, current.drift_flag)}`);
     console.log('');
 
     // Show relevant detail based on type
     if (current.type === 'command') {
       console.log(chalk.dim('  Command:'));
       console.log(`  ${chalk.cyan('$')} ${data.command} ${(data.args || []).join(' ')}`);
-      if (data.exitCode != null) console.log(`  ${data.exitCode === 0 ? chalk.green('exit 0') : chalk.red(`exit ${data.exitCode}`)}`);
-    } else if (current.type === 'file_write' || current.type === 'file_read' || current.type === 'file_delete') {
+      if (data.exitCode != null)
+        console.log(
+          `  ${data.exitCode === 0 ? chalk.green('exit 0') : chalk.red(`exit ${data.exitCode}`)}`,
+        );
+    } else if (
+      current.type === 'file_write' ||
+      current.type === 'file_read' ||
+      current.type === 'file_delete'
+    ) {
       console.log(chalk.dim(`  File: ${data.path}`));
       if (data.diff) {
         console.log('');
@@ -229,7 +244,11 @@ async function interactiveReplay(events: EventRow[], session: { objective: strin
       }
     } else if (current.type === 'llm_call') {
       console.log(chalk.dim(`  Provider: ${data.provider}/${data.model}`));
-      console.log(chalk.dim(`  Tokens: ${data.totalTokens} (in: ${data.promptTokens}, out: ${data.completionTokens})`));
+      console.log(
+        chalk.dim(
+          `  Tokens: ${data.totalTokens} (in: ${data.promptTokens}, out: ${data.completionTokens})`,
+        ),
+      );
     }
 
     console.log('');

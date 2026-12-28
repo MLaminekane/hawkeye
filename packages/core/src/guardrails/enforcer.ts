@@ -1,6 +1,13 @@
 import { resolve } from 'node:path';
 import type { TraceEvent, CommandEvent, FileEvent, ApiEvent, LlmEvent } from '../types.js';
-import type { GuardrailRuleConfig, GuardrailViolation, PiiFilterRule, PromptShieldRule, SupplyChainAuditRule, EgressMonitorRule } from './rules.js';
+import type {
+  GuardrailRuleConfig,
+  GuardrailViolation,
+  PiiFilterRule,
+  PromptShieldRule,
+  SupplyChainAuditRule,
+  EgressMonitorRule,
+} from './rules.js';
 import { isInstallCommand, detectPackageManager, runAudit } from './supply-chain.js';
 import { postCommandEgressScan } from './egress-monitor.js';
 import { scanContent } from './content-scanner.js';
@@ -35,9 +42,7 @@ function matchesCommandPattern(fullCommand: string, pattern: string): boolean {
   // Support wildcard * in command patterns
   if (pattern.includes('*')) {
     try {
-      const regex = pattern
-        .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-        .replace(/\*/g, '.*');
+      const regex = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
       return new RegExp(regex, 'i').test(fullCommand);
     } catch {
       return false;
@@ -56,7 +61,8 @@ export function createGuardrailEnforcer(
     event: TraceEvent,
     rule: GuardrailRuleConfig & { type: 'file_protect' },
   ): GuardrailViolation | null {
-    if (event.type !== 'file_read' && event.type !== 'file_write' && event.type !== 'file_delete') return null;
+    if (event.type !== 'file_read' && event.type !== 'file_write' && event.type !== 'file_delete')
+      return null;
 
     const data = event.data as FileEvent;
     const filePath = data.path;
@@ -64,7 +70,8 @@ export function createGuardrailEnforcer(
 
     for (const pattern of rule.paths) {
       if (matchesGlob(relativePath, pattern) || matchesGlob(filePath, pattern)) {
-        const verb = event.type === 'file_read' ? 'read' : event.type === 'file_write' ? 'write' : 'delete';
+        const verb =
+          event.type === 'file_read' ? 'read' : event.type === 'file_write' ? 'write' : 'delete';
         return {
           ruleName: rule.name,
           severity: rule.action,
@@ -104,7 +111,8 @@ export function createGuardrailEnforcer(
     event: TraceEvent,
     rule: GuardrailRuleConfig & { type: 'directory_scope' },
   ): GuardrailViolation | null {
-    if (event.type !== 'file_read' && event.type !== 'file_write' && event.type !== 'file_delete') return null;
+    if (event.type !== 'file_read' && event.type !== 'file_write' && event.type !== 'file_delete')
+      return null;
 
     const data = event.data as FileEvent;
     const filePath = data.path;
@@ -266,10 +274,7 @@ export function createGuardrailEnforcer(
     return null;
   }
 
-  function evaluatePiiFilter(
-    event: TraceEvent,
-    rule: PiiFilterRule,
-  ): GuardrailViolation | null {
+  function evaluatePiiFilter(event: TraceEvent, rule: PiiFilterRule): GuardrailViolation | null {
     if (event.type !== 'llm_call') return null;
     const data = event.data as LlmEvent;
 

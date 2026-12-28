@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, type SessionComparisonData, type SessionData } from '../../api';
 import {
@@ -54,7 +63,10 @@ export function ComparePage() {
   }, []);
 
   useEffect(() => {
-    api.listSessions(100).then(setSessions).catch(() => {});
+    api
+      .listSessions(100)
+      .then(setSessions)
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -136,7 +148,9 @@ export function ComparePage() {
     [comparisons],
   );
 
-  const selectedLiveCount = selectedSessions.filter((session) => isLiveSnapshotStatus(session.status)).length;
+  const selectedLiveCount = selectedSessions.filter((session) =>
+    isLiveSnapshotStatus(session.status),
+  ).length;
 
   function toggleSession(id: string) {
     setSelectedIds((previous) =>
@@ -200,8 +214,8 @@ export function ComparePage() {
                 Compare Sessions
               </h1>
               <p className="max-w-3xl text-sm leading-6 text-hawk-text2">
-                Compare live snapshots and completed runs side by side, then validate the tradeoff across cost,
-                duration, drift, and action volume.
+                Compare live snapshots and completed runs side by side, then validate the tradeoff
+                across cost, duration, drift, and action volume.
               </p>
             </div>
 
@@ -251,8 +265,8 @@ export function ComparePage() {
                 Compare guidance
               </div>
               <p className="mt-2 text-sm leading-6 text-hawk-text2">
-                Mix a finished run with a paused or live snapshot to see how cost, drift, and touched files diverge
-                without reading every cell manually.
+                Mix a finished run with a paused or live snapshot to see how cost, drift, and
+                touched files diverge without reading every cell manually.
               </p>
             </div>
 
@@ -304,9 +318,12 @@ export function ComparePage() {
           <div className="border-b border-hawk-border-subtle bg-hawk-bg/35 px-4 py-3">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
               <div>
-                <h2 className="font-display text-base font-semibold text-hawk-text">Session picker</h2>
+                <h2 className="font-display text-base font-semibold text-hawk-text">
+                  Session picker
+                </h2>
                 <p className="text-xs text-hawk-text2">
-                  Select at least two comparable sessions. Recording and paused runs are treated as live snapshots.
+                  Select at least two comparable sessions. Recording and paused runs are treated as
+                  live snapshots.
                 </p>
               </div>
               <div className="w-full lg:max-w-md">
@@ -315,7 +332,7 @@ export function ComparePage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search objective, agent, model, branch..."
-                  className="w-full rounded-[14px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2 font-mono text-xs text-hawk-text placeholder:text-hawk-text3 outline-none transition-colors focus:border-hawk-orange/40"
+                  className="w-full rounded-[14px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2 font-mono text-xs text-hawk-text placeholder:text-hawk-text3 outline-hidden transition-colors focus:border-hawk-orange/40"
                 />
               </div>
             </div>
@@ -356,9 +373,15 @@ export function ComparePage() {
                             </span>
                             <span
                               className="inline-flex items-center gap-1.5 rounded-full border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-hawk-text2"
-                              style={{ borderColor: statusBadge.borderColor, backgroundColor: statusBadge.backgroundColor }}
+                              style={{
+                                borderColor: statusBadge.borderColor,
+                                backgroundColor: statusBadge.backgroundColor,
+                              }}
                             >
-                              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: statusBadge.color }} />
+                              <span
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{ backgroundColor: statusBadge.color }}
+                              />
                               {statusBadge.label}
                             </span>
                             {session.agent && (
@@ -384,9 +407,22 @@ export function ComparePage() {
                       </div>
 
                       <div className="grid shrink-0 grid-cols-3 gap-1.5 sm:min-w-[210px]">
-                        <MetricTile label="Cost" value={formatCurrency(session.total_cost_usd)} tone="accent" compact />
-                        <MetricTile label="Actions" value={formatInteger(session.total_actions)} compact />
-                        <MetricTile label="Tokens" value={formatInteger(session.total_tokens)} compact />
+                        <MetricTile
+                          label="Cost"
+                          value={formatCurrency(session.total_cost_usd)}
+                          tone="accent"
+                          compact
+                        />
+                        <MetricTile
+                          label="Actions"
+                          value={formatInteger(session.total_actions)}
+                          compact
+                        />
+                        <MetricTile
+                          label="Tokens"
+                          value={formatInteger(session.total_tokens)}
+                          compact
+                        />
                       </div>
                     </div>
                   </button>
@@ -395,7 +431,9 @@ export function ComparePage() {
 
               {filteredSessions.length === 0 && (
                 <div className="rounded-[18px] border border-dashed border-hawk-border-subtle bg-hawk-bg/35 py-12 text-center">
-                  <p className="font-display text-base font-semibold text-hawk-text">No sessions match</p>
+                  <p className="font-display text-base font-semibold text-hawk-text">
+                    No sessions match
+                  </p>
                   <p className="mt-2 font-mono text-xs text-hawk-text3">
                     Broaden the search or record a few more sessions to compare them here.
                   </p>
@@ -414,7 +452,9 @@ export function ComparePage() {
                 disabled={selectedIds.length < 2 || loading}
                 className="rounded-[14px] border border-hawk-orange/30 bg-hawk-orange/10 px-3 py-1.5 font-mono text-[10px] text-hawk-orange transition-colors hover:bg-hawk-orange/20 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {loading ? 'Loading comparison...' : `Compare ${Math.max(2, selectedIds.length)} sessions`}
+                {loading
+                  ? 'Loading comparison...'
+                  : `Compare ${Math.max(2, selectedIds.length)} sessions`}
               </button>
             </div>
           </div>
@@ -422,7 +462,9 @@ export function ComparePage() {
       )}
 
       {loading && comparisons === null && (
-        <div className="py-8 text-center font-mono text-sm text-hawk-text3">Loading comparison...</div>
+        <div className="py-8 text-center font-mono text-sm text-hawk-text3">
+          Loading comparison...
+        </div>
       )}
 
       {comparisons && comparisons.length >= 2 && (
@@ -430,16 +472,12 @@ export function ComparePage() {
           {compareInsights.length > 0 && (
             <section className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-4">
               {compareInsights.map((insight) => {
-                const winnerIndex = comparisons.findIndex((comparison) => comparison.session.id === insight.comparison.session.id);
+                const winnerIndex = comparisons.findIndex(
+                  (comparison) => comparison.session.id === insight.comparison.session.id,
+                );
                 const palette = comparisonPalettes[winnerIndex] ?? getSessionPalette(0);
 
-                return (
-                  <InsightCard
-                    key={insight.key}
-                    insight={insight}
-                    palette={palette}
-                  />
-                );
+                return <InsightCard key={insight.key} insight={insight} palette={palette} />;
               })}
             </section>
           )}
@@ -448,7 +486,9 @@ export function ComparePage() {
             <div className="border-b border-hawk-border-subtle bg-hawk-bg/35 px-4 py-3">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div>
-                  <h2 className="font-display text-base font-semibold text-hawk-text">Visual benchmark</h2>
+                  <h2 className="font-display text-base font-semibold text-hawk-text">
+                    Visual benchmark
+                  </h2>
                   <p className="mt-1 text-xs text-hawk-text2">{chartDefinition.description}</p>
                 </div>
 
@@ -492,9 +532,13 @@ export function ComparePage() {
                       fontFamily: 'monospace',
                       color: 'var(--hawk-text)',
                     }}
-                    formatter={(value: number) => [chartDefinition.format(value), chartDefinition.label]}
+                    formatter={(value: number) => [
+                      chartDefinition.format(value),
+                      chartDefinition.label,
+                    ]}
                     labelFormatter={(label, payload) => {
-                      const datum = payload?.[0]?.payload as { agent?: string; status?: string } | undefined;
+                      const datum = payload?.[0]?.payload as
+                        { agent?: string; status?: string } | undefined;
                       if (!datum) return label;
                       return `${label} · ${datum.agent || 'unknown'} · ${datum.status || 'unknown'}`;
                     }}
@@ -509,7 +553,8 @@ export function ComparePage() {
 
               {chartMissingCount > 0 && (
                 <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.14em] text-hawk-text3">
-                  {chartMissingCount} run{chartMissingCount > 1 ? 's' : ''} omitted because this metric is unavailable.
+                  {chartMissingCount} run{chartMissingCount > 1 ? 's' : ''} omitted because this
+                  metric is unavailable.
                 </p>
               )}
             </div>
@@ -528,7 +573,9 @@ export function ComparePage() {
 
           <section className="overflow-hidden rounded-[20px] border border-hawk-border-subtle bg-hawk-surface/72">
             <div className="border-b border-hawk-border-subtle bg-hawk-bg/35 px-4 py-3">
-              <h2 className="font-display text-base font-semibold text-hawk-text">Detailed comparison</h2>
+              <h2 className="font-display text-base font-semibold text-hawk-text">
+                Detailed comparison
+              </h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[860px] font-mono text-xs">
@@ -539,13 +586,22 @@ export function ComparePage() {
                       const palette = comparisonPalettes[index] ?? getSessionPalette(index);
 
                       return (
-                        <th key={comparison.session.id} className="px-4 py-3 text-right font-normal text-hawk-text3">
+                        <th
+                          key={comparison.session.id}
+                          className="px-4 py-3 text-right font-normal text-hawk-text3"
+                        >
                           <Link
                             to={`/session/${comparison.session.id}`}
                             className="inline-flex items-center gap-2 rounded-full border px-2.5 py-1 transition-colors hover:text-hawk-text"
-                            style={{ borderColor: palette.border, backgroundColor: palette.softFill }}
+                            style={{
+                              borderColor: palette.border,
+                              backgroundColor: palette.softFill,
+                            }}
                           >
-                            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: palette.fill }} />
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: palette.fill }}
+                            />
                             <span>{comparison.session.id.slice(0, 8)}</span>
                           </Link>
                           {comparison.session.agent ? (
@@ -600,15 +656,25 @@ function SessionSummaryCard({
         <Link
           to={`/session/${comparison.session.id}`}
           className="rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] transition-opacity hover:opacity-80"
-          style={{ borderColor: palette.border, color: palette.text, backgroundColor: palette.softFill }}
+          style={{
+            borderColor: palette.border,
+            color: palette.text,
+            backgroundColor: palette.softFill,
+          }}
         >
           {comparison.session.id.slice(0, 8)}
         </Link>
         <span
           className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-hawk-text2"
-          style={{ borderColor: statusBadge.borderColor, backgroundColor: statusBadge.backgroundColor }}
+          style={{
+            borderColor: statusBadge.borderColor,
+            backgroundColor: statusBadge.backgroundColor,
+          }}
         >
-          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: statusBadge.color }} />
+          <span
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: statusBadge.color }}
+          />
           {statusBadge.label}
         </span>
         {comparison.session.agent && (
@@ -632,7 +698,11 @@ function SessionSummaryCard({
       </p>
 
       <div className="mt-3 grid grid-cols-2 gap-1.5">
-        <MetricTile label="Cost" value={formatCurrency(comparison.session.total_cost_usd)} tone="accent" />
+        <MetricTile
+          label="Cost"
+          value={formatCurrency(comparison.session.total_cost_usd)}
+          tone="accent"
+        />
         <MetricTile label="Actions" value={formatInteger(comparison.session.total_actions)} />
         <MetricTile label="Tokens" value={formatInteger(comparison.session.total_tokens)} />
         <MetricTile label="Duration" value={formatDuration(comparison.durationMs)} />
@@ -659,7 +729,9 @@ function InsightCard({
       className="rounded-[18px] border p-3"
       style={{ borderColor: palette.border, backgroundColor: palette.softFill }}
     >
-      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">{insight.label}</div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
+        {insight.label}
+      </div>
       <div className="mt-1.5 font-mono text-base font-semibold" style={{ color: palette.text }}>
         {insight.value}
       </div>
@@ -668,7 +740,11 @@ function InsightCard({
         <Link
           to={`/session/${insight.comparison.session.id}`}
           className="rounded-full border px-2 py-1 transition-opacity hover:opacity-80"
-          style={{ borderColor: palette.border, backgroundColor: palette.softFill, color: palette.text }}
+          style={{
+            borderColor: palette.border,
+            backgroundColor: palette.softFill,
+            color: palette.text,
+          }}
         >
           {insight.comparison.session.id.slice(0, 8)}
         </Link>
@@ -767,12 +843,19 @@ function TopCostFiles({
 
               <div className="mt-3 space-y-2">
                 {comparison.topCostFiles.length === 0 ? (
-                  <p className="font-mono text-xs text-hawk-text3">No file-level cost data for this run.</p>
+                  <p className="font-mono text-xs text-hawk-text3">
+                    No file-level cost data for this run.
+                  </p>
                 ) : (
                   comparison.topCostFiles.map((file) => (
-                    <div key={`${comparison.session.id}-${file.path}`} className="flex items-center gap-2 font-mono text-xs">
+                    <div
+                      key={`${comparison.session.id}-${file.path}`}
+                      className="flex items-center gap-2 font-mono text-xs"
+                    >
                       <span className="text-hawk-text3">●</span>
-                      <span className="flex-1 truncate text-hawk-text">{shortenPath(file.path)}</span>
+                      <span className="flex-1 truncate text-hawk-text">
+                        {shortenPath(file.path)}
+                      </span>
                       <span className="text-hawk-text2">{formatCurrency(file.cost)}</span>
                     </div>
                   ))
@@ -814,7 +897,9 @@ function FilesOverlap({ comparisons }: { comparisons: SessionComparisonData[] })
           </div>
           <div className="mt-3 space-y-2">
             {shared.length === 0 ? (
-              <p className="font-mono text-xs text-hawk-text3">No shared files between the selected runs.</p>
+              <p className="font-mono text-xs text-hawk-text3">
+                No shared files between the selected runs.
+              </p>
             ) : (
               shared.map(([path, ids]) => (
                 <div key={path} className="flex items-center gap-2 font-mono text-xs">
@@ -864,8 +949,12 @@ function MetricTile({
   compact?: boolean;
 }) {
   return (
-    <div className={`rounded-[14px] border border-hawk-border-subtle bg-hawk-bg/45 ${compact ? 'px-2 py-1.5' : 'px-2.5 py-2'}`}>
-      <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-hawk-text3">{label}</div>
+    <div
+      className={`rounded-[14px] border border-hawk-border-subtle bg-hawk-bg/45 ${compact ? 'px-2 py-1.5' : 'px-2.5 py-2'}`}
+    >
+      <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-hawk-text3">
+        {label}
+      </div>
       <div
         className={`mt-1 font-mono ${compact ? 'text-xs sm:text-sm' : 'text-sm'} font-semibold ${
           tone === 'accent' ? 'text-hawk-orange' : 'text-hawk-text'

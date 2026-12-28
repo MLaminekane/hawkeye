@@ -51,12 +51,42 @@ export interface CompareChartDatum {
 }
 
 const SESSION_PALETTES: SessionPalette[] = [
-  { fill: '#ff7a45', softFill: 'rgba(255, 122, 69, 0.14)', border: 'rgba(255, 122, 69, 0.45)', text: '#ffb08c' },
-  { fill: '#29c6ff', softFill: 'rgba(41, 198, 255, 0.14)', border: 'rgba(41, 198, 255, 0.4)', text: '#95e9ff' },
-  { fill: '#22c55e', softFill: 'rgba(34, 197, 94, 0.14)', border: 'rgba(34, 197, 94, 0.38)', text: '#8ae7ae' },
-  { fill: '#f59e0b', softFill: 'rgba(245, 158, 11, 0.14)', border: 'rgba(245, 158, 11, 0.4)', text: '#ffd27a' },
-  { fill: '#a78bfa', softFill: 'rgba(167, 139, 250, 0.14)', border: 'rgba(167, 139, 250, 0.38)', text: '#d4c3ff' },
-  { fill: '#fb7185', softFill: 'rgba(251, 113, 133, 0.14)', border: 'rgba(251, 113, 133, 0.38)', text: '#ffb3c0' },
+  {
+    fill: '#ff7a45',
+    softFill: 'rgba(255, 122, 69, 0.14)',
+    border: 'rgba(255, 122, 69, 0.45)',
+    text: '#ffb08c',
+  },
+  {
+    fill: '#29c6ff',
+    softFill: 'rgba(41, 198, 255, 0.14)',
+    border: 'rgba(41, 198, 255, 0.4)',
+    text: '#95e9ff',
+  },
+  {
+    fill: '#22c55e',
+    softFill: 'rgba(34, 197, 94, 0.14)',
+    border: 'rgba(34, 197, 94, 0.38)',
+    text: '#8ae7ae',
+  },
+  {
+    fill: '#f59e0b',
+    softFill: 'rgba(245, 158, 11, 0.14)',
+    border: 'rgba(245, 158, 11, 0.4)',
+    text: '#ffd27a',
+  },
+  {
+    fill: '#a78bfa',
+    softFill: 'rgba(167, 139, 250, 0.14)',
+    border: 'rgba(167, 139, 250, 0.38)',
+    text: '#d4c3ff',
+  },
+  {
+    fill: '#fb7185',
+    softFill: 'rgba(251, 113, 133, 0.14)',
+    border: 'rgba(251, 113, 133, 0.38)',
+    text: '#ffb3c0',
+  },
 ];
 
 export const CHART_METRICS: CompareMetricDefinition[] = [
@@ -199,7 +229,9 @@ export const DETAILED_COMPARE_METRICS: CompareTableMetric[] = [
 ];
 
 export function isComparableSessionStatus(status: string): boolean {
-  return COMPARABLE_SESSION_STATUSES.includes(status as (typeof COMPARABLE_SESSION_STATUSES)[number]);
+  return COMPARABLE_SESSION_STATUSES.includes(
+    status as (typeof COMPARABLE_SESSION_STATUSES)[number],
+  );
 }
 
 export function isComparableSession(session: Pick<SessionData, 'status'>): boolean {

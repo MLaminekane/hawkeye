@@ -69,12 +69,15 @@ const TYPE_ICONS: Record<string, string> = {
 
 // ── Notification helper ──
 
-let notifPermission: NotificationPermission = typeof Notification !== 'undefined' ? Notification.permission : 'denied';
+let notifPermission: NotificationPermission =
+  typeof Notification !== 'undefined' ? Notification.permission : 'denied';
 
 function requestNotifPermission() {
   if (typeof Notification === 'undefined') return;
   if (notifPermission === 'default') {
-    Notification.requestPermission().then((p) => { notifPermission = p; });
+    Notification.requestPermission().then((p) => {
+      notifPermission = p;
+    });
   }
 }
 
@@ -102,12 +105,17 @@ export function InterceptionPage() {
   const [liveMode, setLiveMode] = useState(true);
   const [autoscroll, setAutoscroll] = useState(true);
   const [impactPreviewsEnabled, setImpactPreviewsEnabled] = useState(false);
-  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    tone: 'success' | 'error' | 'info';
+    message: string;
+  } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const counts = useMemo(() => summarizeCounts(actions), [actions]);
 
   // Request notification permission on mount
-  useEffect(() => { requestNotifPermission(); }, []);
+  useEffect(() => {
+    requestNotifPermission();
+  }, []);
 
   useEffect(() => {
     if (!feedback) return;
@@ -116,7 +124,9 @@ export function InterceptionPage() {
   }, [feedback]);
 
   const prependAction = useCallback((item: ActionItem) => {
-    setActions((prev) => [item, ...prev.filter((existing) => existing.id !== item.id)].slice(0, 500));
+    setActions((prev) =>
+      [item, ...prev.filter((existing) => existing.id !== item.id)].slice(0, 500),
+    );
   }, []);
 
   const removeAction = useCallback((id: string) => {
@@ -132,7 +142,8 @@ export function InterceptionPage() {
 
   // Load initial feed snapshot
   useEffect(() => {
-    api.getInterceptions()
+    api
+      .getInterceptions()
       .then((data) => {
         setActions(buildInitialActionFeed(data));
         setImpactPreviewsEnabled(data.impactPreviewsEnabled);
@@ -153,10 +164,7 @@ export function InterceptionPage() {
 
         // Browser notification for blocked actions
         if (item.status === 'blocked' || item.risk === 'critical') {
-          sendNotification(
-            `Hawkeye: Action Blocked`,
-            item.summary.slice(0, 100),
-          );
+          sendNotification(`Hawkeye: Action Blocked`, item.summary.slice(0, 100));
         }
 
         // Auto-scroll
@@ -187,44 +195,61 @@ export function InterceptionPage() {
     return unsub;
   }, [autoscroll, liveMode, prependAction, removeAction]);
 
-  const handleApprove = useCallback(async (id: string) => {
-    try {
-      await api.approveReview(id, 'session');
-      removeAction(id);
-      setFeedback({ tone: 'success', message: 'Review approved' });
-    } catch {
-      setFeedback({ tone: 'error', message: 'Approve failed' });
-    }
-  }, [removeAction]);
+  const handleApprove = useCallback(
+    async (id: string) => {
+      try {
+        await api.approveReview(id, 'session');
+        removeAction(id);
+        setFeedback({ tone: 'success', message: 'Review approved' });
+      } catch {
+        setFeedback({ tone: 'error', message: 'Approve failed' });
+      }
+    },
+    [removeAction],
+  );
 
-  const handleDeny = useCallback(async (id: string) => {
-    try {
-      await api.denyReview(id);
-      removeAction(id);
-      setFeedback({ tone: 'success', message: 'Review denied' });
-    } catch {
-      setFeedback({ tone: 'error', message: 'Deny failed' });
-    }
-  }, [removeAction]);
+  const handleDeny = useCallback(
+    async (id: string) => {
+      try {
+        await api.denyReview(id);
+        removeAction(id);
+        setFeedback({ tone: 'success', message: 'Review denied' });
+      } catch {
+        setFeedback({ tone: 'error', message: 'Deny failed' });
+      }
+    },
+    [removeAction],
+  );
 
   const riskyCount = useMemo(
-    () => actions.filter((item) => item.risk === 'high' || item.risk === 'critical' || item.status === 'pending').length,
+    () =>
+      actions.filter(
+        (item) => item.risk === 'high' || item.risk === 'critical' || item.status === 'pending',
+      ).length,
     [actions],
   );
   const totalCost = useMemo(() => actions.reduce((sum, item) => sum + item.cost, 0), [actions]);
   const newestPriorityAction = useMemo(
-    () => actions.find((item) => item.status === 'pending')
-      || actions.find((item) => item.status === 'blocked')
-      || actions.find((item) => item.risk === 'critical')
-      || actions.find((item) => item.risk === 'high'),
+    () =>
+      actions.find((item) => item.status === 'pending') ||
+      actions.find((item) => item.status === 'blocked') ||
+      actions.find((item) => item.risk === 'critical') ||
+      actions.find((item) => item.risk === 'high'),
     [actions],
   );
   const filterCounts = useMemo(
     () => ({
       all: actions.length,
       risky: actions.filter((item) => item.risk !== 'safe').length,
-      blocked: actions.filter((item) => item.status === 'blocked' || item.status === 'pending').length,
-      writes: actions.filter((item) => item.type === 'file_write' || item.type === 'file_delete' || item.type === 'file_rename' || item.type === 'command').length,
+      blocked: actions.filter((item) => item.status === 'blocked' || item.status === 'pending')
+        .length,
+      writes: actions.filter(
+        (item) =>
+          item.type === 'file_write' ||
+          item.type === 'file_delete' ||
+          item.type === 'file_rename' ||
+          item.type === 'command',
+      ).length,
       commands: actions.filter((item) => item.type === 'command').length,
     }),
     [actions],
@@ -242,19 +267,18 @@ export function InterceptionPage() {
             : filter === 'blocked'
               ? item.status === 'blocked' || item.status === 'pending'
               : filter === 'writes'
-                ? item.type === 'file_write' || item.type === 'file_delete' || item.type === 'file_rename' || item.type === 'command'
+                ? item.type === 'file_write' ||
+                  item.type === 'file_delete' ||
+                  item.type === 'file_rename' ||
+                  item.type === 'command'
                 : item.type === 'command';
 
       if (!matchesFilter) return false;
       if (!query) return true;
 
-      const searchable = [
-        item.summary,
-        item.toolName,
-        item.type,
-        item.sessionId,
-        ...item.details,
-      ].join(' ').toLowerCase();
+      const searchable = [item.summary, item.toolName, item.type, item.sessionId, ...item.details]
+        .join(' ')
+        .toLowerCase();
 
       return searchable.includes(query);
     });
@@ -274,7 +298,9 @@ export function InterceptionPage() {
         <div className="relative grid gap-4 xl:grid-cols-[1.04fr_0.96fr]">
           <div className="space-y-4">
             <span className="inline-flex items-center gap-2 rounded-full border border-hawk-border-subtle bg-hawk-bg/55 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">
-              <span className={`inline-block h-2 w-2 rounded-full ${liveMode ? 'bg-hawk-green' : 'bg-hawk-text3'}`} />
+              <span
+                className={`inline-block h-2 w-2 rounded-full ${liveMode ? 'bg-hawk-green' : 'bg-hawk-text3'}`}
+              />
               Firewall
             </span>
 
@@ -283,12 +309,15 @@ export function InterceptionPage() {
                 Agent Firewall
               </h1>
               <p className="max-w-3xl text-sm leading-6 text-hawk-text2">
-                Monitor agent actions in real time, flag risky operations, and manage review gates without leaving the dashboard.
+                Monitor agent actions in real time, flag risky operations, and manage review gates
+                without leaving the dashboard.
               </p>
             </div>
 
             <div className="flex flex-wrap gap-2 text-[10px] uppercase tracking-[0.14em]">
-              <span className={`rounded-full border px-2.5 py-1 font-mono ${liveMode ? 'border-hawk-green/25 bg-hawk-green/10 text-hawk-green' : 'border-hawk-border-subtle bg-hawk-bg/55 text-hawk-text3'}`}>
+              <span
+                className={`rounded-full border px-2.5 py-1 font-mono ${liveMode ? 'border-hawk-green/25 bg-hawk-green/10 text-hawk-green' : 'border-hawk-border-subtle bg-hawk-bg/55 text-hawk-text3'}`}
+              >
                 {liveMode ? 'Live monitoring' : 'Feed paused'}
               </span>
               <span className="rounded-full border border-hawk-border-subtle bg-hawk-bg/55 px-2.5 py-1 font-mono text-hawk-text2">
@@ -306,9 +335,7 @@ export function InterceptionPage() {
                     <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-orange">
                       Current hotspot
                     </div>
-                    <p className="mt-2 text-sm text-hawk-text">
-                      {newestPriorityAction.summary}
-                    </p>
+                    <p className="mt-2 text-sm text-hawk-text">{newestPriorityAction.summary}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.14em] text-hawk-text3">
                       <span>{newestPriorityAction.toolName}</span>
                       <span>{shortSessionId(newestPriorityAction.sessionId)}</span>
@@ -316,7 +343,14 @@ export function InterceptionPage() {
                     </div>
                   </div>
                   <button
-                    onClick={() => setFilter(newestPriorityAction.status === 'pending' || newestPriorityAction.status === 'blocked' ? 'blocked' : 'risky')}
+                    onClick={() =>
+                      setFilter(
+                        newestPriorityAction.status === 'pending' ||
+                          newestPriorityAction.status === 'blocked'
+                          ? 'blocked'
+                          : 'risky',
+                      )
+                    }
                     className="shrink-0 rounded-[16px] border border-hawk-orange/30 bg-hawk-orange/10 px-3 py-2 font-mono text-[11px] text-hawk-orange transition-colors hover:bg-hawk-orange/20"
                   >
                     Focus signal
@@ -352,22 +386,46 @@ export function InterceptionPage() {
                     : 'border-hawk-border-subtle bg-hawk-bg/55 text-hawk-text3'
                 }`}
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${liveMode ? 'bg-hawk-green animate-pulse' : 'bg-hawk-text3'}`} />
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${liveMode ? 'bg-hawk-green animate-pulse' : 'bg-hawk-text3'}`}
+                />
                 {liveMode ? 'LIVE' : 'PAUSED'}
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
-              <MetricCard label="Tracked actions" value={String(counts.total)} meta={`${filtered.length} shown`} />
-              <MetricCard label="Blocked" value={String(counts.blocked)} meta="Hard stops" tone="danger" />
-              <MetricCard label="Pending review" value={String(counts.pending)} meta="Needs decision" tone="warning" />
-              <MetricCard label="Risky signals" value={String(riskyCount)} meta={formatCurrency(totalCost)} tone="accent" />
+              <MetricCard
+                label="Tracked actions"
+                value={String(counts.total)}
+                meta={`${filtered.length} shown`}
+              />
+              <MetricCard
+                label="Blocked"
+                value={String(counts.blocked)}
+                meta="Hard stops"
+                tone="danger"
+              />
+              <MetricCard
+                label="Pending review"
+                value={String(counts.pending)}
+                meta="Needs decision"
+                tone="warning"
+              />
+              <MetricCard
+                label="Risky signals"
+                value={String(riskyCount)}
+                meta={formatCurrency(totalCost)}
+                tone="accent"
+              />
             </div>
 
             <div className="flex flex-wrap gap-2">
               <SignalPill label="Search" value={search ? `"${search}"` : 'off'} />
               <SignalPill label="Filter" value={getFilterLabel(filter)} />
-              <SignalPill label="Latest" value={actions[0] ? timeAgo(actions[0].timestamp) : 'idle'} />
+              <SignalPill
+                label="Latest"
+                value={actions[0] ? timeAgo(actions[0].timestamp) : 'idle'}
+              />
             </div>
           </div>
         </div>
@@ -376,9 +434,12 @@ export function InterceptionPage() {
       <section className="rounded-[20px] border border-hawk-border-subtle bg-hawk-surface/70 p-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h2 className="font-display text-base font-semibold text-hawk-text">Threat feed controls</h2>
+            <h2 className="font-display text-base font-semibold text-hawk-text">
+              Threat feed controls
+            </h2>
             <p className="mt-1 text-xs text-hawk-text2">
-              Filter sensitive actions, inspect live sessions, and quickly isolate mutations or shell commands.
+              Filter sensitive actions, inspect live sessions, and quickly isolate mutations or
+              shell commands.
             </p>
           </div>
 
@@ -388,7 +449,7 @@ export function InterceptionPage() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search command, file, rule, session..."
-              className="w-full rounded-[16px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2.5 font-mono text-xs text-hawk-text placeholder:text-hawk-text3 outline-none transition-colors focus:border-hawk-orange/40"
+              className="w-full rounded-[16px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2.5 font-mono text-xs text-hawk-text placeholder:text-hawk-text3 outline-hidden transition-colors focus:border-hawk-orange/40"
             />
           </div>
         </div>
@@ -406,7 +467,9 @@ export function InterceptionPage() {
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-hawk-text3">Sort</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-hawk-text3">
+            Sort
+          </span>
           {(['latest', 'risk', 'type', 'session'] as const).map((item) => (
             <FilterChip
               key={item}
@@ -426,7 +489,8 @@ export function InterceptionPage() {
             <div>
               <h2 className="font-display text-base font-semibold text-hawk-text">Threat feed</h2>
               <p className="text-xs text-hawk-text2">
-                Stream of actions observed by the firewall, with risk context and review gate decisions.
+                Stream of actions observed by the firewall, with risk context and review gate
+                decisions.
               </p>
             </div>
             <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
@@ -434,13 +498,15 @@ export function InterceptionPage() {
             </span>
           </div>
           {feedback && (
-            <div className={`mt-3 rounded-[14px] border px-3 py-2 font-mono text-[11px] ${
-              feedback.tone === 'error'
-                ? 'border-red-400/20 bg-red-400/8 text-red-400'
-                : feedback.tone === 'success'
-                  ? 'border-hawk-green/20 bg-hawk-green/8 text-hawk-green'
-                  : 'border-hawk-orange/20 bg-hawk-orange/8 text-hawk-orange'
-            }`}>
+            <div
+              className={`mt-3 rounded-[14px] border px-3 py-2 font-mono text-[11px] ${
+                feedback.tone === 'error'
+                  ? 'border-red-400/20 bg-red-400/8 text-red-400'
+                  : feedback.tone === 'success'
+                    ? 'border-hawk-green/20 bg-hawk-green/8 text-hawk-green'
+                    : 'border-hawk-orange/20 bg-hawk-orange/8 text-hawk-orange'
+              }`}
+            >
               {feedback.message}
             </div>
           )}
@@ -480,7 +546,11 @@ function EmptyState({ filter, search }: { filter: FilterKey; search: string }) {
         {search ? '\u2315' : filter === 'all' ? '\u26A1' : '\u2714'}
       </div>
       <p className="font-display text-base font-semibold text-hawk-text">
-        {search ? 'No matching signals' : filter === 'all' ? 'Firewall standing by' : `No ${getFilterLabel(filter).toLowerCase()} yet`}
+        {search
+          ? 'No matching signals'
+          : filter === 'all'
+            ? 'Firewall standing by'
+            : `No ${getFilterLabel(filter).toLowerCase()} yet`}
       </p>
       <p className="mt-2 font-mono text-xs text-hawk-text3">
         {search
@@ -515,7 +585,9 @@ function MetricCard({
 
   return (
     <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-bg/50 px-2.5 py-2">
-      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">{label}</div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
+        {label}
+      </div>
       <div className={`mt-1 font-mono text-sm font-semibold ${toneClass}`}>{value}</div>
       <div className="mt-1 text-[11px] text-hawk-text3">{meta}</div>
     </div>
@@ -555,7 +627,9 @@ function FilterChip({
     >
       <span>{label}</span>
       {!hideCount && (
-        <span className={`rounded-full px-1.5 py-0.5 text-[9px] ${active ? 'bg-hawk-orange/10 text-hawk-orange' : 'bg-hawk-surface2 text-hawk-text2'}`}>
+        <span
+          className={`rounded-full px-1.5 py-0.5 text-[9px] ${active ? 'bg-hawk-orange/10 text-hawk-orange' : 'bg-hawk-surface2 text-hawk-text2'}`}
+        >
           {count}
         </span>
       )}
@@ -577,7 +651,8 @@ function ActionRow({
   onDeny?: () => void;
 }) {
   const isBlocked = item.status === 'blocked' || item.status === 'pending';
-  const isElevated = isBlocked || item.risk === 'high' || item.risk === 'critical' || item.status === 'warned';
+  const isElevated =
+    isBlocked || item.risk === 'high' || item.risk === 'critical' || item.status === 'warned';
   const statusInfo = STATUS_BADGE[item.status];
   const icon = TYPE_ICONS[item.type] || '\u2022';
   const highlights = getActionHighlights(item.raw);
@@ -611,10 +686,14 @@ function ActionRow({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <div className="flex items-center pt-1">
-              <span className={`inline-block h-2 w-2 rounded-full ${RISK_DOT[item.risk]} ${item.risk === 'critical' ? 'animate-pulse' : ''}`} />
+              <span
+                className={`inline-block h-2 w-2 rounded-full ${RISK_DOT[item.risk]} ${item.risk === 'critical' ? 'animate-pulse' : ''}`}
+              />
             </div>
 
-            <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl border ${iconTone}`}>
+            <div
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl border ${iconTone}`}
+            >
               <span className="font-mono text-[11px]">{icon}</span>
             </div>
 
@@ -624,20 +703,22 @@ function ActionRow({
                   {item.toolName}
                 </span>
                 {item.risk !== 'safe' && (
-                  <span className={`rounded-full border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] ${RISK_BADGE[item.risk]}`}>
+                  <span
+                    className={`rounded-full border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] ${RISK_BADGE[item.risk]}`}
+                  >
                     {item.risk}
                   </span>
                 )}
                 {item.status !== 'allowed' && (
-                  <span className={`rounded-full px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] ${statusInfo.cls}`}>
+                  <span
+                    className={`rounded-full px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] ${statusInfo.cls}`}
+                  >
                     {statusInfo.label}
                   </span>
                 )}
               </div>
 
-              <div className="mt-1.5 text-sm leading-5 text-hawk-text">
-                {item.summary}
-              </div>
+              <div className="mt-1.5 text-sm leading-5 text-hawk-text">{item.summary}</div>
 
               <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-hawk-text3">
                 <span>{item.type.replaceAll('_', ' ')}</span>
@@ -674,7 +755,9 @@ function ActionRow({
           <div className="grid gap-2.5 xl:grid-cols-[1.12fr_0.88fr]">
             <div className="space-y-2.5">
               <div className="rounded-[14px] border border-hawk-border-subtle bg-hawk-bg/45 p-2.5">
-                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">Impact notes</div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
+                  Impact notes
+                </div>
                 {item.details.length > 0 ? (
                   <div className="mt-2 space-y-1.5">
                     {item.details.map((detail, index) => (
@@ -706,7 +789,9 @@ function ActionRow({
 
             <div className="space-y-3">
               <div className="rounded-[14px] border border-hawk-border-subtle bg-hawk-bg/45 p-2.5">
-                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">Session context</div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
+                  Session context
+                </div>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-xs text-hawk-text">
                     {truncateMiddle(item.sessionId || 'unknown', 28)}
@@ -736,19 +821,27 @@ function ActionRow({
 
               {item.status === 'pending' && (
                 <div className="rounded-[14px] border border-yellow-400/20 bg-yellow-400/5 p-2.5">
-                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-yellow-400">Review gate</div>
+                  <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-yellow-400">
+                    Review gate
+                  </div>
                   <p className="mt-2 text-xs text-hawk-text2">
                     This action is waiting for an explicit decision before the session can continue.
                   </p>
                   <div className="mt-3 flex gap-2">
                     <button
-                      onClick={(event) => { event.stopPropagation(); onApprove?.(); }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onApprove?.();
+                      }}
                       className="rounded-[14px] border border-hawk-green/30 bg-hawk-green/10 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-hawk-green hover:bg-hawk-green/20"
                     >
                       Approve
                     </button>
                     <button
-                      onClick={(event) => { event.stopPropagation(); onDeny?.(); }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onDeny?.();
+                      }}
                       className="rounded-[14px] border border-red-400/30 bg-red-400/10 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-red-400 hover:bg-red-400/20"
                     >
                       Deny

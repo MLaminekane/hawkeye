@@ -1,4 +1,12 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Link } from 'react-router-dom';
 import { api, hawkeyeWs, type GlobalStatsData, type SessionData } from '../../api';
 
@@ -54,7 +62,9 @@ export function SessionsPage() {
   const [sessionLimit, setSessionLimit] = useState(INITIAL_LIMIT);
   const [liveNow, setLiveNow] = useState(Date.now());
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(
+    null,
+  );
 
   const deferredSearch = useDeferredValue(search.trim().toLowerCase());
   const refreshTimeoutRef = useRef<number | null>(null);
@@ -229,7 +239,17 @@ export function SessionsPage() {
 
       return sortDir === 'asc' ? comparison : -comparison;
     });
-  }, [sessions, statusFilter, deferredSearch, dateFrom, dateTo, driftMin, driftMax, sortKey, sortDir]);
+  }, [
+    sessions,
+    statusFilter,
+    deferredSearch,
+    dateFrom,
+    dateTo,
+    driftMin,
+    driftMax,
+    sortKey,
+    sortDir,
+  ]);
 
   const activeFilterCount = [
     statusFilter !== 'all',
@@ -244,7 +264,8 @@ export function SessionsPage() {
     const totalSessions = stats?.total_sessions ?? sessions.length;
     const activeSessions =
       stats?.active_sessions ??
-      sessions.filter((session) => session.status === 'recording' || session.status === 'paused').length;
+      sessions.filter((session) => session.status === 'recording' || session.status === 'paused')
+        .length;
     const totalCost =
       stats?.total_cost_usd ?? sessions.reduce((sum, session) => sum + session.total_cost_usd, 0);
     const averageDrift = (() => {
@@ -285,7 +306,8 @@ export function SessionsPage() {
   );
 
   const priciestSession = useMemo(
-    () => [...sessions].sort((left, right) => right.total_cost_usd - left.total_cost_usd)[0] || null,
+    () =>
+      [...sessions].sort((left, right) => right.total_cost_usd - left.total_cost_usd)[0] || null,
     [sessions],
   );
 
@@ -309,7 +331,11 @@ export function SessionsPage() {
   const handleDelete = useCallback(
     async (sessionId: string) => {
       if (deletingId) return;
-      if (!window.confirm(`Delete session ${sessionId.slice(0, 8)}? This removes its events and derived data.`)) {
+      if (
+        !window.confirm(
+          `Delete session ${sessionId.slice(0, 8)}? This removes its events and derived data.`,
+        )
+      ) {
         return;
       }
 
@@ -344,7 +370,8 @@ export function SessionsPage() {
         </div>
         <h2 className="mt-4 font-display text-2xl font-semibold text-hawk-text">No sessions yet</h2>
         <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-hawk-text2">
-          Start recording an AI agent session and this page will turn into your timeline, scoreboard, and investigation surface.
+          Start recording an AI agent session and this page will turn into your timeline,
+          scoreboard, and investigation surface.
         </p>
         <code className="mt-6 inline-flex rounded-2xl border border-hawk-border-subtle bg-hawk-bg/70 px-4 py-3 font-mono text-sm text-hawk-orange">
           hawkeye record -o "your objective" -- agent-command
@@ -364,7 +391,9 @@ export function SessionsPage() {
         <div className="relative grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
           <div className="space-y-4">
             <div className="inline-flex items-center gap-2 rounded-full border border-hawk-border-subtle bg-hawk-bg/55 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">
-              <span className={`inline-block h-2 w-2 rounded-full ${overview.activeSessions > 0 ? 'bg-hawk-orange' : 'bg-hawk-text3'}`} />
+              <span
+                className={`inline-block h-2 w-2 rounded-full ${overview.activeSessions > 0 ? 'bg-hawk-orange' : 'bg-hawk-text3'}`}
+              />
               Session Observatory
             </div>
 
@@ -373,15 +402,35 @@ export function SessionsPage() {
                 Review recent runs, jump into the right session fast, and keep the list clean.
               </h1>
               <p className="mt-2 max-w-xl text-sm leading-6 text-hawk-text2">
-                Live updates are throttled, running durations stay fresh, and older sessions can be removed directly from the board.
+                Live updates are throttled, running durations stay fresh, and older sessions can be
+                removed directly from the board.
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-              <OverviewCard label="Sessions" value={String(overview.totalSessions)} hint={`${loadedTotal} loaded`} toneClass="text-hawk-orange" />
-              <OverviewCard label="Live now" value={String(overview.activeSessions)} hint="Recording or paused" />
-              <OverviewCard label="Total cost" value={formatMoney(overview.totalCost)} hint="Across all tracked runs" toneClass="text-amber-400" />
-              <OverviewCard label="Avg drift" value={`${Math.round(overview.averageDrift)}/100`} hint={getDriftLabel(overview.averageDrift)} toneClass={getDriftTextClass(overview.averageDrift)} />
+              <OverviewCard
+                label="Sessions"
+                value={String(overview.totalSessions)}
+                hint={`${loadedTotal} loaded`}
+                toneClass="text-hawk-orange"
+              />
+              <OverviewCard
+                label="Live now"
+                value={String(overview.activeSessions)}
+                hint="Recording or paused"
+              />
+              <OverviewCard
+                label="Total cost"
+                value={formatMoney(overview.totalCost)}
+                hint="Across all tracked runs"
+                toneClass="text-amber-400"
+              />
+              <OverviewCard
+                label="Avg drift"
+                value={`${Math.round(overview.averageDrift)}/100`}
+                hint={getDriftLabel(overview.averageDrift)}
+                toneClass={getDriftTextClass(overview.averageDrift)}
+              />
             </div>
           </div>
 
@@ -408,7 +457,9 @@ export function SessionsPage() {
               />
               <InsightCard
                 title="Most expensive run"
-                headline={priciestSession ? formatMoney(priciestSession.total_cost_usd) : formatMoney(0)}
+                headline={
+                  priciestSession ? formatMoney(priciestSession.total_cost_usd) : formatMoney(0)
+                }
                 detail={priciestSession ? priciestSession.objective : 'No spend recorded yet'}
                 toneClass="text-amber-400"
                 session={priciestSession}
@@ -444,7 +495,7 @@ export function SessionsPage() {
                 placeholder="Search objective, agent, model, branch, or session id"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                className="w-full rounded-[18px] border border-hawk-border-subtle bg-hawk-surface px-4 py-2.5 pl-11 text-sm text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-none"
+                className="w-full rounded-[18px] border border-hawk-border-subtle bg-hawk-surface px-4 py-2.5 pl-11 text-sm text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-hidden"
               />
               <svg
                 width="16"
@@ -474,7 +525,8 @@ export function SessionsPage() {
                         : 'border-hawk-border-subtle bg-hawk-bg/55 text-hawk-text3 hover:border-hawk-border hover:text-hawk-text'
                     }`}
                   >
-                    {option.label} <span className="ml-1 text-hawk-text2">{statusCounts[option.id]}</span>
+                    {option.label}{' '}
+                    <span className="ml-1 text-hawk-text2">{statusCounts[option.id]}</span>
                   </button>
                 );
               })}
@@ -535,7 +587,7 @@ export function SessionsPage() {
                   type="date"
                   value={dateFrom}
                   onChange={(event) => setDateFrom(event.target.value)}
-                  className="w-full rounded-2xl border border-hawk-border-subtle bg-hawk-surface/55 px-3 py-2 text-sm text-hawk-text outline-none focus:border-hawk-orange/50"
+                  className="w-full rounded-2xl border border-hawk-border-subtle bg-hawk-surface/55 px-3 py-2 text-sm text-hawk-text outline-hidden focus:border-hawk-orange/50"
                 />
               </FilterField>
               <FilterField label="To">
@@ -543,7 +595,7 @@ export function SessionsPage() {
                   type="date"
                   value={dateTo}
                   onChange={(event) => setDateTo(event.target.value)}
-                  className="w-full rounded-2xl border border-hawk-border-subtle bg-hawk-surface/55 px-3 py-2 text-sm text-hawk-text outline-none focus:border-hawk-orange/50"
+                  className="w-full rounded-2xl border border-hawk-border-subtle bg-hawk-surface/55 px-3 py-2 text-sm text-hawk-text outline-hidden focus:border-hawk-orange/50"
                 />
               </FilterField>
               <FilterField label="Drift Min">
@@ -554,7 +606,7 @@ export function SessionsPage() {
                   placeholder="0"
                   value={driftMin}
                   onChange={(event) => setDriftMin(event.target.value)}
-                  className="w-full rounded-2xl border border-hawk-border-subtle bg-hawk-surface/55 px-3 py-2 text-sm text-hawk-text outline-none focus:border-hawk-orange/50"
+                  className="w-full rounded-2xl border border-hawk-border-subtle bg-hawk-surface/55 px-3 py-2 text-sm text-hawk-text outline-hidden focus:border-hawk-orange/50"
                 />
               </FilterField>
               <FilterField label="Drift Max">
@@ -565,7 +617,7 @@ export function SessionsPage() {
                   placeholder="100"
                   value={driftMax}
                   onChange={(event) => setDriftMax(event.target.value)}
-                  className="w-full rounded-2xl border border-hawk-border-subtle bg-hawk-surface/55 px-3 py-2 text-sm text-hawk-text outline-none focus:border-hawk-orange/50"
+                  className="w-full rounded-2xl border border-hawk-border-subtle bg-hawk-surface/55 px-3 py-2 text-sm text-hawk-text outline-hidden focus:border-hawk-orange/50"
                 />
               </FilterField>
             </div>
@@ -573,7 +625,8 @@ export function SessionsPage() {
 
           <div className="flex flex-wrap items-center gap-3 text-sm text-hawk-text2">
             <span>
-              Showing <span className="font-semibold text-hawk-text">{filteredSessions.length}</span> of{' '}
+              Showing{' '}
+              <span className="font-semibold text-hawk-text">{filteredSessions.length}</span> of{' '}
               <span className="font-semibold text-hawk-text">{loadedTotal}</span> loaded sessions
             </span>
             <span className="hidden h-1 w-1 rounded-full bg-hawk-border sm:inline-block" />
@@ -583,7 +636,9 @@ export function SessionsPage() {
             {activeFilterCount > 0 && (
               <>
                 <span className="hidden h-1 w-1 rounded-full bg-hawk-border sm:inline-block" />
-                <span>{activeFilterCount} filter{activeFilterCount === 1 ? '' : 's'} active</span>
+                <span>
+                  {activeFilterCount} filter{activeFilterCount === 1 ? '' : 's'} active
+                </span>
               </>
             )}
             {refreshing && (
@@ -595,11 +650,13 @@ export function SessionsPage() {
           </div>
 
           {feedback && (
-            <div className={`rounded-[14px] border px-3 py-2 font-mono text-[11px] ${
-              feedback.tone === 'error'
-                ? 'border-red-400/20 bg-red-400/8 text-red-400'
-                : 'border-hawk-green/20 bg-hawk-green/8 text-hawk-green'
-            }`}>
+            <div
+              className={`rounded-[14px] border px-3 py-2 font-mono text-[11px] ${
+                feedback.tone === 'error'
+                  ? 'border-red-400/20 bg-red-400/8 text-red-400'
+                  : 'border-hawk-green/20 bg-hawk-green/8 text-hawk-green'
+              }`}
+            >
               {feedback.message}
             </div>
           )}
@@ -608,9 +665,12 @@ export function SessionsPage() {
 
       {filteredSessions.length === 0 ? (
         <div className="rounded-[24px] border border-hawk-border-subtle bg-hawk-surface/55 px-6 py-16 text-center">
-          <h2 className="font-display text-2xl font-semibold text-hawk-text">No sessions match the current view</h2>
+          <h2 className="font-display text-2xl font-semibold text-hawk-text">
+            No sessions match the current view
+          </h2>
           <p className="mt-2 text-sm leading-6 text-hawk-text2">
-            Try a broader search, reset the filters, or switch back to the latest sort to widen the list again.
+            Try a broader search, reset the filters, or switch back to the latest sort to widen the
+            list again.
           </p>
           <button
             type="button"
@@ -664,7 +724,9 @@ function OverviewCard({
 }) {
   return (
     <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-bg/55 p-3">
-      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">{label}</div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">
+        {label}
+      </div>
       <div className={`mt-1 font-display text-lg font-semibold ${toneClass}`}>{value}</div>
       <div className="mt-1 text-xs text-hawk-text2">{hint}</div>
     </div>
@@ -686,14 +748,20 @@ function InsightCard({
 }) {
   const body = (
     <>
-      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">{title}</div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">
+        {title}
+      </div>
       <div className={`mt-1 text-sm font-semibold ${toneClass}`}>{headline}</div>
       <div className="mt-1 text-xs leading-5 text-hawk-text2">{detail}</div>
     </>
   );
 
   if (!session) {
-    return <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-surface/55 p-3">{body}</div>;
+    return (
+      <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-surface/55 p-3">
+        {body}
+      </div>
+    );
   }
 
   return (
@@ -706,16 +774,12 @@ function InsightCard({
   );
 }
 
-function FilterField({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
+function FilterField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="space-y-2">
-      <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">{label}</span>
+      <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">
+        {label}
+      </span>
       {children}
     </label>
   );
@@ -743,7 +807,9 @@ function SessionCard({
       <div className="flex items-start justify-between gap-3 border-b border-hawk-border-subtle px-3 py-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] ${statusTone.badgeClass}`}>
+            <span
+              className={`rounded-full border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] ${statusTone.badgeClass}`}
+            >
               {session.status === 'recording' ? 'Live' : session.status}
             </span>
             <span className="rounded-full border border-hawk-border-subtle bg-hawk-bg/55 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
@@ -801,7 +867,11 @@ function SessionCard({
             value={formatDuration(session.started_at, session.ended_at, now)}
             hint={session.status === 'recording' ? 'Still running' : 'Run length'}
           />
-          <SessionMetric label="Actions" value={String(session.total_actions)} hint="Recorded operations" />
+          <SessionMetric
+            label="Actions"
+            value={String(session.total_actions)}
+            hint="Recorded operations"
+          />
           <SessionMetric
             label="Cost"
             value={formatMoney(session.total_cost_usd)}
@@ -811,7 +881,9 @@ function SessionCard({
         </div>
 
         <div className="mt-3 flex items-center justify-between border-t border-hawk-border-subtle pt-3">
-          <span className={`rounded-full border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] ${driftTone.badgeClass}`}>
+          <span
+            className={`rounded-full border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] ${driftTone.badgeClass}`}
+          >
             {driftScore !== null ? `Drift ${driftScore}` : 'No drift signal'}
           </span>
           <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-hawk-text3 transition-colors group-hover:text-hawk-text">
@@ -836,7 +908,9 @@ function SessionMetric({
 }) {
   return (
     <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-bg/45 p-2">
-      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">{label}</div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
+        {label}
+      </div>
       <div className={`mt-1 text-sm font-semibold ${toneClass}`}>{value}</div>
       <div className="mt-1 text-[11px] text-hawk-text2">{hint}</div>
     </div>

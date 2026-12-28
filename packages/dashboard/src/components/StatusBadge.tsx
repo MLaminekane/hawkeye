@@ -11,5 +11,9 @@ export function StatusBadge({ status }: StatusBadgeProps) {
 
   const { color, label } = config[status] ?? { color: 'text-hawk-text3', label: '?' };
 
-  return <span className={`font-mono text-xs ${color}`}>{label} {status}</span>;
+  return (
+    <span className={`font-mono text-xs ${color}`}>
+      {label} {status}
+    </span>
+  );
 }

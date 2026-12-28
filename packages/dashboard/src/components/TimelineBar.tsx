@@ -23,7 +23,11 @@ function getDriftColor(score: number): string {
 function formatTimestamp(ts: string): string {
   try {
     const d = new Date(ts);
-    return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return d.toLocaleTimeString(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
   } catch {
     return ts;
   }
@@ -184,35 +188,29 @@ export function TimelineBar({
     [onSeek],
   );
 
-  const handleContextMenu = useCallback(
-    (index: number, e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const container = containerRef.current;
-      if (!container) return;
-      const rect = container.getBoundingClientRect();
-      setContextMenu({
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-        eventIndex: index,
-      });
-    },
-    [],
-  );
+  const handleContextMenu = useCallback((index: number, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const container = containerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    setContextMenu({
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+      eventIndex: index,
+    });
+  }, []);
 
-  const handleDotEnter = useCallback(
-    (index: number, e: React.MouseEvent) => {
-      setHoveredIndex(index);
-      const container = containerRef.current;
-      if (!container) return;
-      const rect = container.getBoundingClientRect();
-      setTooltipPos({
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-      });
-    },
-    [],
-  );
+  const handleDotEnter = useCallback((index: number, e: React.MouseEvent) => {
+    setHoveredIndex(index);
+    const container = containerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    setTooltipPos({
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    });
+  }, []);
 
   const handleDotLeave = useCallback(() => {
     setHoveredIndex(null);
@@ -329,19 +327,19 @@ export function TimelineBar({
             strokeWidth={2}
             opacity={0.85}
           />
-          <polygon
-            points={`${currentX - 5},0 ${currentX + 5},0 ${currentX},7`}
-            fill="#ff5f1f"
-          />
+          <polygon points={`${currentX - 5},0 ${currentX + 5},0 ${currentX},7`} fill="#ff5f1f" />
         </svg>
       </div>
 
       {/* Tooltip */}
       {hoveredIndex != null && tooltipPos && events[hoveredIndex] && (
         <div
-          className="absolute z-50 pointer-events-none px-2.5 py-1.5 rounded border border-hawk-border bg-hawk-surface2 shadow-lg font-mono text-[11px] leading-tight"
+          className="absolute z-50 pointer-events-none px-2.5 py-1.5 rounded-sm border border-hawk-border bg-hawk-surface2 shadow-lg font-mono text-[11px] leading-tight"
           style={{
-            left: Math.max(4, Math.min(tooltipPos.x - 8, (containerRef.current?.clientWidth ?? 300) - 230)),
+            left: Math.max(
+              4,
+              Math.min(tooltipPos.x - 8, (containerRef.current?.clientWidth ?? 300) - 230),
+            ),
             top: tooltipPos.y - 64,
             maxWidth: 220,
           }}
@@ -356,7 +354,9 @@ export function TimelineBar({
             </span>
           </div>
           <div className="text-hawk-text3 truncate">{getEventSummary(events[hoveredIndex])}</div>
-          <div className="text-hawk-text3 mt-0.5">{formatTimestamp(events[hoveredIndex].timestamp)}</div>
+          <div className="text-hawk-text3 mt-0.5">
+            {formatTimestamp(events[hoveredIndex].timestamp)}
+          </div>
           {events[hoveredIndex].drift_score != null && (
             <div className="mt-0.5">
               <span className="text-hawk-text3">Drift: </span>
@@ -371,9 +371,12 @@ export function TimelineBar({
       {/* Context menu */}
       {contextMenu && (
         <div
-          className="absolute z-[60] rounded border border-hawk-border bg-hawk-surface2 shadow-xl py-1 min-w-[180px] font-mono text-xs"
+          className="absolute z-[60] rounded-sm border border-hawk-border bg-hawk-surface2 shadow-xl py-1 min-w-[180px] font-mono text-xs"
           style={{
-            left: Math.max(0, Math.min(contextMenu.x, (containerRef.current?.clientWidth ?? 300) - 190)),
+            left: Math.max(
+              0,
+              Math.min(contextMenu.x, (containerRef.current?.clientWidth ?? 300) - 190),
+            ),
             top: Math.max(0, contextMenu.y),
           }}
           onClick={(e) => e.stopPropagation()}

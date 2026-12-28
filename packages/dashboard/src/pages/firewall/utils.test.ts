@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EventData } from '../../api';
-import {
-  buildInitialActionFeed,
-  parseEventToAction,
-  sortActions,
-  type ActionItem,
-} from './utils';
+import { buildInitialActionFeed, parseEventToAction, sortActions, type ActionItem } from './utils';
 
 function makeEvent(overrides: Partial<EventData> = {}): EventData {
   return {
@@ -33,7 +28,10 @@ describe('interception utils', () => {
   });
 
   it('merges recent actions, blocks, and pending reviews without duplicates', () => {
-    const block = makeEvent({ type: 'guardrail_block', data: JSON.stringify({ description: 'blocked' }) });
+    const block = makeEvent({
+      type: 'guardrail_block',
+      data: JSON.stringify({ description: 'blocked' }),
+    });
     const feed = buildInitialActionFeed({
       recentActions: [{ ...block, risk: 'critical' }],
       blocks: [block],

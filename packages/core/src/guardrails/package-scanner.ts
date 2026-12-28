@@ -19,7 +19,13 @@ const logger = new Logger('package-scanner');
 export interface ScanTarget {
   name: string;
   version: string;
-  source: 'package.json' | 'package-lock.json' | 'pnpm-lock.yaml' | 'yarn.lock' | 'node_modules' | 'command';
+  source:
+    | 'package.json'
+    | 'package-lock.json'
+    | 'pnpm-lock.yaml'
+    | 'yarn.lock'
+    | 'node_modules'
+    | 'command';
 }
 
 export interface PackageScanResult {
@@ -48,7 +54,9 @@ function readPackageJson(dir: string): ScanTarget[] {
 
     for (const [name, versionSpec] of Object.entries(allDeps)) {
       // Extract exact version from spec (^1.14.1 → 1.14.1, ~2.0.0 → 2.0.0)
-      const version = String(versionSpec).replace(/^[\^~>=<\s]+/, '').split(' ')[0];
+      const version = String(versionSpec)
+        .replace(/^[\^~>=<\s]+/, '')
+        .split(' ')[0];
       targets.push({ name, version, source: 'package.json' });
     }
   } catch {
@@ -118,9 +126,7 @@ function readPnpmLock(dir: string): ScanTarget[] {
 
     // Match patterns like: /axios@1.14.1: or axios@1.14.1(...)
     // pnpm v9: entries like  'axios@1.14.1':
-    const patterns = [
-      /['"]?\/?([^@\s'"]+)@(\d+\.\d+\.\d+[^'"\s:(]*)/g,
-    ];
+    const patterns = [/['"]?\/?([^@\s'"]+)@(\d+\.\d+\.\d+[^'"\s:(]*)/g];
 
     const seen = new Set<string>();
     for (const pattern of patterns) {
@@ -197,8 +203,23 @@ export function parseInstallCommand(command: string): ScanTarget[] {
     // Skip flags
     if (arg.startsWith('-')) {
       // Skip flag values for flags that take them
-      if (['--save-dev', '--save-peer', '--save-optional', '-D', '-P', '-O', '-E', '--exact'].includes(arg)) continue;
-      if (arg === '--registry' || arg === '--cache') { i++; continue; }
+      if (
+        [
+          '--save-dev',
+          '--save-peer',
+          '--save-optional',
+          '-D',
+          '-P',
+          '-O',
+          '-E',
+          '--exact',
+        ].includes(arg)
+      )
+        continue;
+      if (arg === '--registry' || arg === '--cache') {
+        i++;
+        continue;
+      }
       continue;
     }
 
@@ -244,7 +265,9 @@ function scanNodeModulesHashes(dir: string, db: IocDatabase): IocMatch[] {
             if (!se.isDirectory()) continue;
             checkModuleIntegrity(join(scopeDir, se.name), db, matches);
           }
-        } catch { continue; }
+        } catch {
+          continue;
+        }
       } else {
         checkModuleIntegrity(join(nmDir, entry.name), db, matches);
       }
@@ -256,11 +279,7 @@ function scanNodeModulesHashes(dir: string, db: IocDatabase): IocMatch[] {
   return matches;
 }
 
-function checkModuleIntegrity(
-  modulePath: string,
-  db: IocDatabase,
-  matches: IocMatch[],
-): void {
+function checkModuleIntegrity(modulePath: string, db: IocDatabase, matches: IocMatch[]): void {
   const pkgJsonPath = join(modulePath, 'package.json');
   if (!existsSync(pkgJsonPath)) return;
 
@@ -286,7 +305,9 @@ function checkModuleIntegrity(
         }
       }
     }
-  } catch { /* ignore unreadable package.json */ }
+  } catch {
+    /* ignore unreadable package.json */
+  }
 }
 
 /**
@@ -356,7 +377,8 @@ export function scanPackages(
   if (threats.length === 0) {
     summary = `Scanned ${uniqueTargets.length} packages in ${duration}ms — no known threats found.`;
   } else {
-    summary = `THREAT DETECTED: ${threats.length} IOC match(es) in ${uniqueTargets.length} packages (${critical} critical, ${high} high). ` +
+    summary =
+      `THREAT DETECTED: ${threats.length} IOC match(es) in ${uniqueTargets.length} packages (${critical} critical, ${high} high). ` +
       threats.map((t) => `[${t.severity.toUpperCase()}] ${t.indicator}`).join('; ');
   }
 

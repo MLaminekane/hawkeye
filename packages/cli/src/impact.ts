@@ -104,16 +104,25 @@ function expandPath(p: string): string {
 // Sensitive file patterns that increase risk
 export const SENSITIVE_PATTERNS = [
   /\.env($|\.)/,
-  /\.pem$/, /\.key$/, /\.p12$/, /\.pfx$/,
-  /id_rsa/, /id_ed25519/, /\.ssh\//,
-  /\.credentials/, /\.secret/,
+  /\.pem$/,
+  /\.key$/,
+  /\.p12$/,
+  /\.pfx$/,
+  /id_rsa/,
+  /id_ed25519/,
+  /\.ssh\//,
+  /\.credentials/,
+  /\.secret/,
   /config\.(json|ya?ml|toml)$/,
-  /docker-compose/, /Dockerfile/,
+  /docker-compose/,
+  /Dockerfile/,
   /\.github\/workflows/,
   /migrations?\//,
   /schema\.(sql|prisma|graphql)$/,
-  /package\.json$/, /package-lock\.json$/,
-  /Cargo\.lock$/, /go\.sum$/,
+  /package\.json$/,
+  /package-lock\.json$/,
+  /Cargo\.lock$/,
+  /go\.sum$/,
 ];
 
 export function isSensitiveFile(filePath: string): boolean {
@@ -240,7 +249,9 @@ function analyzeGitForce(match: RegExpMatchArray, fullCmd: string): ImpactPrevie
 
     const filesChanged = git('diff', '--name-only');
     const stagedFiles = git('diff', '--cached', '--name-only');
-    const allFiles = new Set([...filesChanged.split('\n'), ...stagedFiles.split('\n')].filter(Boolean));
+    const allFiles = new Set(
+      [...filesChanged.split('\n'), ...stagedFiles.split('\n')].filter(Boolean),
+    );
 
     return {
       risk: allFiles.size > 0 ? 'critical' : 'low',
@@ -391,7 +402,8 @@ const BASH_PATTERNS: CommandPattern[] = [
   },
   // Git destructive operations
   {
-    regex: /\bgit\s+(?:push\s+.*--force|push\s+-f|reset\s+--hard|clean\s+-[fd]*f|rebase\s+-i|branch\s+-D)/,
+    regex:
+      /\bgit\s+(?:push\s+.*--force|push\s+-f|reset\s+--hard|clean\s+-[fd]*f|rebase\s+-i|branch\s+-D)/,
     analyze: analyzeGitForce,
   },
   // Database destructive
@@ -458,7 +470,9 @@ function analyzeFileWrite(filePath: string, content?: string): ImpactPreview {
     const existingLines = countLines(expanded);
     const existingSize = statSync(expanded).size;
     affectedLines = existingLines;
-    details.push(`Overwrites existing file (${existingLines} lines, ${(existingSize / 1024).toFixed(1)}KB)`);
+    details.push(
+      `Overwrites existing file (${existingLines} lines, ${(existingSize / 1024).toFixed(1)}KB)`,
+    );
     risk = 'medium';
 
     if (isGitTracked(expanded)) {
@@ -503,11 +517,7 @@ function analyzeFileWrite(filePath: string, content?: string): ImpactPreview {
   };
 }
 
-function analyzeFileEdit(
-  filePath: string,
-  oldString?: string,
-  newString?: string,
-): ImpactPreview {
+function analyzeFileEdit(filePath: string, oldString?: string, newString?: string): ImpactPreview {
   const expanded = expandPath(filePath);
   const details: string[] = [];
   let risk: RiskLevel = 'low';
@@ -532,7 +542,9 @@ function analyzeFileEdit(
   const percentAffected = totalLines > 0 ? Math.round((linesRemoved / totalLines) * 100) : 0;
 
   details.push(`File has ${totalLines} lines`);
-  details.push(`Replaces ${linesRemoved} line${linesRemoved !== 1 ? 's' : ''} with ${linesAdded} line${linesAdded !== 1 ? 's' : ''} (${percentAffected}% of file)`);
+  details.push(
+    `Replaces ${linesRemoved} line${linesRemoved !== 1 ? 's' : ''} with ${linesAdded} line${linesAdded !== 1 ? 's' : ''} (${percentAffected}% of file)`,
+  );
 
   if (percentAffected > 50) {
     risk = 'high';
@@ -643,10 +655,10 @@ export function analyzeImpact(
 // ── Formatted Output ──
 
 const RISK_ICONS: Record<RiskLevel, string> = {
-  low: '\x1b[32m◉\x1b[0m',       // green
-  medium: '\x1b[33m◉\x1b[0m',    // yellow
+  low: '\x1b[32m◉\x1b[0m', // green
+  medium: '\x1b[33m◉\x1b[0m', // yellow
   high: '\x1b[38;5;208m◉\x1b[0m', // orange
-  critical: '\x1b[31m◉\x1b[0m',  // red
+  critical: '\x1b[31m◉\x1b[0m', // red
 };
 
 const RISK_LABELS: Record<RiskLevel, string> = {
@@ -658,7 +670,9 @@ const RISK_LABELS: Record<RiskLevel, string> = {
 
 export function formatImpactPreview(impact: ImpactPreview): string {
   const lines: string[] = [];
-  lines.push(`${RISK_ICONS[impact.risk]}  \x1b[1m[hawkeye] Impact Preview\x1b[0m  risk: ${RISK_LABELS[impact.risk]}`);
+  lines.push(
+    `${RISK_ICONS[impact.risk]}  \x1b[1m[hawkeye] Impact Preview\x1b[0m  risk: ${RISK_LABELS[impact.risk]}`,
+  );
   lines.push(`   ${impact.summary}`);
   for (const detail of impact.details) {
     lines.push(`   · ${detail}`);

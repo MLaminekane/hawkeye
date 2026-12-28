@@ -48,10 +48,7 @@ function flagFromScore(score: number): DriftFlag {
   return 'critical';
 }
 
-export function scoreHeuristic(
-  events: TraceEvent[],
-  context: ScoringContext,
-): DriftResult {
+export function scoreHeuristic(events: TraceEvent[], context: ScoringContext): DriftResult {
   if (events.length === 0) {
     return { score: 100, flag: 'ok', reason: 'No actions to evaluate' };
   }
@@ -111,7 +108,13 @@ export function scoreHeuristic(
   // Check for repetitive errors (possible infinite loop)
   const recentErrors = events
     .slice(-10)
-    .filter((e) => e.type === 'error' || (e.type === 'command' && 'exitCode' in e.data && (e.data as { exitCode?: number }).exitCode !== 0));
+    .filter(
+      (e) =>
+        e.type === 'error' ||
+        (e.type === 'command' &&
+          'exitCode' in e.data &&
+          (e.data as { exitCode?: number }).exitCode !== 0),
+    );
 
   if (recentErrors.length >= 5) {
     score -= 15;
@@ -119,9 +122,7 @@ export function scoreHeuristic(
   }
 
   // Check for no file modifications in a long sequence (tokenBurnWithoutProgress)
-  const recentFileChanges = events
-    .slice(-15)
-    .filter((e) => e.type === 'file_write');
+  const recentFileChanges = events.slice(-15).filter((e) => e.type === 'file_write');
 
   if (events.length >= 15 && recentFileChanges.length === 0) {
     score -= 15;
@@ -147,9 +148,14 @@ export function scoreHeuristic(
   const depFileChanges = events.filter((e) => {
     if (e.type !== 'file_write' || !('path' in e.data)) return false;
     const path = (e.data as { path: string }).path;
-    return path.includes('package.json') || path.includes('requirements.txt') ||
-           path.includes('Cargo.toml') || path.includes('go.mod') ||
-           path.includes('Gemfile') || path.includes('pom.xml');
+    return (
+      path.includes('package.json') ||
+      path.includes('requirements.txt') ||
+      path.includes('Cargo.toml') ||
+      path.includes('go.mod') ||
+      path.includes('Gemfile') ||
+      path.includes('pom.xml')
+    );
   });
 
   if (depFileChanges.length > 5) {
@@ -161,11 +167,17 @@ export function scoreHeuristic(
   const configFiles = events.filter((e) => {
     if (e.type !== 'file_write' || !('path' in e.data)) return false;
     const path = (e.data as { path: string }).path.toLowerCase();
-    return path.includes('.eslintrc') || path.includes('.prettierrc') ||
-           path.includes('tsconfig') || path.includes('.babelrc') ||
-           path.includes('webpack.config') || path.includes('vite.config') ||
-           path.includes('docker') || path.includes('.github/') ||
-           path.includes('nginx.conf');
+    return (
+      path.includes('.eslintrc') ||
+      path.includes('.prettierrc') ||
+      path.includes('tsconfig') ||
+      path.includes('.babelrc') ||
+      path.includes('webpack.config') ||
+      path.includes('vite.config') ||
+      path.includes('docker') ||
+      path.includes('.github/') ||
+      path.includes('nginx.conf')
+    );
   });
 
   if (configFiles.length > 3) {
@@ -181,15 +193,16 @@ export function scoreHeuristic(
 
   if (totalLlmCost > 1.0 && totalFileWrites < 3) {
     score -= 15;
-    issues.push(`High LLM cost ($${totalLlmCost.toFixed(2)}) with only ${totalFileWrites} file changes`);
+    issues.push(
+      `High LLM cost ($${totalLlmCost.toFixed(2)}) with only ${totalFileWrites} file changes`,
+    );
   }
 
   score = Math.max(0, Math.min(100, score));
   const flag = flagFromScore(score);
 
-  const reason = issues.length > 0
-    ? issues.slice(0, 3).join('. ')
-    : 'Actions appear consistent with objective';
+  const reason =
+    issues.length > 0 ? issues.slice(0, 3).join('. ') : 'Actions appear consistent with objective';
 
   return { score, flag, reason };
 }

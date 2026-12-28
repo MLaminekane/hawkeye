@@ -12,7 +12,7 @@ const dependencySections = [
   'peerDependencies',
   'optionalDependencies',
 ];
-const supportedNodeRange = '>=20';
+const supportedNodeRange = '>=22.12.0';
 const failures = [];
 const loadedManifests = new Map();
 

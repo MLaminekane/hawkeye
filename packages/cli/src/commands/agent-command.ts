@@ -41,17 +41,33 @@ export function buildAgentInvocation(
   const lmstudioMatch = agentCommand.match(/^lmstudio\/(.+)$/);
   const anthropicMatch = agentCommand.match(/^(claude-api|anthropic)\/(.+)$/);
   if (ollamaMatch) {
-    return buildAgentInvocation(`aider --model ollama_chat/${ollamaMatch[1]} --no-show-model-warnings --no-auto-commits --map-tokens 1024`, prompt, options);
+    return buildAgentInvocation(
+      `aider --model ollama_chat/${ollamaMatch[1]} --no-show-model-warnings --no-auto-commits --map-tokens 1024`,
+      prompt,
+      options,
+    );
   }
   if (lmstudioMatch) {
-    return buildAgentInvocation(`aider --model openai/${lmstudioMatch[1]} --api-base http://localhost:1234/v1 --no-show-model-warnings --no-auto-commits --map-tokens 1024`, prompt, options);
+    return buildAgentInvocation(
+      `aider --model openai/${lmstudioMatch[1]} --api-base http://localhost:1234/v1 --no-show-model-warnings --no-auto-commits --map-tokens 1024`,
+      prompt,
+      options,
+    );
   }
   if (anthropicMatch) {
-    return buildAgentInvocation(`aider --model anthropic/${anthropicMatch[2]} --no-show-model-warnings --no-auto-commits --map-tokens 1024`, prompt, options);
+    return buildAgentInvocation(
+      `aider --model anthropic/${anthropicMatch[2]} --no-show-model-warnings --no-auto-commits --map-tokens 1024`,
+      prompt,
+      options,
+    );
   }
   if (agentCommand === 'ollama' || agentCommand === 'lmstudio') {
     const model = agentCommand === 'ollama' ? 'ollama_chat/auto' : 'openai/auto';
-    return buildAgentInvocation(`aider --model ${model} --no-show-model-warnings --no-auto-commits --map-tokens 1024`, prompt, options);
+    return buildAgentInvocation(
+      `aider --model ${model} --no-show-model-warnings --no-auto-commits --map-tokens 1024`,
+      prompt,
+      options,
+    );
   }
 
   const parts = agentCommand.trim().split(/\s+/).filter(Boolean);

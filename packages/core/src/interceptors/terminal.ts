@@ -37,7 +37,10 @@ export interface TerminalInterceptorOptions {
   maxStdoutBytes?: number;
 }
 
-export function createTerminalInterceptor(onEvent: CommandCallback, options?: TerminalInterceptorOptions): TerminalInterceptor {
+export function createTerminalInterceptor(
+  onEvent: CommandCallback,
+  options?: TerminalInterceptorOptions,
+): TerminalInterceptor {
   const maxBytes = options?.maxStdoutBytes ?? 10240;
   return {
     spawn(command: string, args: string[], spawnOptions?: SpawnOptions): ChildProcess {

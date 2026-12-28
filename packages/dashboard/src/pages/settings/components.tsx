@@ -13,7 +13,7 @@ export function Toggle({ enabled, onToggle }: { enabled: boolean; onToggle: () =
       className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${enabled ? 'bg-hawk-orange' : 'bg-hawk-surface3'}`}
     >
       <span
-        className={`absolute top-0.5 h-4 w-4 rounded-full bg-hawk-surface shadow-sm transition-transform ${enabled ? 'left-[18px]' : 'left-0.5'}`}
+        className={`absolute top-0.5 h-4 w-4 rounded-full bg-hawk-surface shadow-xs transition-transform ${enabled ? 'left-[18px]' : 'left-0.5'}`}
       />
     </button>
   );
@@ -39,7 +39,7 @@ export function Field({
         type={type || 'text'}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-[14px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+        className="w-full rounded-[14px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
       />
     </div>
   );
@@ -131,7 +131,7 @@ export function GuardrailConfigEditor({
             value={listValue('paths')}
             onChange={(e) => updateList('paths', e.target.value)}
             placeholder=".env, *.pem, *.key, id_rsa"
-            className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+            className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
           />
         </div>
       );
@@ -141,7 +141,9 @@ export function GuardrailConfigEditor({
       return (
         <div>
           <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-hawk-text3">
-            {rule.type === 'review_gate' ? 'Commands requiring approval' : 'Blocked command patterns'}{' '}
+            {rule.type === 'review_gate'
+              ? 'Commands requiring approval'
+              : 'Blocked command patterns'}{' '}
             (comma-separated)
           </label>
           <textarea
@@ -149,7 +151,7 @@ export function GuardrailConfigEditor({
             onChange={(e) => updateList('patterns', e.target.value)}
             placeholder="rm -rf /, sudo rm, DROP TABLE, curl * | bash"
             rows={2}
-            className="w-full resize-y rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+            className="w-full resize-y rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
           />
         </div>
       );
@@ -165,8 +167,10 @@ export function GuardrailConfigEditor({
               type="number"
               step="0.5"
               value={(c.maxUsdPerSession as number) || ''}
-              onChange={(e) => onChange({ ...c, maxUsdPerSession: parseFloat(e.target.value) || 0 })}
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+              onChange={(e) =>
+                onChange({ ...c, maxUsdPerSession: parseFloat(e.target.value) || 0 })
+              }
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
             />
           </div>
           <div>
@@ -178,7 +182,7 @@ export function GuardrailConfigEditor({
               step="0.5"
               value={(c.maxUsdPerHour as number) || ''}
               onChange={(e) => onChange({ ...c, maxUsdPerHour: parseFloat(e.target.value) || 0 })}
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
             />
           </div>
         </div>
@@ -195,7 +199,7 @@ export function GuardrailConfigEditor({
             step="10000"
             value={(c.maxTokensPerSession as number) || ''}
             onChange={(e) => onChange({ ...c, maxTokensPerSession: parseInt(e.target.value) || 0 })}
-            className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+            className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
           />
         </div>
       );
@@ -211,7 +215,7 @@ export function GuardrailConfigEditor({
             value={listValue('blockedDirs')}
             onChange={(e) => updateList('blockedDirs', e.target.value)}
             placeholder="/etc, /usr, ~/.ssh, ~/.aws"
-            className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+            className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
           />
         </div>
       );
@@ -228,7 +232,7 @@ export function GuardrailConfigEditor({
               value={listValue('allowedHosts')}
               onChange={(e) => updateList('allowedHosts', e.target.value)}
               placeholder="api.openai.com, api.anthropic.com"
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
             />
           </div>
           <div>
@@ -240,7 +244,7 @@ export function GuardrailConfigEditor({
               value={listValue('blockedHosts')}
               onChange={(e) => updateList('blockedHosts', e.target.value)}
               placeholder="evil.com, malware.net"
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
             />
           </div>
         </div>
@@ -258,7 +262,7 @@ export function GuardrailConfigEditor({
               value={listValue('categories')}
               onChange={(e) => updateList('categories', e.target.value)}
               placeholder="ssn, credit_card, api_key, private_key"
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
             />
           </div>
           <div>
@@ -268,7 +272,7 @@ export function GuardrailConfigEditor({
             <select
               value={(c.scope as string) || 'both'}
               onChange={(e) => onChange({ ...c, scope: e.target.value })}
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
             >
               <option value="input">Input only</option>
               <option value="output">Output only</option>
@@ -287,7 +291,7 @@ export function GuardrailConfigEditor({
           <select
             value={(c.scope as string) || 'input'}
             onChange={(e) => onChange({ ...c, scope: e.target.value })}
-            className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+            className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
           >
             <option value="input">Input only</option>
             <option value="output">Output only</option>
@@ -306,7 +310,7 @@ export function GuardrailConfigEditor({
             <select
               value={(c.blockAbove as string) || 'critical'}
               onChange={(e) => onChange({ ...c, blockAbove: e.target.value })}
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
             >
               <option value="low">Low</option>
               <option value="medium">Medium</option>
@@ -321,7 +325,7 @@ export function GuardrailConfigEditor({
             <select
               value={(c.warnAbove as string) || 'high'}
               onChange={(e) => onChange({ ...c, warnAbove: e.target.value })}
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
             >
               <option value="low">Low</option>
               <option value="medium">Medium</option>
@@ -346,7 +350,7 @@ export function GuardrailConfigEditor({
               } catch {}
             }}
             rows={4}
-            className="w-full resize-y rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+            className="w-full resize-y rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
           />
         </div>
       );
@@ -440,7 +444,7 @@ export function PolicySection({
       <div className="flex items-center justify-between border-b border-hawk-border-subtle bg-hawk-bg/35 px-4 py-3 sm:px-5">
         <div className="flex items-center gap-3">
           <h2 className="font-display text-base font-semibold text-hawk-text">Policy Engine</h2>
-          <span className="rounded bg-hawk-orange/15 px-1.5 py-0.5 font-mono text-[10px] text-hawk-orange">
+          <span className="rounded-sm bg-hawk-orange/15 px-1.5 py-0.5 font-mono text-[10px] text-hawk-orange">
             .hawkeye/policies.yml
           </span>
         </div>
@@ -482,7 +486,7 @@ export function PolicySection({
                   type="text"
                   value={policy.name}
                   onChange={(e) => setPolicy({ ...policy, name: e.target.value })}
-                  className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+                  className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
                 />
               </div>
               <div className="flex-[2]">
@@ -494,7 +498,7 @@ export function PolicySection({
                   value={policy.description || ''}
                   onChange={(e) => setPolicy({ ...policy, description: e.target.value })}
                   placeholder="Describe this policy set..."
-                  className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+                  className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
                 />
               </div>
             </div>
@@ -530,7 +534,7 @@ export function PolicySection({
                       <span className="font-mono text-sm font-semibold text-hawk-text">
                         {rule.name}
                       </span>
-                      <span className="rounded bg-hawk-surface3 px-1.5 py-0.5 font-mono text-[10px] text-hawk-text3">
+                      <span className="rounded-sm bg-hawk-surface3 px-1.5 py-0.5 font-mono text-[10px] text-hawk-text3">
                         {rule.type}
                       </span>
                       {rule.description && (
@@ -548,7 +552,7 @@ export function PolicySection({
                     onClick={() =>
                       updateRule(i, { action: rule.action === 'block' ? 'warn' : 'block' })
                     }
-                    className={`shrink-0 rounded px-2 py-1 font-mono text-[10px] font-bold uppercase ${
+                    className={`shrink-0 rounded-sm px-2 py-1 font-mono text-[10px] font-bold uppercase ${
                       rule.action === 'block'
                         ? 'bg-hawk-red/15 text-hawk-red'
                         : 'bg-hawk-amber/15 text-hawk-amber'
@@ -559,7 +563,7 @@ export function PolicySection({
 
                   <button
                     onClick={() => setEditingRule(editingRule === i ? null : i)}
-                    className="shrink-0 rounded px-1.5 py-1 font-mono text-[10px] text-hawk-text3 transition-colors hover:text-hawk-text"
+                    className="shrink-0 rounded-sm px-1.5 py-1 font-mono text-[10px] text-hawk-text3 transition-colors hover:text-hawk-text"
                   >
                     {editingRule === i ? '▲' : '▼'}
                   </button>
@@ -576,7 +580,7 @@ export function PolicySection({
                           type="text"
                           value={rule.name}
                           onChange={(e) => updateRule(i, { name: e.target.value })}
-                          className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+                          className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
                         />
                       </div>
                       <div>
@@ -589,7 +593,7 @@ export function PolicySection({
                             const newType = e.target.value;
                             updateRule(i, { type: newType, config: defaultConfigForType(newType) });
                           }}
-                          className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+                          className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
                         >
                           {POLICY_RULE_TYPES.map((t) => (
                             <option key={t.value} value={t.value}>
@@ -609,7 +613,7 @@ export function PolicySection({
                         value={rule.description || ''}
                         onChange={(e) => updateRule(i, { description: e.target.value })}
                         placeholder="What this rule does..."
-                        className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+                        className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
                       />
                     </div>
 
@@ -621,7 +625,7 @@ export function PolicySection({
                     <div className="flex justify-end pt-1">
                       <button
                         onClick={() => removeRule(i)}
-                        className="rounded px-2.5 py-1 font-mono text-[10px] text-hawk-red transition-colors hover:bg-hawk-red/10"
+                        className="rounded-sm px-2.5 py-1 font-mono text-[10px] text-hawk-red transition-colors hover:bg-hawk-red/10"
                       >
                         Delete rule
                       </button>
@@ -638,7 +642,7 @@ export function PolicySection({
             </div>
             <button
               onClick={addRule}
-              className="rounded bg-hawk-surface3 px-2.5 py-1 font-mono text-[10px] text-hawk-text3 transition-colors hover:text-hawk-text"
+              className="rounded-sm bg-hawk-surface3 px-2.5 py-1 font-mono text-[10px] text-hawk-text3 transition-colors hover:text-hawk-text"
             >
               + Add rule
             </button>
@@ -682,7 +686,7 @@ export function PolicyConfigEditor({
             value={listValue('paths')}
             onChange={(e) => updateList('paths', e.target.value)}
             placeholder=".env, *.pem, *.key, id_rsa"
-            className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+            className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
           />
         </div>
       );
@@ -702,7 +706,7 @@ export function PolicyConfigEditor({
             onChange={(e) => updateList('patterns', e.target.value)}
             placeholder="rm -rf /, sudo rm, DROP TABLE, curl * | bash"
             rows={2}
-            className="w-full resize-y rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+            className="w-full resize-y rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
           />
         </div>
       );
@@ -721,7 +725,7 @@ export function PolicyConfigEditor({
               onChange={(e) =>
                 onChange({ ...c, maxUsdPerSession: parseFloat(e.target.value) || 0 })
               }
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
             />
           </div>
           <div>
@@ -733,7 +737,7 @@ export function PolicyConfigEditor({
               step="0.5"
               value={(c.maxUsdPerHour as number) || ''}
               onChange={(e) => onChange({ ...c, maxUsdPerHour: parseFloat(e.target.value) || 0 })}
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
             />
           </div>
         </div>
@@ -750,7 +754,7 @@ export function PolicyConfigEditor({
             step="10000"
             value={(c.maxTokensPerSession as number) || ''}
             onChange={(e) => onChange({ ...c, maxTokensPerSession: parseInt(e.target.value) || 0 })}
-            className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+            className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
           />
         </div>
       );
@@ -766,7 +770,7 @@ export function PolicyConfigEditor({
             value={listValue('blockedDirs')}
             onChange={(e) => updateList('blockedDirs', e.target.value)}
             placeholder="/etc, /usr, ~/.ssh, ~/.aws"
-            className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+            className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
           />
         </div>
       );
@@ -783,7 +787,7 @@ export function PolicyConfigEditor({
               value={listValue('allowedHosts')}
               onChange={(e) => updateList('allowedHosts', e.target.value)}
               placeholder="api.openai.com, api.anthropic.com"
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
             />
           </div>
           <div>
@@ -795,7 +799,7 @@ export function PolicyConfigEditor({
               value={listValue('blockedHosts')}
               onChange={(e) => updateList('blockedHosts', e.target.value)}
               placeholder="evil.com, malware.net"
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
             />
           </div>
         </div>
@@ -811,7 +815,7 @@ export function PolicyConfigEditor({
             <select
               value={(c.blockAbove as string) || 'critical'}
               onChange={(e) => onChange({ ...c, blockAbove: e.target.value })}
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
             >
               <option value="low">Low</option>
               <option value="medium">Medium</option>
@@ -826,7 +830,7 @@ export function PolicyConfigEditor({
             <select
               value={(c.warnAbove as string) || 'high'}
               onChange={(e) => onChange({ ...c, warnAbove: e.target.value })}
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
             >
               <option value="low">Low</option>
               <option value="medium">Medium</option>
@@ -851,7 +855,7 @@ export function PolicyConfigEditor({
               } catch {}
             }}
             rows={4}
-            className="w-full resize-y rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+            className="w-full resize-y rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
           />
         </div>
       );

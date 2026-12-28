@@ -546,7 +546,9 @@ export const api = {
   getProviders: () => fetchJson<Record<string, string[]>>(`${API_BASE}/providers`),
 
   getLocalProviders: () =>
-    fetchJson<Record<string, { available: boolean; models: string[]; url: string }>>(`${API_BASE}/providers/local`),
+    fetchJson<Record<string, { available: boolean; models: string[]; url: string }>>(
+      `${API_BASE}/providers/local`,
+    ),
 
   getStats: () => fetchJson<GlobalStatsData>(`${API_BASE}/stats`),
 
@@ -557,8 +559,7 @@ export const api = {
   endSession: (id: string, status: 'completed' | 'aborted' = 'completed') =>
     postJson<{ ok: boolean }>(`${API_BASE}/sessions/${id}/end`, { status }),
 
-  deleteSession: (id: string) =>
-    postJson<{ ok: boolean }>(`${API_BASE}/sessions/${id}/delete`, {}),
+  deleteSession: (id: string) => postJson<{ ok: boolean }>(`${API_BASE}/sessions/${id}/delete`, {}),
 
   forkSession: (sessionId: string, upToSequence: number) =>
     postJson<{ ok: boolean; forkedSessionId: string }>(`${API_BASE}/sessions/${sessionId}/fork`, {
@@ -603,7 +604,8 @@ export const api = {
 
   cancelTask: (id: string) => postJson<{ ok: boolean }>(`${API_BASE}/tasks/${id}/cancel`, {}),
 
-  clearFinishedTasks: () => postJson<{ ok: boolean; removed: number }>(`${API_BASE}/tasks/clear-finished`, {}),
+  clearFinishedTasks: () =>
+    postJson<{ ok: boolean; removed: number }>(`${API_BASE}/tasks/clear-finished`, {}),
 
   getTaskJournal: async (): Promise<string> => {
     const res = await fetch(`${API_BASE}/tasks/journal`, { cache: 'no-store' });
@@ -620,8 +622,7 @@ export const api = {
 
   getLastImpact: () => fetchJson<ImpactPreviewData | null>(`${API_BASE}/impact`),
 
-  getInterceptions: () =>
-    fetchJson<InterceptionsData>(`${API_BASE}/interceptions`),
+  getInterceptions: () => fetchJson<InterceptionsData>(`${API_BASE}/interceptions`),
 
   getPolicies: () => fetchJson<PolicyData | null>(`${API_BASE}/policies`),
 

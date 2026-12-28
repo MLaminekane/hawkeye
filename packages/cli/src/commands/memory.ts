@@ -17,7 +17,12 @@ import {
   type HallucinationItem,
 } from '@mklamine/hawkeye-core';
 import { type SessionRow, type Storage } from '@mklamine/hawkeye-core';
-import { formatAmbiguousSessionMessage, openTraceStorage, resolveSession, traceDbExists } from './storage-helpers.js';
+import {
+  formatAmbiguousSessionMessage,
+  openTraceStorage,
+  resolveSession,
+  traceDbExists,
+} from './storage-helpers.js';
 
 const o = chalk.hex('#ff5f1f');
 const compareCommands = (left: Command, right: Command) => left.name().localeCompare(right.name());
@@ -156,14 +161,36 @@ memoryCommand.addCommand(
       }
       const sA = sessionMatchA.session;
       const sB = sessionMatchB.session;
-      if (!sA) { console.error(chalk.red(`Session A not found: ${argA}`)); storage.close(); process.exit(1); }
-      if (!sB) { console.error(chalk.red(`Session B not found: ${argB}`)); storage.close(); process.exit(1); }
+      if (!sA) {
+        console.error(chalk.red(`Session A not found: ${argA}`));
+        storage.close();
+        process.exit(1);
+      }
+      if (!sB) {
+        console.error(chalk.red(`Session B not found: ${argB}`));
+        storage.close();
+        process.exit(1);
+      }
 
       const memA = loadOrExtract(storage, sA);
       const memB = loadOrExtract(storage, sB);
 
-      const memSessionA = { id: sA.id, objective: sA.objective, agent: sA.agent, status: sA.status, started_at: sA.started_at, ended_at: sA.ended_at };
-      const memSessionB = { id: sB.id, objective: sB.objective, agent: sB.agent, status: sB.status, started_at: sB.started_at, ended_at: sB.ended_at };
+      const memSessionA = {
+        id: sA.id,
+        objective: sA.objective,
+        agent: sA.agent,
+        status: sA.status,
+        started_at: sA.started_at,
+        ended_at: sA.ended_at,
+      };
+      const memSessionB = {
+        id: sB.id,
+        objective: sB.objective,
+        agent: sB.agent,
+        status: sB.status,
+        started_at: sB.started_at,
+        ended_at: sB.ended_at,
+      };
 
       const result = diffMemories(memA, memB, memSessionA, memSessionB);
 
@@ -202,7 +229,11 @@ memoryCommand.addCommand(
     .action(async (opts: { json?: boolean }) => {
       const storage = getStorage();
       const sessions = storage.listSessions();
-      if (!sessions.ok || !sessions.value) { console.error(chalk.red('No sessions')); storage.close(); return; }
+      if (!sessions.ok || !sessions.value) {
+        console.error(chalk.red('No sessions'));
+        storage.close();
+        return;
+      }
 
       const memBySession = new Map<string, MemoryItem[]>();
       for (const s of sessions.value.slice(0, 30)) {
@@ -247,7 +278,12 @@ function printMemories(memories: MemoryItem[], sessionId: string): void {
   for (const [cat, items] of byCategory) {
     console.log(o(`  ${getCategoryLabel(cat)}`) + chalk.gray(` (${items.length})`));
     for (const item of items.slice(0, 10)) {
-      const conf = item.confidence === 'high' ? chalk.green('●') : item.confidence === 'medium' ? chalk.yellow('◐') : chalk.red('○');
+      const conf =
+        item.confidence === 'high'
+          ? chalk.green('●')
+          : item.confidence === 'medium'
+            ? chalk.yellow('◐')
+            : chalk.red('○');
       console.log(`    ${conf} ${chalk.white(item.content)}`);
     }
     if (items.length > 10) console.log(chalk.gray(`    ... and ${items.length - 10} more`));
@@ -265,8 +301,12 @@ function printDiffReport(diff: MemoryDiffResult): void {
   console.log();
   console.log(hr);
   console.log(o('  Memory Diff'));
-  console.log(chalk.gray(`  A: ${diff.sessionA.id.slice(0, 8)} — ${diff.sessionA.objective.slice(0, 50)}`));
-  console.log(chalk.gray(`  B: ${diff.sessionB.id.slice(0, 8)} — ${diff.sessionB.objective.slice(0, 50)}`));
+  console.log(
+    chalk.gray(`  A: ${diff.sessionA.id.slice(0, 8)} — ${diff.sessionA.objective.slice(0, 50)}`),
+  );
+  console.log(
+    chalk.gray(`  B: ${diff.sessionB.id.slice(0, 8)} — ${diff.sessionB.objective.slice(0, 50)}`),
+  );
   console.log(hr);
   console.log();
   console.log(chalk.white(`  ${diff.summary}`));
@@ -293,7 +333,8 @@ function printDiffReport(diff: MemoryDiffResult): void {
     for (const item of diff.retained.slice(0, 5)) {
       console.log(chalk.gray(`    = `) + chalk.white(item.before?.content || ''));
     }
-    if (diff.retained.length > 5) console.log(chalk.gray(`    ... and ${diff.retained.length - 5} more`));
+    if (diff.retained.length > 5)
+      console.log(chalk.gray(`    ... and ${diff.retained.length - 5} more`));
     console.log();
   }
 
@@ -334,11 +375,28 @@ function printCumulative(storage: Storage, json?: boolean, limit = 20): void {
     return;
   }
 
-  const sessionMemories: Array<{ session: { id: string; objective: string; agent: string | null; status: string; started_at: string; ended_at: string | null }; memories: MemoryItem[] }> = [];
+  const sessionMemories: Array<{
+    session: {
+      id: string;
+      objective: string;
+      agent: string | null;
+      status: string;
+      started_at: string;
+      ended_at: string | null;
+    };
+    memories: MemoryItem[];
+  }> = [];
   for (const s of sessions.value.slice(0, limit)) {
     const mems = loadOrExtract(storage, s);
     sessionMemories.push({
-      session: { id: s.id, objective: s.objective, agent: s.agent, status: s.status, started_at: s.started_at, ended_at: s.ended_at },
+      session: {
+        id: s.id,
+        objective: s.objective,
+        agent: s.agent,
+        status: s.status,
+        started_at: s.started_at,
+        ended_at: s.ended_at,
+      },
       memories: mems,
     });
   }
@@ -357,8 +415,16 @@ function printCumulative(storage: Storage, json?: boolean, limit = 20): void {
   console.log(hr);
   console.log(o('  Cumulative Agent Memory'));
   console.log(hr);
-  console.log(chalk.gray(`  ${cumulative.totalSessions} sessions, ${cumulative.stats.totalItems} unique memories`));
-  console.log(chalk.gray(`  ${cumulative.stats.corrections} corrections, ${cumulative.stats.contradictions} contradictions`));
+  console.log(
+    chalk.gray(
+      `  ${cumulative.totalSessions} sessions, ${cumulative.stats.totalItems} unique memories`,
+    ),
+  );
+  console.log(
+    chalk.gray(
+      `  ${cumulative.stats.corrections} corrections, ${cumulative.stats.contradictions} contradictions`,
+    ),
+  );
   console.log();
 
   // Stats by category
@@ -377,7 +443,12 @@ function printCumulative(storage: Storage, json?: boolean, limit = 20): void {
   for (const [cat, items] of byCat) {
     console.log(o(`  ${getCategoryLabel(cat)}`));
     for (const item of items.slice(0, 5)) {
-      const conf = item.confidence === 'high' ? chalk.green('●') : item.confidence === 'medium' ? chalk.yellow('◐') : chalk.red('○');
+      const conf =
+        item.confidence === 'high'
+          ? chalk.green('●')
+          : item.confidence === 'medium'
+            ? chalk.yellow('◐')
+            : chalk.red('○');
       console.log(`    ${conf} ${chalk.white(item.content)}`);
     }
     if (items.length > 5) console.log(chalk.gray(`    ... and ${items.length - 5} more`));
@@ -401,13 +472,14 @@ function printHallucinations(hallu: HallucinationItem[]): void {
 
   console.log(chalk.magenta(`  HALLUCINATIONS (${hallu.length})`));
   for (const h of hallu) {
-    const typeLabel = h.type === 'recurring_error'
-      ? chalk.red('recurring error')
-      : h.type === 'contradicted_fact'
-        ? chalk.yellow('contradicted fact')
-        : h.type === 'nonexistent_file'
-          ? chalk.red('phantom file')
-          : chalk.gray(h.type);
+    const typeLabel =
+      h.type === 'recurring_error'
+        ? chalk.red('recurring error')
+        : h.type === 'contradicted_fact'
+          ? chalk.yellow('contradicted fact')
+          : h.type === 'nonexistent_file'
+            ? chalk.red('phantom file')
+            : chalk.gray(h.type);
     console.log(`    ${chalk.magenta('⚠')} ${typeLabel} — ${chalk.white(h.claim.slice(0, 80))}`);
     console.log(chalk.gray(`      ${h.evidence}`));
     console.log(chalk.gray(`      Across ${h.occurrences.length} sessions`));

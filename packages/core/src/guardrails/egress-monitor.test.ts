@@ -16,9 +16,7 @@ function makeConn(overrides: Partial<EgressConnection> = {}): EgressConnection {
 describe('Egress Monitor', () => {
   describe('analyzeEgress', () => {
     it('flags connections to unknown hosts', () => {
-      const connections = [
-        makeConn({ remoteHost: '185.199.108.154', process: 'curl' }),
-      ];
+      const connections = [makeConn({ remoteHost: '185.199.108.154', process: 'curl' })];
       const result = analyzeEgress(connections);
       expect(result.suspicious).toHaveLength(1);
       expect(result.suspicious[0].remoteHost).toBe('185.199.108.154');
@@ -55,25 +53,19 @@ describe('Egress Monitor', () => {
     });
 
     it('allows user-specified hosts', () => {
-      const connections = [
-        makeConn({ remoteHost: 'internal.mycompany.com' }),
-      ];
+      const connections = [makeConn({ remoteHost: 'internal.mycompany.com' })];
       const result = analyzeEgress(connections, ['internal.mycompany.com']);
       expect(result.suspicious).toHaveLength(0);
     });
 
     it('allows subdomains of allowed hosts', () => {
-      const connections = [
-        makeConn({ remoteHost: 'api.internal.mycompany.com' }),
-      ];
+      const connections = [makeConn({ remoteHost: 'api.internal.mycompany.com' })];
       const result = analyzeEgress(connections, ['mycompany.com']);
       expect(result.suspicious).toHaveLength(0);
     });
 
     it('flags suspicious connections in summary', () => {
-      const connections = [
-        makeConn({ remoteHost: '45.33.32.156', process: 'backdoor', pid: 666 }),
-      ];
+      const connections = [makeConn({ remoteHost: '45.33.32.156', process: 'backdoor', pid: 666 })];
       const result = analyzeEgress(connections);
       expect(result.suspicious).toHaveLength(1);
       expect(result.summary).toContain('suspicious');

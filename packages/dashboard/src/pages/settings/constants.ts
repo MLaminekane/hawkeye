@@ -28,17 +28,45 @@ export const DEFAULT_DRIFT = {
 };
 
 export const WEBHOOK_EVENTS = [
-  { value: 'drift_critical', label: 'Critical drift', description: 'Send alerts when drift reaches critical level.' },
-  { value: 'guardrail_block', label: 'Guardrail block', description: 'Notify when an action is blocked by policy.' },
-  { value: 'session_complete', label: 'Session complete', description: 'Report when a recording session finishes.' },
-  { value: 'task_complete', label: 'Task complete', description: 'Notify when a tracked task completes.' },
-  { value: 'overnight_report', label: 'Overnight report', description: 'Send the scheduled overnight summary.' },
-  { value: 'autocorrect', label: 'Autocorrect', description: 'Notify when Hawkeye proposes or runs a correction.' },
-  { value: 'swarm_complete', label: 'Swarm complete', description: 'Report when a swarm run finishes.' },
+  {
+    value: 'drift_critical',
+    label: 'Critical drift',
+    description: 'Send alerts when drift reaches critical level.',
+  },
+  {
+    value: 'guardrail_block',
+    label: 'Guardrail block',
+    description: 'Notify when an action is blocked by policy.',
+  },
+  {
+    value: 'session_complete',
+    label: 'Session complete',
+    description: 'Report when a recording session finishes.',
+  },
+  {
+    value: 'task_complete',
+    label: 'Task complete',
+    description: 'Notify when a tracked task completes.',
+  },
+  {
+    value: 'overnight_report',
+    label: 'Overnight report',
+    description: 'Send the scheduled overnight summary.',
+  },
+  {
+    value: 'autocorrect',
+    label: 'Autocorrect',
+    description: 'Notify when Hawkeye proposes or runs a correction.',
+  },
+  {
+    value: 'swarm_complete',
+    label: 'Swarm complete',
+    description: 'Report when a swarm run finishes.',
+  },
 ] as const;
 
 export const LOCAL_MODEL_SUGGESTIONS: Record<string, string[]> = {
-  ollama: ['llama3.2', 'qwen2.5-coder:7b', 'mistral'],
+  ollama: ['llama3.2', 'qwen3.5:4b', 'gemma4:e4b'],
   lmstudio: ['local-model'],
 };
 
@@ -112,7 +140,18 @@ export const DEFAULT_RULES: GuardrailRule[] = [
     type: 'review_gate',
     enabled: true,
     action: 'block',
-    config: { patterns: ['git push --force', 'git push -f', 'migrate', 'DROP DATABASE', 'npm install', 'pnpm install', 'yarn add', 'bun install'] },
+    config: {
+      patterns: [
+        'git push --force',
+        'git push -f',
+        'migrate',
+        'DROP DATABASE',
+        'npm install',
+        'pnpm install',
+        'yarn add',
+        'bun install',
+      ],
+    },
   },
   {
     name: 'pii_filter',
@@ -149,12 +188,32 @@ export const POLICY_RULE_TYPES = [
   { value: 'command_block', label: 'Command Block', description: 'Block dangerous shell commands' },
   { value: 'cost_limit', label: 'Cost Limit', description: 'Cap session spending' },
   { value: 'token_limit', label: 'Token Limit', description: 'Cap token usage per session' },
-  { value: 'directory_scope', label: 'Directory Scope', description: 'Restrict access to directories' },
+  {
+    value: 'directory_scope',
+    label: 'Directory Scope',
+    description: 'Restrict access to directories',
+  },
   { value: 'network_lock', label: 'Network Lock', description: 'Control allowed/blocked hosts' },
-  { value: 'review_gate', label: 'Review Gate', description: 'Require human approval for commands' },
-  { value: 'impact_threshold', label: 'Impact Threshold', description: 'Block high-impact actions' },
-  { value: 'supply_chain_audit', label: 'Supply Chain Audit', description: 'Audit npm packages before install' },
-  { value: 'egress_monitor', label: 'Egress Monitor', description: 'Detect suspicious outbound connections' },
+  {
+    value: 'review_gate',
+    label: 'Review Gate',
+    description: 'Require human approval for commands',
+  },
+  {
+    value: 'impact_threshold',
+    label: 'Impact Threshold',
+    description: 'Block high-impact actions',
+  },
+  {
+    value: 'supply_chain_audit',
+    label: 'Supply Chain Audit',
+    description: 'Audit npm packages before install',
+  },
+  {
+    value: 'egress_monitor',
+    label: 'Egress Monitor',
+    description: 'Detect suspicious outbound connections',
+  },
 ] as const;
 
 export function defaultConfigForType(type: string): Record<string, unknown> {
@@ -224,7 +283,9 @@ export function describeRule(rule: GuardrailRule): string {
     }
     case 'egress_monitor': {
       const hosts = (c.allowedHosts as string[]) || [];
-      return hosts.length > 0 ? `Allowed: ${hosts.join(', ')}` : 'Alerts on all unknown outbound connections';
+      return hosts.length > 0
+        ? `Allowed: ${hosts.join(', ')}`
+        : 'Alerts on all unknown outbound connections';
     }
     default:
       return '';

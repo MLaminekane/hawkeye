@@ -63,7 +63,10 @@ export class RecordOverlay {
     const title = ` Hawkeye Recording `;
     const topPad = Math.max(0, W - title.length + 1);
     const top = o(`┌─${title}${'─'.repeat(topPad)}┐`);
-    const row1 = padLine(`Session: ${chalk.cyan(sid)}  │  Agent: ${chalk.white(s.agent)}  │  ${o('● REC')}`, W);
+    const row1 = padLine(
+      `Session: ${chalk.cyan(sid)}  │  Agent: ${chalk.white(s.agent)}  │  ${o('● REC')}`,
+      W,
+    );
     const row2 = padLine(`Objective: ${chalk.dim(truncate(s.objective, W - 14))}`, W);
     const row3 = padLine(chalk.dim('Live status in terminal title bar ↑'), W);
     const bottom = o(`└${'─'.repeat(W + 2)}┘`);
@@ -79,9 +82,10 @@ export class RecordOverlay {
     const s = this.state;
     const sid = s.sessionId.slice(0, 8);
     const status = s.paused ? '⏸ Paused' : '● REC';
-    const drift = s.driftScore !== null
-      ? `Drift: ${s.driftScore}/100 ${(s.driftFlag || 'ok').toUpperCase()}`
-      : '';
+    const drift =
+      s.driftScore !== null
+        ? `Drift: ${s.driftScore}/100 ${(s.driftFlag || 'ok').toUpperCase()}`
+        : '';
     const parts = [
       `🔴 Hawkeye ${status}`,
       `${s.eventCount} actions`,
@@ -116,5 +120,3 @@ function truncate(str: string, max: number): string {
   if (str.length <= max) return str;
   return str.slice(0, max - 1) + '…';
 }
-
-

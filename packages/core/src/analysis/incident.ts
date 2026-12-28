@@ -91,12 +91,17 @@ export function createIncidentSnapshot(
 
   // Build summary
   const parts: string[] = [];
-  if (trigger === 'auto_drift') parts.push(`Drift score dropped to ${session.driftScore}/100 (${session.driftFlag})`);
-  if (trigger === 'auto_error') parts.push(`Repeated errors detected (${errorPatterns.length} patterns)`);
-  if (trigger === 'auto_cost') parts.push(`Cost limit approaching ($${session.totalCost.toFixed(4)})`);
+  if (trigger === 'auto_drift')
+    parts.push(`Drift score dropped to ${session.driftScore}/100 (${session.driftFlag})`);
+  if (trigger === 'auto_error')
+    parts.push(`Repeated errors detected (${errorPatterns.length} patterns)`);
+  if (trigger === 'auto_cost')
+    parts.push(`Cost limit approaching ($${session.totalCost.toFixed(4)})`);
   if (trigger === 'manual') parts.push('Manually triggered incident');
   if (session.driftReason) parts.push(session.driftReason);
-  parts.push(`${events.length} actions, ${filesSet.size} files changed, $${session.totalCost.toFixed(4)} spent`);
+  parts.push(
+    `${events.length} actions, ${filesSet.size} files changed, $${session.totalCost.toFixed(4)} spent`,
+  );
 
   return {
     id,
@@ -195,21 +200,33 @@ export function selfAssess(input: SelfAssessInput): SelfAssessment {
   // Recommendations
   const recommendations: string[] = [];
   if (driftFlag === 'critical') {
-    recommendations.push('STOP: You have drifted critically from the objective. Re-read the objective and change your approach.');
+    recommendations.push(
+      'STOP: You have drifted critically from the objective. Re-read the objective and change your approach.',
+    );
   } else if (driftFlag === 'warning' && trend === 'declining') {
-    recommendations.push('Your drift score is declining. Pause and verify your current approach aligns with the objective.');
+    recommendations.push(
+      'Your drift score is declining. Pause and verify your current approach aligns with the objective.',
+    );
   }
   if (recurring >= 2) {
-    recommendations.push(`You have ${recurring} recurring error patterns. Switch strategy instead of retrying the same approach.`);
+    recommendations.push(
+      `You have ${recurring} recurring error patterns. Switch strategy instead of retrying the same approach.`,
+    );
   }
   if (percentUsed && percentUsed > 80) {
-    recommendations.push(`You have used ${Math.round(percentUsed)}% of budget. Prioritize remaining work carefully.`);
+    recommendations.push(
+      `You have used ${Math.round(percentUsed)}% of budget. Prioritize remaining work carefully.`,
+    );
   }
   if (actionsPerMinute > 10) {
-    recommendations.push('High action rate detected. Consider if you are iterating too fast without thinking.');
+    recommendations.push(
+      'High action rate detected. Consider if you are iterating too fast without thinking.',
+    );
   }
   if (errorEvents.length > events.length * 0.3) {
-    recommendations.push(`${Math.round((errorEvents.length / events.length) * 100)}% of your actions resulted in errors. Step back and reassess.`);
+    recommendations.push(
+      `${Math.round((errorEvents.length / events.length) * 100)}% of your actions resulted in errors. Step back and reassess.`,
+    );
   }
   if (recommendations.length === 0) {
     recommendations.push('Everything looks good. Continue with your current approach.');
@@ -240,7 +257,10 @@ export interface CorrectionAction {
   reasoning: string;
 }
 
-export function generateAutoCorrection(assessment: SelfAssessment, objective: string): AutoCorrection {
+export function generateAutoCorrection(
+  assessment: SelfAssessment,
+  objective: string,
+): AutoCorrection {
   const corrections: CorrectionAction[] = [];
 
   // If drift is critical → refocus on objective
@@ -253,11 +273,15 @@ export function generateAutoCorrection(assessment: SelfAssessment, objective: st
   }
 
   // If drift is declining → change strategy
-  if (assessment.drift.trend === 'declining' && (assessment.drift.flag === 'warning' || assessment.drift.flag === 'critical')) {
+  if (
+    assessment.drift.trend === 'declining' &&
+    (assessment.drift.flag === 'warning' || assessment.drift.flag === 'critical')
+  ) {
     corrections.push({
       type: 'change_strategy',
       description: 'Your current approach is making things worse. Try a different angle.',
-      reasoning: 'Drift score is declining across recent checks, indicating your actions are moving further from the goal.',
+      reasoning:
+        'Drift score is declining across recent checks, indicating your actions are moving further from the goal.',
     });
   }
 
@@ -271,10 +295,14 @@ export function generateAutoCorrection(assessment: SelfAssessment, objective: st
   }
 
   // If high error rate → reduce scope
-  if (assessment.errors.total > 10 && assessment.errors.total > assessment.velocity.filesChanged * 2) {
+  if (
+    assessment.errors.total > 10 &&
+    assessment.errors.total > assessment.velocity.filesChanged * 2
+  ) {
     corrections.push({
       type: 'reduce_scope',
-      description: 'Focus on fewer files at a time. Complete one change fully before moving to the next.',
+      description:
+        'Focus on fewer files at a time. Complete one change fully before moving to the next.',
       reasoning: `${assessment.errors.total} errors across ${assessment.velocity.filesChanged} files suggests too broad a scope.`,
     });
   }
@@ -291,9 +319,12 @@ export function generateAutoCorrection(assessment: SelfAssessment, objective: st
   const shouldCorrect = corrections.length > 0;
   const urgency = assessment.overallRisk;
   const diagnosisParts: string[] = [];
-  if (assessment.drift.flag !== 'ok') diagnosisParts.push(`drift ${assessment.drift.flag} (${assessment.drift.score})`);
-  if (assessment.errors.recurring > 0) diagnosisParts.push(`${assessment.errors.recurring} recurring errors`);
-  if (assessment.cost.percentUsed && assessment.cost.percentUsed > 70) diagnosisParts.push(`${Math.round(assessment.cost.percentUsed)}% budget used`);
+  if (assessment.drift.flag !== 'ok')
+    diagnosisParts.push(`drift ${assessment.drift.flag} (${assessment.drift.score})`);
+  if (assessment.errors.recurring > 0)
+    diagnosisParts.push(`${assessment.errors.recurring} recurring errors`);
+  if (assessment.cost.percentUsed && assessment.cost.percentUsed > 70)
+    diagnosisParts.push(`${Math.round(assessment.cost.percentUsed)}% budget used`);
 
   return {
     shouldCorrect,
@@ -373,14 +404,21 @@ function summarizeEvent(e: IncidentEventInput): string {
   if (!data) return e.type;
 
   switch (e.type) {
-    case 'command': return `$ ${String(data.command || '').slice(0, 60)}`;
+    case 'command':
+      return `$ ${String(data.command || '').slice(0, 60)}`;
     case 'file_write':
     case 'file_read':
-    case 'file_delete': return `${e.type}: ${String(data.path || '').slice(0, 60)}`;
-    case 'error': return `Error: ${String(data.message || data.stderr || '').slice(0, 60)}`;
-    case 'llm_call': return `LLM: ${String(data.model || data.provider || '')} ($${(e.cost_usd || 0).toFixed(4)})`;
-    case 'git_commit': return `Commit: ${String(data.message || '').slice(0, 60)}`;
-    case 'decision': return `Decision: ${String(data.description || '').slice(0, 60)}`;
-    default: return e.type;
+    case 'file_delete':
+      return `${e.type}: ${String(data.path || '').slice(0, 60)}`;
+    case 'error':
+      return `Error: ${String(data.message || data.stderr || '').slice(0, 60)}`;
+    case 'llm_call':
+      return `LLM: ${String(data.model || data.provider || '')} ($${(e.cost_usd || 0).toFixed(4)})`;
+    case 'git_commit':
+      return `Commit: ${String(data.message || '').slice(0, 60)}`;
+    case 'decision':
+      return `Decision: ${String(data.description || '').slice(0, 60)}`;
+    default:
+      return e.type;
   }
 }

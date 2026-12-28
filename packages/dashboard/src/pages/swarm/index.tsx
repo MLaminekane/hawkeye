@@ -1,15 +1,10 @@
+import { PROVIDER_MODELS } from '@mklamine/hawkeye-core/models';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, hawkeyeWs } from '../../api';
 import type { AgentMessageData, LiveAgentData } from '../../api';
 import { QUICK_STARTS } from './constants';
-import {
-  AgentCard,
-  AgentCommsPanel,
-  EmptySwarmState,
-  SwarmHero,
-  SwarmToolbar,
-} from './components';
+import { AgentCard, AgentCommsPanel, EmptySwarmState, SwarmHero, SwarmToolbar } from './components';
 import type {
   AgentRole,
   AgentStatusFilter,
@@ -18,12 +13,7 @@ import type {
   Notice,
   QuickStart,
 } from './types';
-import {
-  getCommandOption,
-  getRoleOption,
-  normalizeLiveAgent,
-  normalizeSessionId,
-} from './utils';
+import { getCommandOption, getRoleOption, normalizeLiveAgent, normalizeSessionId } from './utils';
 import { buildClineAgentCommand, type ClineMode } from '../tasks/runtime-utils';
 
 export default function SwarmPage() {
@@ -58,7 +48,9 @@ export default function SwarmPage() {
   const [sendingMessageId, setSendingMessageId] = useState<string | null>(null);
   const [actingAgentId, setActingAgentId] = useState<string | null>(null);
 
-  const [agentEvents, setAgentEvents] = useState<Record<string, Awaited<ReturnType<typeof api.getAgentEvents>>>>({});
+  const [agentEvents, setAgentEvents] = useState<
+    Record<string, Awaited<ReturnType<typeof api.getAgentEvents>>>
+  >({});
   const [commsMessages, setCommsMessages] = useState<AgentMessageData[]>([]);
   const [commsOpen, setCommsOpen] = useState(false);
   const [commsInput, setCommsInput] = useState('');
@@ -90,7 +82,9 @@ export default function SwarmPage() {
       const data = await api.listAgents();
       setAgents(
         data
-          .map((agent) => normalizeLiveAgent(agent as Partial<LiveAgentData> & Record<string, unknown>))
+          .map((agent) =>
+            normalizeLiveAgent(agent as Partial<LiveAgentData> & Record<string, unknown>),
+          )
           .filter((agent) => agent.id),
       );
     } catch {
@@ -115,10 +109,19 @@ export default function SwarmPage() {
 
   useEffect(() => {
     void load();
-    api.getAgentMessages().then(setCommsMessages).catch(() => {});
+    api
+      .getAgentMessages()
+      .then(setCommsMessages)
+      .catch(() => {});
     void refreshLocalProviders();
-    api.getProviders().then(setClineProviderModels).catch(() => {});
-    api.getSettings().then((data) => setConfiguredApiKeys(data.apiKeys || {})).catch(() => {});
+    api
+      .getProviders()
+      .then(setClineProviderModels)
+      .catch(() => {});
+    api
+      .getSettings()
+      .then((data) => setConfiguredApiKeys(data.apiKeys || {}))
+      .catch(() => {});
   }, [load, refreshLocalProviders]);
 
   const preferredCline = useMemo(() => {
@@ -137,7 +140,10 @@ export default function SwarmPage() {
     if (configuredApiKeys.openai && (clineProviderModels.openai?.length ?? 0) > 0) {
       return {
         mode: 'openai' as const,
-        model: clineProviderModels.openai[1] || clineProviderModels.openai[0] || 'gpt-4o-mini',
+        model:
+          clineProviderModels.openai[1] ||
+          clineProviderModels.openai[0] ||
+          PROVIDER_MODELS.openai[1],
       };
     }
     return { mode: 'configured' as const, model: '' };
@@ -158,12 +164,19 @@ export default function SwarmPage() {
   useEffect(() => {
     return hawkeyeWs.subscribe((msg) => {
       if (msg.type === 'agent_spawned') {
-        const normalizedAgent = normalizeLiveAgent(msg.agent as Partial<LiveAgentData> & Record<string, unknown>);
-        setAgents((prev) => [normalizedAgent, ...prev.filter((agent) => agent.id !== normalizedAgent.id)]);
+        const normalizedAgent = normalizeLiveAgent(
+          msg.agent as Partial<LiveAgentData> & Record<string, unknown>,
+        );
+        setAgents((prev) => [
+          normalizedAgent,
+          ...prev.filter((agent) => agent.id !== normalizedAgent.id),
+        ]);
       } else if (msg.type === 'agent_output') {
         setAgents((prev) =>
           prev.map((agent) =>
-            agent.id === msg.agentId ? { ...agent, output: ((agent.output || '') + msg.chunk).slice(-50000) } : agent,
+            agent.id === msg.agentId
+              ? { ...agent, output: ((agent.output || '') + msg.chunk).slice(-50000) }
+              : agent,
           ),
         );
         const element = outputRefs.current.get(msg.agentId);
@@ -190,7 +203,9 @@ export default function SwarmPage() {
       } else if (msg.type === 'agent_session_linked') {
         setAgents((prev) =>
           prev.map((agent) =>
-            agent.id === msg.agentId ? { ...agent, sessionId: normalizeSessionId(msg.sessionId) } : agent,
+            agent.id === msg.agentId
+              ? { ...agent, sessionId: normalizeSessionId(msg.sessionId) }
+              : agent,
           ),
         );
       } else if (msg.type === 'agent_stats') {
@@ -205,7 +220,9 @@ export default function SwarmPage() {
         setCommsMessages((prev) => [...prev, msg.message]);
       } else if (msg.type === 'agent_permissions') {
         setAgents((prev) =>
-          prev.map((agent) => (agent.id === msg.agentId ? { ...agent, permissions: msg.permissions } : agent)),
+          prev.map((agent) =>
+            agent.id === msg.agentId ? { ...agent, permissions: msg.permissions } : agent,
+          ),
         );
       }
     });
@@ -232,7 +249,9 @@ export default function SwarmPage() {
 
     const fetchEvents = async () => {
       const results = await Promise.allSettled(
-        trackedAgents.map((agent) => api.getAgentEvents(agent.id, 10).then((events) => ({ id: agent.id, events }))),
+        trackedAgents.map((agent) =>
+          api.getAgentEvents(agent.id, 10).then((events) => ({ id: agent.id, events })),
+        ),
       );
       if (cancelled) return;
 
@@ -257,7 +276,10 @@ export default function SwarmPage() {
     };
   }, [pollingKey]);
 
-  const hasRunningAgents = useMemo(() => agents.some((agent) => agent.status === 'running'), [agents]);
+  const hasRunningAgents = useMemo(
+    () => agents.some((agent) => agent.status === 'running'),
+    [agents],
+  );
 
   useEffect(() => {
     if (!hasRunningAgents) return;
@@ -360,7 +382,8 @@ export default function SwarmPage() {
 
     try {
       const resolvedCommand = (() => {
-        if (command === 'cline') return buildClineAgentCommand({ mode: clineMode, model: clineModel });
+        if (command === 'cline')
+          return buildClineAgentCommand({ mode: clineMode, model: clineModel });
         const isLocal = command === 'ollama' || command === 'lmstudio';
         return isLocal && localModel ? `${command}/${localModel}` : command;
       })();
@@ -545,7 +568,9 @@ export default function SwarmPage() {
       try {
         await api.updateAgentPermissions(agentId, newPermissions);
         setAgents((prev) =>
-          prev.map((agent) => (agent.id === agentId ? { ...agent, permissions: newPermissions } : agent)),
+          prev.map((agent) =>
+            agent.id === agentId ? { ...agent, permissions: newPermissions } : agent,
+          ),
         );
         setPermDropdownId(null);
         setNotice({ type: 'success', text: `Permissions updated to ${newPermissions}.` });
@@ -610,7 +635,8 @@ export default function SwarmPage() {
   const handleCopyReport = useCallback((markdown: string) => {
     navigator.clipboard.writeText(markdown).then(
       () => setNotice({ type: 'success', text: 'Report copied to clipboard.' }),
-      () => setNotice({ type: 'error', text: 'Failed to copy — try selecting and copying manually.' }),
+      () =>
+        setNotice({ type: 'error', text: 'Failed to copy — try selecting and copying manually.' }),
     );
   }, []);
 

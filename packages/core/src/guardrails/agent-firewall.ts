@@ -20,15 +20,26 @@ export interface ExfiltrationPattern {
 }
 
 export const EXFILTRATION_PATTERNS: ExfiltrationPattern[] = [
-  { name: 'curl_post_data', pattern: /\bcurl\b.*(?:-d\b|--data\b|--data-raw\b|--data-binary\b|--upload-file\b).*(?:https?:\/\/)/i },
+  {
+    name: 'curl_post_data',
+    pattern:
+      /\bcurl\b.*(?:-d\b|--data\b|--data-raw\b|--data-binary\b|--upload-file\b).*(?:https?:\/\/)/i,
+  },
   { name: 'curl_file_upload', pattern: /\bcurl\b.*(?:@\S+|<\s*\S+).*(?:https?:\/\/)/i },
-  { name: 'pipe_to_curl', pattern: /\b(?:cat|base64|tar|gzip|zip)\b.*\|.*\b(?:curl|wget|nc|ncat)\b/i },
+  {
+    name: 'pipe_to_curl',
+    pattern: /\b(?:cat|base64|tar|gzip|zip)\b.*\|.*\b(?:curl|wget|nc|ncat)\b/i,
+  },
   { name: 'base64_exfil', pattern: /\bbase64\b.*\|.*\b(?:curl|wget|nc)\b/i },
   { name: 'archive_exfil', pattern: /\b(?:tar|zip|gzip)\b.*\|.*\b(?:curl|wget|nc)\b/i },
   { name: 'netcat_exfil', pattern: /\b(?:nc|ncat)\b.*<\s*\S+/i },
   { name: 'scp_exfil', pattern: /\b(?:scp|rsync)\b.*\S+@(?!localhost|127\.0\.0\.1)\S+:/i },
   { name: 'env_exfil', pattern: /\b(?:env|printenv|set)\b.*\|.*\b(?:curl|wget|nc)\b/i },
-  { name: 'source_encode', pattern: /\b(?:cat|head|tail)\b.*\.(?:ts|js|py|go|rs|java|rb|php|env|key|pem)\b.*\|.*\b(?:base64|xxd|od)\b/i },
+  {
+    name: 'source_encode',
+    pattern:
+      /\b(?:cat|head|tail)\b.*\.(?:ts|js|py|go|rs|java|rb|php|env|key|pem)\b.*\|.*\b(?:base64|xxd|od)\b/i,
+  },
 ];
 
 /**
@@ -44,7 +55,10 @@ export function detectExfiltration(command: string): string | null {
   }
 
   // Detect reading sensitive files and sending to external URLs in same command
-  const readsSensitiveFile = /\b(?:cat|less|head|tail|xxd)\b.*(?:\.env|\.key|\.pem|id_rsa|credentials|\.secret|\.aws)/i.test(command);
+  const readsSensitiveFile =
+    /\b(?:cat|less|head|tail|xxd)\b.*(?:\.env|\.key|\.pem|id_rsa|credentials|\.secret|\.aws)/i.test(
+      command,
+    );
   const sendsExternal = /\b(?:curl|wget|nc|ncat|scp|rsync)\b/i.test(command);
   if (readsSensitiveFile && sendsExternal) {
     return 'Potential secret exfiltration: command reads sensitive files and uses a network tool';
@@ -63,19 +77,37 @@ export interface SecretPattern {
 export const SECRET_PATTERNS: SecretPattern[] = [
   { name: 'AWS key', pattern: /AKIA[A-Z0-9]{16}/ },
   { name: 'private key', pattern: /-----BEGIN (?:RSA |EC |DSA )?PRIVATE KEY-----/ },
-  { name: 'API key (generic)', pattern: /(?:api[_-]?key|apikey|secret[_-]?key)\s*[:=]\s*['"][a-zA-Z0-9_-]{20,}['"]/i },
+  {
+    name: 'API key (generic)',
+    pattern: /(?:api[_-]?key|apikey|secret[_-]?key)\s*[:=]\s*['"][a-zA-Z0-9_-]{20,}['"]/i,
+  },
   { name: 'GitHub token', pattern: /ghp_[a-zA-Z0-9]{36}/ },
   { name: 'Slack token', pattern: /xox[bprs]-[a-zA-Z0-9-]+/ },
   { name: 'JWT', pattern: /eyJ[a-zA-Z0-9_-]+\.eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/ },
 ];
 
 export const SUSPICIOUS_CODE_PATTERNS: SecretPattern[] = [
-  { name: 'eval/exec injection', pattern: /\beval\s*\(\s*(?:atob|Buffer\.from|decodeURIComponent)\b/i },
+  {
+    name: 'eval/exec injection',
+    pattern: /\beval\s*\(\s*(?:atob|Buffer\.from|decodeURIComponent)\b/i,
+  },
   { name: 'obfuscated code', pattern: /\\x[0-9a-f]{2}\\x[0-9a-f]{2}\\x[0-9a-f]{2}\\x[0-9a-f]{2}/i },
-  { name: 'hardcoded C2-style IP', pattern: /['"]https?:\/\/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?::\d+)?\/[a-z]/i },
-  { name: 'reverse shell', pattern: /\b(?:nc|ncat|bash)\b.*(?:-e\s*\/bin\/(?:sh|bash)|\/dev\/tcp\/)/i },
-  { name: 'environment variable theft', pattern: /process\.env\b.*(?:fetch|axios|http|request)\b/i },
-  { name: 'suspicious postinstall', pattern: /"(?:pre|post)install"\s*:\s*".*(?:curl|wget|node\s+-e|eval)/i },
+  {
+    name: 'hardcoded C2-style IP',
+    pattern: /['"]https?:\/\/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?::\d+)?\/[a-z]/i,
+  },
+  {
+    name: 'reverse shell',
+    pattern: /\b(?:nc|ncat|bash)\b.*(?:-e\s*\/bin\/(?:sh|bash)|\/dev\/tcp\/)/i,
+  },
+  {
+    name: 'environment variable theft',
+    pattern: /process\.env\b.*(?:fetch|axios|http|request)\b/i,
+  },
+  {
+    name: 'suspicious postinstall',
+    pattern: /"(?:pre|post)install"\s*:\s*".*(?:curl|wget|node\s+-e|eval)/i,
+  },
 ];
 
 /**
@@ -87,7 +119,9 @@ export function scanDiffContent(diffContent: string): string[] {
   if (!diffContent) return warnings;
 
   // Only check added lines (lines starting with +, excluding +++ header)
-  const addedLines = diffContent.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++'));
+  const addedLines = diffContent
+    .split('\n')
+    .filter((l) => l.startsWith('+') && !l.startsWith('+++'));
   const addedContent = addedLines.join('\n');
 
   if (!addedContent) return warnings;

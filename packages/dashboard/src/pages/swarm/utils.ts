@@ -81,7 +81,8 @@ export function parseEventSummary(event: AgentEventData): string {
     if (event.type === 'llm_call') return `LLM call (${formatMoney(event.cost_usd || 0)})`;
     if (event.type === 'file_change') return `Changed ${(data.path || '').split('/').pop()}`;
     if (event.type === 'error') return `Error: ${(data.message || '').slice(0, 72)}`;
-    if (event.type === 'guardrail_trigger') return `Guardrail: ${data.rule || data.type || 'blocked'}`;
+    if (event.type === 'guardrail_trigger')
+      return `Guardrail: ${data.rule || data.type || 'blocked'}`;
     return event.type;
   } catch {
     return event.type;
@@ -143,7 +144,9 @@ export function normalizeAgentRole(value: unknown): LiveAgentData['role'] {
   return 'worker';
 }
 
-export function normalizeLiveAgent(agent: Partial<LiveAgentData> & Record<string, unknown>): LiveAgentData {
+export function normalizeLiveAgent(
+  agent: Partial<LiveAgentData> & Record<string, unknown>,
+): LiveAgentData {
   return {
     id: normalizeText(agent.id, ''),
     name: normalizeText(agent.name, 'Unnamed agent'),
@@ -151,13 +154,15 @@ export function normalizeLiveAgent(agent: Partial<LiveAgentData> & Record<string
     prompt: normalizeText(agent.prompt),
     role: normalizeAgentRole(agent.role),
     personality: normalizeText(agent.personality),
-    permissions: (
-      ['default', 'full', 'supervised'].includes(agent.permissions as string) ? agent.permissions : 'full'
-    ) as LiveAgentData['permissions'],
+    permissions: (['default', 'full', 'supervised'].includes(agent.permissions as string)
+      ? agent.permissions
+      : 'full') as LiveAgentData['permissions'],
     status: normalizeAgentStatus(agent.status),
     output: normalizeText(agent.output),
     startedAt:
-      typeof agent.startedAt === 'string' && agent.startedAt ? agent.startedAt : new Date().toISOString(),
+      typeof agent.startedAt === 'string' && agent.startedAt
+        ? agent.startedAt
+        : new Date().toISOString(),
     finishedAt: typeof agent.finishedAt === 'string' ? agent.finishedAt : null,
     exitCode: typeof agent.exitCode === 'number' ? agent.exitCode : null,
     pid: typeof agent.pid === 'number' ? agent.pid : null,
@@ -172,17 +177,12 @@ export function normalizeLiveAgent(agent: Partial<LiveAgentData> & Record<string
 }
 
 export function getOutputPreview(output: string): string {
-  return output
-    .trim()
-    .split('\n')
-    .filter(Boolean)
-    .slice(-3)
-    .join('\n')
-    .slice(-280);
+  return output.trim().split('\n').filter(Boolean).slice(-3).join('\n').slice(-280);
 }
 
 export function getStatusBadgeClass(status: LiveAgentData['status']): string {
-  if (status === 'running') return 'text-cyan-600 dark:text-cyan-300 bg-cyan-500/10 border-cyan-500/20';
+  if (status === 'running')
+    return 'text-cyan-600 dark:text-cyan-300 bg-cyan-500/10 border-cyan-500/20';
   if (status === 'completed') {
     return 'text-emerald-600 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/20';
   }

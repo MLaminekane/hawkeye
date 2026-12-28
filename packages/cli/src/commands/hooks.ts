@@ -49,7 +49,10 @@ function getHawkeyeBin(): string {
 function buildHookConfig(guardrailsOnly?: boolean) {
   const bin = getHawkeyeBin();
 
-  const config: Record<string, Array<{ matcher: string; hooks: Array<{ type: string; command: string }> }>> = {
+  const config: Record<
+    string,
+    Array<{ matcher: string; hooks: Array<{ type: string; command: string }> }>
+  > = {
     PreToolUse: [
       {
         matcher: '',
@@ -101,9 +104,7 @@ const installCommand = new Command('install')
   .option('--local', 'Write to settings.local.json instead of settings.json')
   .option('--guardrails-only', 'Only install PreToolUse guardrail hooks')
   .action((options) => {
-    const settingsPath = options.local
-      ? getLocalClaudeSettingsPath()
-      : getClaudeSettingsPath();
+    const settingsPath = options.local ? getLocalClaudeSettingsPath() : getClaudeSettingsPath();
 
     const settings = readSettings(settingsPath);
     const hookConfig = buildHookConfig(options.guardrailsOnly);
@@ -134,13 +135,23 @@ const installCommand = new Command('install')
     console.log(`  ${chalk.dim('Config:')} ${chalk.cyan(settingsPath)}`);
     console.log('');
 
-    console.log(`  ${chalk.green('●')} ${chalk.bold('PreToolUse')}   — Guardrails block dangerous actions`);
+    console.log(
+      `  ${chalk.green('●')} ${chalk.bold('PreToolUse')}   — Guardrails block dangerous actions`,
+    );
     if (!options.guardrailsOnly) {
-      console.log(`  ${chalk.green('●')} ${chalk.bold('PostToolUse')}  — Records actions + LLM cost estimation`);
-      console.log(`  ${chalk.green('●')} ${chalk.bold('Stop')}         — Closes session with drift score`);
+      console.log(
+        `  ${chalk.green('●')} ${chalk.bold('PostToolUse')}  — Records actions + LLM cost estimation`,
+      );
+      console.log(
+        `  ${chalk.green('●')} ${chalk.bold('Stop')}         — Closes session with drift score`,
+      );
     }
     console.log('');
-    console.log(chalk.dim('  Captures: commands, file ops, git operations, errors, LLM costs, drift detection'));
+    console.log(
+      chalk.dim(
+        '  Captures: commands, file ops, git operations, errors, LLM costs, drift detection',
+      ),
+    );
     console.log(chalk.dim('  Guards:   .env, *.pem, *.key | rm -rf, sudo rm, DROP TABLE'));
     console.log('');
     console.log(chalk.dim('  Sessions auto-created per Claude Code session.'));
@@ -152,9 +163,7 @@ const uninstallCommand = new Command('uninstall')
   .description('Remove Hawkeye hooks from Claude Code settings')
   .option('--local', 'Remove from settings.local.json')
   .action((options) => {
-    const settingsPath = options.local
-      ? getLocalClaudeSettingsPath()
-      : getClaudeSettingsPath();
+    const settingsPath = options.local ? getLocalClaudeSettingsPath() : getClaudeSettingsPath();
 
     const settings = readSettings(settingsPath);
     const hooks = (settings.hooks || {}) as Record<string, unknown[]>;
@@ -221,8 +230,9 @@ const statusCommand = new Command('status')
     console.log('');
   });
 
-export const hooksCommand = new Command('hooks')
-  .description('Manage Claude Code hooks integration');
+export const hooksCommand = new Command('hooks').description(
+  'Manage Claude Code hooks integration',
+);
 
 [installCommand, statusCommand, uninstallCommand]
   .sort(compareCommands)

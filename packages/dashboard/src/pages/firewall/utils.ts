@@ -1,9 +1,4 @@
-import type {
-  EventData,
-  ImpactPreviewData,
-  InterceptionRisk,
-  PendingReviewData,
-} from '../../api';
+import type { EventData, ImpactPreviewData, InterceptionRisk, PendingReviewData } from '../../api';
 
 export type Risk = InterceptionRisk;
 export type FilterKey = 'all' | 'risky' | 'blocked' | 'writes' | 'commands';
@@ -145,7 +140,15 @@ export function parseEventToAction(event: EventData, risk: Risk, sessionId: stri
     summary = path.split('/').pop() || path;
   } else if (type === 'file_rename') {
     toolName = 'Rename';
-    summary = `${String(data.oldPath || '').split('/').pop() || 'file'} → ${String(data.path || '').split('/').pop() || 'file'}`.slice(0, 150);
+    summary = `${
+      String(data.oldPath || '')
+        .split('/')
+        .pop() || 'file'
+    } → ${
+      String(data.path || '')
+        .split('/')
+        .pop() || 'file'
+    }`.slice(0, 150);
   } else if (type === 'file_read') {
     toolName = 'Read';
     const path = String(data.path || '');
@@ -154,7 +157,9 @@ export function parseEventToAction(event: EventData, risk: Risk, sessionId: stri
     toolName = 'LLM';
     const tokens = Number(data.totalTokens || 0);
     const cost = Number(data.costUsd || event.cost_usd || 0);
-    summary = `${String(data.model || 'unknown').split('/').pop()} — ${tokens.toLocaleString()} tokens`;
+    summary = `${String(data.model || 'unknown')
+      .split('/')
+      .pop()} — ${tokens.toLocaleString()} tokens`;
     if (cost > 0) details.push(`Cost: $${cost.toFixed(4)}`);
   } else if (type === 'api_call') {
     toolName = 'API';
@@ -176,7 +181,8 @@ export function parseEventToAction(event: EventData, risk: Risk, sessionId: stri
     status = 'blocked';
     if (data.ruleName) details.push(`Rule: ${String(data.ruleName)}`);
     if (data.path) details.push(`Path: ${truncateMiddle(String(data.path), 72)}`);
-    if (data.blockedAction) details.push(`Blocked action: ${String(data.blockedAction).slice(0, 120)}`);
+    if (data.blockedAction)
+      details.push(`Blocked action: ${String(data.blockedAction).slice(0, 120)}`);
     if (data.impactPreview) {
       const impactPreview = data.impactPreview as Record<string, unknown>;
       if (Array.isArray(impactPreview.details)) {
@@ -268,8 +274,14 @@ export function sortActions(items: ActionItem[], sort: SortKey): ActionItem[] {
 
   if (sort === 'latest') return sorted.sort(compareActionsByLatest);
   if (sort === 'risk') return sorted.sort(compareActionsByRisk);
-  if (sort === 'type') return sorted.sort((left, right) => left.type.localeCompare(right.type) || compareActionsByLatest(left, right));
-  return sorted.sort((left, right) => left.sessionId.localeCompare(right.sessionId) || compareActionsByLatest(left, right));
+  if (sort === 'type')
+    return sorted.sort(
+      (left, right) => left.type.localeCompare(right.type) || compareActionsByLatest(left, right),
+    );
+  return sorted.sort(
+    (left, right) =>
+      left.sessionId.localeCompare(right.sessionId) || compareActionsByLatest(left, right),
+  );
 }
 
 function compareActionsByLatest(left: ActionItem, right: ActionItem): number {

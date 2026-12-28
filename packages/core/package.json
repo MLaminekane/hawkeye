@@ -15,12 +15,16 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   },
   "exports": {
     ".": {
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
+    },
+    "./models": {
+      "import": "./dist/llm/models.js",
+      "types": "./dist/llm/models.d.ts"
     }
   },
   "files": [
@@ -35,13 +39,13 @@
     "prepublishOnly": "node ../../scripts/ensure-supported-node.cjs && node ../../scripts/require-pnpm-publish.cjs && npm run build && node ../../scripts/check-publish-manifests.cjs"
   },
   "dependencies": {
-    "better-sqlite3": "^12.10.1",
-    "chokidar": "^4.0.3",
-    "uuid": "^11.1.1"
+    "better-sqlite3": "^13.2.0",
+    "chokidar": "^6.0.1",
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.12",
-    "@types/uuid": "^10.0.0",
-    "vitest": "^3.2.6"
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.12",
+    "vitest": "^5.1.2"
   }
 }

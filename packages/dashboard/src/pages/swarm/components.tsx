@@ -1,11 +1,14 @@
-import type {
-  FormEventHandler,
-  KeyboardEvent,
-  MutableRefObject,
-} from 'react';
+import { PROVIDER_MODELS } from '@mklamine/hawkeye-core/models';
+import type { FormEventHandler, KeyboardEvent, MutableRefObject } from 'react';
 import { Link } from 'react-router-dom';
 import type { AgentEventData, AgentMessageData, LiveAgentData } from '../../api';
-import { CLINE_PROVIDER_OPTIONS, COMMAND_OPTIONS, QUICK_STARTS, ROLE_OPTIONS, STATUS_FILTERS } from './constants';
+import {
+  CLINE_PROVIDER_OPTIONS,
+  COMMAND_OPTIONS,
+  QUICK_STARTS,
+  ROLE_OPTIONS,
+  STATUS_FILTERS,
+} from './constants';
 import type {
   AgentRole,
   AgentStatusFilter,
@@ -53,9 +56,10 @@ function getDefaultProviderModel(
 ): string {
   if (mode === 'ollama') return localProviders.ollama?.models?.[0] || '';
   if (mode === 'lmstudio') return localProviders.lmstudio?.models?.[0] || '';
-  if (mode === 'deepseek') return providerModels.deepseek?.[0] || 'deepseek-chat';
-  if (mode === 'anthropic') return providerModels.anthropic?.[0] || 'claude-sonnet-4-6';
-  if (mode === 'openai') return providerModels.openai?.[1] || providerModels.openai?.[0] || 'gpt-4o-mini';
+  if (mode === 'deepseek') return providerModels.deepseek?.[0] || PROVIDER_MODELS.deepseek[0];
+  if (mode === 'anthropic') return providerModels.anthropic?.[0] || PROVIDER_MODELS.anthropic[0];
+  if (mode === 'openai')
+    return providerModels.openai?.[1] || providerModels.openai?.[0] || PROVIDER_MODELS.openai[1];
   return '';
 }
 
@@ -85,7 +89,9 @@ export function SummaryCard({
 }) {
   return (
     <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-bg/50 px-3 py-2.5">
-      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">{label}</div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
+        {label}
+      </div>
       <div className={`mt-1 text-lg font-semibold ${toneClass}`}>{value}</div>
       <div className="mt-1 text-[11px] text-hawk-text2">{hint}</div>
     </div>
@@ -105,7 +111,9 @@ export function AgentMetric({
 }) {
   return (
     <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-bg/45 p-2">
-      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">{label}</div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
+        {label}
+      </div>
       <div className={`mt-1 text-sm font-semibold ${toneClass}`}>{value}</div>
       <div className="mt-1 text-[11px] text-hawk-text2">{hint}</div>
     </div>
@@ -224,7 +232,8 @@ export function SwarmHero({
                 Launch specialists, steer them live, and keep the whole room legible.
               </h1>
               <p className="mt-2 max-w-xl text-sm leading-6 text-hawk-text2">
-                Choose a runtime, frame the mission, set permissions, then monitor the roster in real time.
+                Choose a runtime, frame the mission, set permissions, then monitor the roster in
+                real time.
               </p>
             </div>
           </div>
@@ -250,7 +259,9 @@ export function SwarmHero({
             <SummaryCard
               label="Spend"
               value={formatMoney(totalCost)}
-              hint={runningCount > 0 ? `${formatMoney(runningCost)} live` : `${completedCount} done`}
+              hint={
+                runningCount > 0 ? `${formatMoney(runningCost)} live` : `${completedCount} done`
+              }
               toneClass="text-hawk-orange"
             />
           </div>
@@ -331,8 +342,12 @@ export function SwarmHero({
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 text-sm font-semibold text-hawk-text">{starter.label}</div>
-                      <div className="mt-1 text-[11px] leading-4 text-hawk-text2">{starter.summary}</div>
+                      <div className="mt-1 text-sm font-semibold text-hawk-text">
+                        {starter.label}
+                      </div>
+                      <div className="mt-1 text-[11px] leading-4 text-hawk-text2">
+                        {starter.summary}
+                      </div>
                     </button>
                   );
                 })}
@@ -350,7 +365,7 @@ export function SwarmHero({
                     onChange={(event) => setPrompt(event.target.value)}
                     placeholder="Describe exactly what this agent should own, what good looks like, and what constraints it should respect."
                     rows={3}
-                    className="w-full resize-none rounded-[16px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2.5 text-sm leading-6 text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-none focus:ring-1 focus:ring-hawk-orange/20"
+                    className="w-full resize-none rounded-[16px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2.5 text-sm leading-6 text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-hidden focus:ring-1 focus:ring-hawk-orange/20"
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                         event.preventDefault();
@@ -369,7 +384,7 @@ export function SwarmHero({
                       value={name}
                       onChange={(event) => setName(event.target.value)}
                       placeholder={suggestedName}
-                      className="w-full rounded-[16px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2.5 text-sm text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-none"
+                      className="w-full rounded-[16px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2.5 text-sm text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-hidden"
                     />
                   </div>
                   <button
@@ -391,7 +406,7 @@ export function SwarmHero({
                       onChange={(event) => setPersonality(event.target.value)}
                       placeholder="Optional: tone, coding style, verification level, or constraints."
                       rows={2}
-                      className="w-full resize-none rounded-[16px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2.5 text-sm leading-6 text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-none"
+                      className="w-full resize-none rounded-[16px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2.5 text-sm leading-6 text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-hidden"
                     />
                   </div>
                 )}
@@ -422,10 +437,10 @@ export function SwarmHero({
                           onClick={() => {
                             setCommand(option.value);
                             if (
-                              option.value === 'cline'
-                              && !clineChoiceTouchedRef.current
-                              && clineMode === 'configured'
-                              && !clineModel
+                              option.value === 'cline' &&
+                              !clineChoiceTouchedRef.current &&
+                              clineMode === 'configured' &&
+                              !clineModel
                             ) {
                               setClineMode(preferredCline.mode);
                               setClineModel(preferredCline.model);
@@ -437,10 +452,14 @@ export function SwarmHero({
                               : 'border-hawk-border-subtle bg-hawk-surface/55 hover:border-hawk-border'
                           }`}
                         >
-                          <span className={`font-mono text-[10px] uppercase tracking-[0.16em] ${option.badgeClass}`}>
+                          <span
+                            className={`font-mono text-[10px] uppercase tracking-[0.16em] ${option.badgeClass}`}
+                          >
                             {option.kicker}
                           </span>
-                          <div className="mt-1 text-sm font-semibold text-hawk-text">{option.label}</div>
+                          <div className="mt-1 text-sm font-semibold text-hawk-text">
+                            {option.label}
+                          </div>
                         </button>
                       );
                     })}
@@ -463,10 +482,18 @@ export function SwarmHero({
                                 setClineModel(
                                   option.value === 'configured'
                                     ? ''
-                                    : getDefaultProviderModel(option.value, localProviders, clineProviderModels),
+                                    : getDefaultProviderModel(
+                                        option.value,
+                                        localProviders,
+                                        clineProviderModels,
+                                      ),
                                 );
                               }}
-                              disabled={getProviderDisabled(option.value, localProviders, configuredApiKeys)}
+                              disabled={getProviderDisabled(
+                                option.value,
+                                localProviders,
+                                configuredApiKeys,
+                              )}
                               className={`rounded-full border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] ${
                                 clineMode === option.value
                                   ? 'border-hawk-orange/30 bg-hawk-orange/10 text-hawk-orange'
@@ -487,13 +514,15 @@ export function SwarmHero({
                           <select
                             value={clineModel}
                             onChange={(event) => setClineModel(event.target.value)}
-                            className="w-full rounded-[14px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2 font-mono text-xs text-hawk-text focus:border-hawk-orange/50 focus:outline-none"
+                            className="w-full rounded-[14px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2 font-mono text-xs text-hawk-text focus:border-hawk-orange/50 focus:outline-hidden"
                           >
-                            {getProviderModels(clineMode, localProviders, clineProviderModels).map((model) => (
-                              <option key={model} value={model}>
-                                {model}
-                              </option>
-                            ))}
+                            {getProviderModels(clineMode, localProviders, clineProviderModels).map(
+                              (model) => (
+                                <option key={model} value={model}>
+                                  {model}
+                                </option>
+                              ),
+                            )}
                           </select>
                         </div>
                       )}
@@ -511,7 +540,7 @@ export function SwarmHero({
                     <select
                       value={role}
                       onChange={(event) => setRole(event.target.value as AgentRole)}
-                      className="w-full rounded-[14px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2 font-mono text-xs text-hawk-text outline-none transition-colors focus:border-hawk-orange/35"
+                      className="w-full rounded-[14px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2 font-mono text-xs text-hawk-text outline-hidden transition-colors focus:border-hawk-orange/35"
                     >
                       {ROLE_OPTIONS.map((option) => (
                         <option key={option.value} value={option.value}>
@@ -519,7 +548,9 @@ export function SwarmHero({
                         </option>
                       ))}
                     </select>
-                    <div className="mt-2 text-[11px] leading-5 text-hawk-text2">{selectedRole.summary}</div>
+                    <div className="mt-2 text-[11px] leading-5 text-hawk-text2">
+                      {selectedRole.summary}
+                    </div>
                   </div>
 
                   <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-bg/40 p-3">
@@ -528,8 +559,10 @@ export function SwarmHero({
                     </div>
                     <select
                       value={permissions}
-                      onChange={(event) => setPermissions(event.target.value as 'default' | 'full' | 'supervised')}
-                      className="w-full rounded-[14px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2 font-mono text-xs text-hawk-text outline-none transition-colors focus:border-hawk-orange/35"
+                      onChange={(event) =>
+                        setPermissions(event.target.value as 'default' | 'full' | 'supervised')
+                      }
+                      className="w-full rounded-[14px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2 font-mono text-xs text-hawk-text outline-hidden transition-colors focus:border-hawk-orange/35"
                     >
                       <option value="full">Full access</option>
                       <option value="supervised">Supervised</option>
@@ -564,8 +597,8 @@ export function SwarmHero({
                 Launch Preview
               </div>
               <div className="mt-1 text-sm font-semibold text-hawk-text">
-                {(name.trim() || suggestedName)} with {selectedCommand.label}{localModel ? ` (${localModel})` : ''} as{' '}
-                {selectedRole.label}
+                {name.trim() || suggestedName} with {selectedCommand.label}
+                {localModel ? ` (${localModel})` : ''} as {selectedRole.label}
               </div>
               <div className="mt-1 text-xs leading-5 text-hawk-text2">
                 {selectedCommand.detail}
@@ -619,7 +652,7 @@ export function SwarmToolbar({
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="Search by name, runtime, mission, or session id"
-              className="w-full rounded-[18px] border border-hawk-border-subtle bg-hawk-surface px-4 py-2.5 pl-11 text-sm text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-none"
+              className="w-full rounded-[18px] border border-hawk-border-subtle bg-hawk-surface px-4 py-2.5 pl-11 text-sm text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-hidden"
             />
             <svg
               width="16"
@@ -649,7 +682,8 @@ export function SwarmToolbar({
                       : 'border-hawk-border-subtle bg-hawk-bg/55 text-hawk-text3 hover:border-hawk-border hover:text-hawk-text'
                   }`}
                 >
-                  {option.label} <span className="ml-1 text-hawk-text2">{filterCounts[option.id]}</span>
+                  {option.label}{' '}
+                  <span className="ml-1 text-hawk-text2">{filterCounts[option.id]}</span>
                 </button>
               );
             })}
@@ -664,7 +698,9 @@ export function SwarmToolbar({
               disabled={actingAgentId === 'clear-finished'}
               className="rounded-full border border-hawk-border-subtle bg-hawk-bg/55 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3 transition-colors hover:border-red-500/25 hover:text-red-500 dark:hover:text-red-300 disabled:opacity-50"
             >
-              {actingAgentId === 'clear-finished' ? 'Clearing...' : `Clear finished (${finishedCount})`}
+              {actingAgentId === 'clear-finished'
+                ? 'Clearing...'
+                : `Clear finished (${finishedCount})`}
             </button>
           )}
 
@@ -797,7 +833,7 @@ export function AgentCard({
           className="absolute -right-12 top-0 h-44 w-44 rounded-full blur-3xl"
           style={{ backgroundColor: `${color}16` }}
         />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-hawk-border to-transparent" />
+        <div className="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-hawk-border to-transparent" />
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-y-auto p-3">
@@ -816,7 +852,9 @@ export function AgentCard({
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-display text-base font-semibold text-hawk-text sm:text-lg">{agent.name}</h3>
+                <h3 className="font-display text-base font-semibold text-hawk-text sm:text-lg">
+                  {agent.name}
+                </h3>
                 <span
                   className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${getStatusBadgeClass(agent.status)}`}
                 >
@@ -855,7 +893,7 @@ export function AgentCard({
                   </button>
                   {permDropdownId === agent.id && (
                     <div className="absolute left-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-[14px] border border-hawk-border-subtle bg-hawk-surface shadow-xl">
-                      {([
+                      {[
                         {
                           value: 'full' as const,
                           label: 'Full Access',
@@ -874,7 +912,7 @@ export function AgentCard({
                           desc: 'Default runtime permissions',
                           cls: 'text-red-700 dark:text-red-400',
                         },
-                      ]).map((option) => (
+                      ].map((option) => (
                         <button
                           key={option.value}
                           type="button"
@@ -883,9 +921,13 @@ export function AgentCard({
                             agent.permissions === option.value ? 'bg-hawk-bg/60' : ''
                           }`}
                         >
-                          <span className={`font-mono text-[11px] font-bold uppercase tracking-[0.12em] ${option.cls}`}>
+                          <span
+                            className={`font-mono text-[11px] font-bold uppercase tracking-[0.12em] ${option.cls}`}
+                          >
                             {option.label}
-                            {agent.permissions === option.value && <span className="ml-1 text-hawk-text3">✓</span>}
+                            {agent.permissions === option.value && (
+                              <span className="ml-1 text-hawk-text3">✓</span>
+                            )}
                           </span>
                           <span className="text-[10px] text-hawk-text3">{option.desc}</span>
                         </button>
@@ -983,7 +1025,9 @@ export function AgentCard({
                     Files Touched
                   </div>
                   <div className="flex items-center gap-2 text-[11px]">
-                    <span className="text-emerald-600 dark:text-emerald-400">+{agent.linesAdded}</span>
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      +{agent.linesAdded}
+                    </span>
                     <span className="text-red-500 dark:text-red-400">-{agent.linesRemoved}</span>
                   </div>
                 </div>
@@ -1045,9 +1089,13 @@ export function AgentCard({
                     key={event.id || index}
                     className="flex items-start gap-2.5 rounded-[16px] border border-hawk-border-subtle bg-hawk-surface/35 px-2.5 py-2"
                   >
-                    <div className={`mt-0.5 font-mono text-xs ${eventColor(event.type)}`}>{eventIcon(event.type)}</div>
+                    <div className={`mt-0.5 font-mono text-xs ${eventColor(event.type)}`}>
+                      {eventIcon(event.type)}
+                    </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs text-hawk-text2 sm:text-sm">{parseEventSummary(event)}</div>
+                      <div className="truncate text-xs text-hawk-text2 sm:text-sm">
+                        {parseEventSummary(event)}
+                      </div>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
                         <span>{event.type}</span>
                         <span>{timeAgo(event.timestamp)} ago</span>
@@ -1128,16 +1176,20 @@ export function AgentCard({
           <section className="mt-3 overflow-hidden rounded-[18px] border border-hawk-border-subtle bg-hawk-bg/72">
             <div className="flex items-center justify-between border-b border-hawk-border-subtle bg-hawk-bg/35 px-3 py-2">
               <div className="flex items-center gap-2">
-                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">CI Report</span>
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">
+                  CI Report
+                </span>
                 <span
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
-                    ciReport.passed ? 'bg-hawk-green/15 text-hawk-green' : 'bg-hawk-red/15 text-hawk-red'
+                  className={`rounded-sm px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                    ciReport.passed
+                      ? 'bg-hawk-green/15 text-hawk-green'
+                      : 'bg-hawk-red/15 text-hawk-red'
                   }`}
                 >
                   {ciReport.passed ? 'passed' : 'failed'}
                 </span>
                 <span
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                  className={`rounded-sm px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
                     ciReport.risk === 'critical'
                       ? 'bg-hawk-red/15 text-hawk-red'
                       : ciReport.risk === 'high'
@@ -1223,7 +1275,7 @@ export function AgentCard({
                     ? 'Redirect the agent, tighten scope, or correct drift while it is still running.'
                     : 'Ask for a refinement, redirect the task, or request a tighter review pass.'
                 }
-                className="flex-1 rounded-[18px] border border-hawk-border-subtle bg-hawk-surface px-3.5 py-2.5 text-sm text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-none"
+                className="flex-1 rounded-[18px] border border-hawk-border-subtle bg-hawk-surface px-3.5 py-2.5 text-sm text-hawk-text placeholder:text-hawk-text3 focus:border-hawk-orange/50 focus:outline-hidden"
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault();
@@ -1289,7 +1341,9 @@ export function AgentCommsPanel({
       >
         <div className="flex items-center gap-2">
           <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
-          <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-hawk-text">Agent Comms</span>
+          <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-hawk-text">
+            Agent Comms
+          </span>
           {commsMessages.length > 0 && (
             <span className="rounded-full bg-hawk-orange/20 px-1.5 py-0.5 font-mono text-[10px] text-hawk-orange">
               {commsMessages.length}
@@ -1318,14 +1372,19 @@ export function AgentCommsPanel({
             const borderClass = typeColors[message.type] || 'border-hawk-border-subtle';
 
             return (
-              <div key={message.id} className={`rounded-[12px] border ${borderClass} bg-hawk-surface/80 px-3 py-2`}>
+              <div
+                key={message.id}
+                className={`rounded-[12px] border ${borderClass} bg-hawk-surface/80 px-3 py-2`}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <span className={`font-mono text-[10px] font-bold ${isFromDashboard ? 'text-hawk-orange' : 'text-cyan-400'}`}>
+                    <span
+                      className={`font-mono text-[10px] font-bold ${isFromDashboard ? 'text-hawk-orange' : 'text-cyan-400'}`}
+                    >
                       {message.fromName}
                     </span>
                     <span
-                      className={`rounded px-1 py-0.5 font-mono text-[8px] uppercase ${
+                      className={`rounded-sm px-1 py-0.5 font-mono text-[8px] uppercase ${
                         message.type === 'broadcast'
                           ? 'bg-hawk-orange/15 text-hawk-orange'
                           : message.type === 'decision'
@@ -1343,11 +1402,16 @@ export function AgentCommsPanel({
                       </span>
                     )}
                     {message.toRole && (
-                      <span className="font-mono text-[9px] text-hawk-text3">→ all {message.toRole}s</span>
+                      <span className="font-mono text-[9px] text-hawk-text3">
+                        → all {message.toRole}s
+                      </span>
                     )}
                   </div>
                   <span className="font-mono text-[9px] text-hawk-text3">
-                    {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {new Date(message.timestamp).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
                   </span>
                 </div>
                 <div className="mt-1 whitespace-pre-wrap text-[11px] leading-5 text-hawk-text2">
@@ -1364,7 +1428,7 @@ export function AgentCommsPanel({
             <select
               value={commsTo}
               onChange={(event) => setCommsTo(event.target.value)}
-              className="rounded-[10px] border border-hawk-border-subtle bg-hawk-surface px-2 py-1 font-mono text-[10px] text-hawk-text2 outline-none"
+              className="rounded-[10px] border border-hawk-border-subtle bg-hawk-surface px-2 py-1 font-mono text-[10px] text-hawk-text2 outline-hidden"
             >
               <option value="broadcast">All agents</option>
               <option value="lead">All leads</option>
@@ -1389,7 +1453,7 @@ export function AgentCommsPanel({
                 }
               }}
               placeholder="Send a message to agents..."
-              className="flex-1 rounded-[10px] border border-hawk-border-subtle bg-hawk-surface px-3 py-1.5 font-mono text-[11px] text-hawk-text placeholder:text-hawk-text3 outline-none focus:border-hawk-orange/50"
+              className="flex-1 rounded-[10px] border border-hawk-border-subtle bg-hawk-surface px-3 py-1.5 font-mono text-[11px] text-hawk-text placeholder:text-hawk-text3 outline-hidden focus:border-hawk-orange/50"
             />
             <button
               type="button"

@@ -28,14 +28,21 @@ export function traceDbExists(cwd: string = process.cwd()): boolean {
   return existsSync(getTraceDbPath(cwd));
 }
 
-export function openTraceStorage(cwd: string = process.cwd(), options?: { createDir?: boolean }): Storage {
+export function openTraceStorage(
+  cwd: string = process.cwd(),
+  options?: { createDir?: boolean },
+): Storage {
   if (options?.createDir) {
     ensureHawkeyeDir(cwd);
   }
   return new Storage(getTraceDbPath(cwd));
 }
 
-export function resolveSession(storage: Storage, input: string, minPrefixLength: number = 4): SessionResolution {
+export function resolveSession(
+  storage: Storage,
+  input: string,
+  minPrefixLength: number = 4,
+): SessionResolution {
   const all = storage.listSessions();
   if (!all.ok || !all.value) {
     return { kind: 'missing', session: null, matches: [] };
@@ -46,9 +53,10 @@ export function resolveSession(storage: Storage, input: string, minPrefixLength:
     return { kind: 'exact', session: exact, matches: [exact] };
   }
 
-  const matches = input.length >= minPrefixLength
-    ? all.value.filter((session) => session.id.startsWith(input))
-    : [];
+  const matches =
+    input.length >= minPrefixLength
+      ? all.value.filter((session) => session.id.startsWith(input))
+      : [];
 
   if (matches.length === 1) {
     return { kind: 'prefix', session: matches[0], matches };

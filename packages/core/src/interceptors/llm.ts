@@ -212,8 +212,7 @@ export function extractToolCalls(
 
   if (provider === 'openai' || provider === 'lmstudio') {
     const choices = resBody.choices as
-      | Array<{ message: { tool_calls?: Array<{ function: { name: string } }> } }>
-      | undefined;
+      Array<{ message: { tool_calls?: Array<{ function: { name: string } }> } }> | undefined;
     const tools = choices?.[0]?.message?.tool_calls?.map((t) => t.function.name);
     return tools && tools.length > 0 ? tools : undefined;
   }

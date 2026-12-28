@@ -1,6 +1,6 @@
 export function isTestedNodeVersion(version: string = process.versions.node): boolean {
-  const major = Number(version.split('.')[0]);
-  return Number.isInteger(major) && major >= 20;
+  const [major, minor] = version.split('.').map(Number);
+  return major > 22 || (major === 22 && minor >= 12);
 }
 
 export function warnIfUntestedNodeVersion(): void {
@@ -10,7 +10,7 @@ export function warnIfUntestedNodeVersion(): void {
 
   console.warn(
     [
-      'Hawkeye requires Node.js 20 or newer.',
+      'Hawkeye requires Node.js 22.12 or newer.',
       `Current Node.js version: ${process.version}.`,
       'If Hawkeye fails to load native SQLite bindings, reinstall or rebuild dependencies with this Node version.',
     ].join('\n'),

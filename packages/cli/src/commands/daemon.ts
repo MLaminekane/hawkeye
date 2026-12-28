@@ -13,7 +13,14 @@
 
 import { Command } from 'commander';
 import { basename, join } from 'node:path';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync, readdirSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  unlinkSync,
+  readdirSync,
+} from 'node:fs';
 import { spawn, spawnSync, execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import chalk from 'chalk';
@@ -164,7 +171,9 @@ function appendToJournal(cwd: string, task: Task, gitDiffStat: string): void {
   entry += `---\n`;
 
   // Append to journal
-  const existing = existsSync(file) ? readFileSync(file, 'utf-8') : '# Hawkeye Task Journal\nPersistent memory of all tasks executed by the daemon.\n\n---\n';
+  const existing = existsSync(file)
+    ? readFileSync(file, 'utf-8')
+    : '# Hawkeye Task Journal\nPersistent memory of all tasks executed by the daemon.\n\n---\n';
   writeFileSync(file, existing + entry);
 
   // Trim journal if too large (keep last 30 entries)
@@ -173,7 +182,11 @@ function appendToJournal(cwd: string, task: Task, gitDiffStat: string): void {
 
 export function clearJournal(cwd: string): void {
   const file = getJournalFile(cwd);
-  if (existsSync(file)) writeFileSync(file, '# Hawkeye Task Journal\nPersistent memory of all tasks executed by the daemon.\n\n---\n');
+  if (existsSync(file))
+    writeFileSync(
+      file,
+      '# Hawkeye Task Journal\nPersistent memory of all tasks executed by the daemon.\n\n---\n',
+    );
 }
 
 function trimJournal(cwd: string): void {
@@ -183,13 +196,18 @@ function trimJournal(cwd: string): void {
   const entries = content.split(/\n## \[/);
   if (entries.length <= 31) return; // header + 30 entries
   const header = entries[0];
-  const kept = entries.slice(-30).map((e, i) => i === 0 ? `## [${e}` : `\n## [${e}`);
+  const kept = entries.slice(-30).map((e, i) => (i === 0 ? `## [${e}` : `\n## [${e}`));
   writeFileSync(file, header + kept.join(''));
 }
 
 function getGitDiffStat(cwd: string): string {
   try {
-    return execSync('git diff --stat HEAD', { cwd, encoding: 'utf-8', timeout: 5000, stdio: 'pipe' }).trim();
+    return execSync('git diff --stat HEAD', {
+      cwd,
+      encoding: 'utf-8',
+      timeout: 5000,
+      stdio: 'pipe',
+    }).trim();
   } catch {
     return '';
   }
@@ -281,7 +299,9 @@ function readPackageSummary(cwd: string): string {
 function readTopLevelStructure(cwd: string): string {
   try {
     const entries = readdirSync(cwd, { withFileTypes: true })
-      .filter((entry) => !['.git', '.hawkeye', 'node_modules', 'dist', 'coverage'].includes(entry.name))
+      .filter(
+        (entry) => !['.git', '.hawkeye', 'node_modules', 'dist', 'coverage'].includes(entry.name),
+      )
       .map((entry) => `${entry.isDirectory() ? 'dir' : 'file'} ${entry.name}`)
       .slice(0, 20);
     return entries.join('\n');
@@ -308,8 +328,9 @@ export function gatherContext(cwd: string, mode: ContextMode = 'standard'): stri
       sections.push(`[package.json summary]\n${packageSummary}`);
     }
 
-    const readme = readExcerpt(join(cwd, 'README.md'), mode === 'deep' ? 2200 : 1400)
-      || readExcerpt(join(cwd, 'README'), mode === 'deep' ? 2200 : 1400);
+    const readme =
+      readExcerpt(join(cwd, 'README.md'), mode === 'deep' ? 2200 : 1400) ||
+      readExcerpt(join(cwd, 'README'), mode === 'deep' ? 2200 : 1400);
     if (readme) {
       sections.push(`[README excerpt]\n${readme}`);
     }
@@ -324,7 +345,12 @@ export function gatherContext(cwd: string, mode: ContextMode = 'standard'): stri
 
   // 1. Git status — what files are currently modified
   try {
-    const status = execSync('git status --short', { cwd, encoding: 'utf-8', timeout: 5000, stdio: 'pipe' }).trim();
+    const status = execSync('git status --short', {
+      cwd,
+      encoding: 'utf-8',
+      timeout: 5000,
+      stdio: 'pipe',
+    }).trim();
     if (status) {
       sections.push(`[Current git status]\n${status}`);
     }
@@ -332,7 +358,12 @@ export function gatherContext(cwd: string, mode: ContextMode = 'standard'): stri
 
   // 2. Git branch
   try {
-    const branch = execSync('git branch --show-current', { cwd, encoding: 'utf-8', timeout: 3000, stdio: 'pipe' }).trim();
+    const branch = execSync('git branch --show-current', {
+      cwd,
+      encoding: 'utf-8',
+      timeout: 3000,
+      stdio: 'pipe',
+    }).trim();
     if (branch) {
       sections.push(`[Current branch] ${branch}`);
     }
@@ -340,7 +371,12 @@ export function gatherContext(cwd: string, mode: ContextMode = 'standard'): stri
 
   // 3. Recent git commits
   try {
-    const log = execSync('git log --oneline -5', { cwd, encoding: 'utf-8', timeout: 5000, stdio: 'pipe' }).trim();
+    const log = execSync('git log --oneline -5', {
+      cwd,
+      encoding: 'utf-8',
+      timeout: 5000,
+      stdio: 'pipe',
+    }).trim();
     if (log) {
       sections.push(`[Recent commits]\n${log}`);
     }
@@ -366,16 +402,7 @@ export function isLightweightPrompt(prompt: string): boolean {
   const normalized = prompt.trim().toLowerCase();
   if (!normalized) return true;
 
-  const genericPrompts = [
-    'salut',
-    'hello',
-    'hi',
-    'hey',
-    'bonjour',
-    'yo',
-    'test',
-    'ping',
-  ];
+  const genericPrompts = ['salut', 'hello', 'hi', 'hey', 'bonjour', 'yo', 'test', 'ping'];
 
   if (genericPrompts.includes(normalized)) {
     return true;
@@ -383,8 +410,14 @@ export function isLightweightPrompt(prompt: string): boolean {
 
   const tokenCount = normalized.split(/\s+/).filter(Boolean).length;
   const mentionsPath = /[/.\\]/.test(normalized);
-  const actionableIntent = /\b(fix|corrige|correct|change|edit|refactor|implement|add|remove|delete|rename|review|analyze|inspect|debug|investigate|look at|ouvre|ouvre-moi|regarde|analyse|modifie|ajoute|supprime|renomme|compare|export|stream|retry|cancel|clear|load|open)\b/.test(normalized);
-  const opinionIntent = /\b(que penses[- ]?tu|what do you think|your opinion|avis|opinion|c.?est quoi|c'est quoi|what is|explique|explain|describe|describe me|tell me about|parle[- ]?moi|who are you|tu es dans quel projet)\b/.test(normalized);
+  const actionableIntent =
+    /\b(fix|corrige|correct|change|edit|refactor|implement|add|remove|delete|rename|review|analyze|inspect|debug|investigate|look at|ouvre|ouvre-moi|regarde|analyse|modifie|ajoute|supprime|renomme|compare|export|stream|retry|cancel|clear|load|open)\b/.test(
+      normalized,
+    );
+  const opinionIntent =
+    /\b(que penses[- ]?tu|what do you think|your opinion|avis|opinion|c.?est quoi|c'est quoi|what is|explique|explain|describe|describe me|tell me about|parle[- ]?moi|who are you|tu es dans quel projet)\b/.test(
+      normalized,
+    );
 
   if (opinionIntent && !mentionsPath && !actionableIntent) {
     return true;
@@ -442,10 +475,12 @@ function summarizeTaskFailure(output: string, agentCmd: string): string {
 }
 
 function hasAgentFailureSignature(output: string): boolean {
-  return /litellm\.authenticationerror/i.test(output)
-    || /incorrect api key provided/i.test(output)
-    || /the api provider is not able to authenticate you/i.test(output)
-    || /authentication fails/i.test(output);
+  return (
+    /litellm\.authenticationerror/i.test(output) ||
+    /incorrect api key provided/i.test(output) ||
+    /the api provider is not able to authenticate you/i.test(output) ||
+    /authentication fails/i.test(output)
+  );
 }
 
 function sanitizeCodexStderr(stderr: string): string {
@@ -460,7 +495,8 @@ function sanitizeCodexStderr(stderr: string): string {
       if (/codex_state::runtime: failed to open state db/i.test(trimmed)) return false;
       if (/codex_core::state_db: failed to initialize state runtime/i.test(trimmed)) return false;
       if (/codex_core::rollout::list: state db discrepancy/i.test(trimmed)) return false;
-      if (/codex_core::shell_snapshot: failed to delete shell snapshot/i.test(trimmed)) return false;
+      if (/codex_core::shell_snapshot: failed to delete shell snapshot/i.test(trimmed))
+        return false;
       return true;
     })
     .join('\n')
@@ -513,7 +549,12 @@ export function extractCodexFinalResponse(stdout: string): string {
       if (!trimmed) return false;
       if (/^OpenAI Codex v/i.test(trimmed)) return false;
       if (/^--------$/.test(trimmed)) return false;
-      if (/^(workdir|model|provider|approval|sandbox|reasoning effort|reasoning summaries|session id):/i.test(trimmed)) return false;
+      if (
+        /^(workdir|model|provider|approval|sandbox|reasoning effort|reasoning summaries|session id):/i.test(
+          trimmed,
+        )
+      )
+        return false;
       if (/^tokens used$/i.test(trimmed)) return false;
       if (/^\d[\d,]*$/.test(trimmed)) return false;
       return true;
@@ -522,7 +563,12 @@ export function extractCodexFinalResponse(stdout: string): string {
     .trim();
 }
 
-function formatTaskOutput(stdout: string, stderr: string, agentCmd: string, exitCode?: number | null): string {
+function formatTaskOutput(
+  stdout: string,
+  stderr: string,
+  agentCmd: string,
+  exitCode?: number | null,
+): string {
   const agentName = inferAgentName(agentCmd);
   const cleanedStdout = agentName === 'codex' ? extractCodexFinalResponse(stdout) : stdout.trim();
   const cleanedStderr = agentName === 'codex' ? sanitizeCodexStderr(stderr) : stderr.trim();
@@ -538,7 +584,11 @@ function formatTaskOutput(stdout: string, stderr: string, agentCmd: string, exit
   return cleanedStdout || cleanedStderr;
 }
 
-export function injectConfiguredApiKeys(env: NodeJS.ProcessEnv, cwd: string, agentCmd?: string): NodeJS.ProcessEnv {
+export function injectConfiguredApiKeys(
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+  agentCmd?: string,
+): NodeJS.ProcessEnv {
   const merged = { ...env };
   const config = loadConfig(cwd);
   const keyMap: Record<string, string> = {
@@ -552,9 +602,10 @@ export function injectConfiguredApiKeys(env: NodeJS.ProcessEnv, cwd: string, age
   // When the agent is plain "claude" (subscription mode), skip injecting
   // ANTHROPIC_API_KEY — it would override the user's subscription auth and
   // cause "Credit balance is too low" errors if the API key has no credits.
-  const isClaudeSubscription = agentCmd !== undefined
-    && inferAgentName(agentCmd) === 'claude'
-    && !/^(claude-api|anthropic)\//.test(agentCmd.trim());
+  const isClaudeSubscription =
+    agentCmd !== undefined &&
+    inferAgentName(agentCmd) === 'claude' &&
+    !/^(claude-api|anthropic)\//.test(agentCmd.trim());
 
   if (isClaudeSubscription) {
     delete merged.ANTHROPIC_API_KEY;
@@ -578,7 +629,12 @@ function sanitizePathSegment(value: string): string {
 }
 
 function getClineConfigDir(cwd: string, provider: string, model: string): string {
-  return join(cwd, '.hawkeye', 'cline', `${sanitizePathSegment(provider)}-${sanitizePathSegment(model)}`);
+  return join(
+    cwd,
+    '.hawkeye',
+    'cline',
+    `${sanitizePathSegment(provider)}-${sanitizePathSegment(model)}`,
+  );
 }
 
 export function ensureClineProfile(agentCmd: string, cwd: string, env: NodeJS.ProcessEnv): string {
@@ -615,16 +671,7 @@ export function ensureClineProfile(agentCmd: string, cwd: string, env: NodeJS.Pr
     );
   } else if (profile.provider === 'ollama') {
     const ollamaBase = `${(config.drift?.ollamaUrl || 'http://localhost:11434').replace(/\/+$/, '')}/v1`;
-    authArgs.push(
-      '-p',
-      'openai',
-      '-k',
-      'local',
-      '-m',
-      profile.model,
-      '-b',
-      ollamaBase,
-    );
+    authArgs.push('-p', 'openai', '-k', 'local', '-m', profile.model, '-b', ollamaBase);
   } else {
     const keyEnv = providerEnvKey[profile.provider] ?? null;
     const key = keyEnv ? env[keyEnv] : null;
@@ -642,7 +689,8 @@ export function ensureClineProfile(agentCmd: string, cwd: string, env: NodeJS.Pr
   });
 
   if (auth.status !== 0) {
-    const details = `${auth.stdout || ''}${auth.stderr || ''}`.trim() || 'Unknown Cline auth error.';
+    const details =
+      `${auth.stdout || ''}${auth.stderr || ''}`.trim() || 'Unknown Cline auth error.';
     throw new Error(`Cline setup failed for ${profile.provider}/${profile.model}: ${details}`);
   }
 
@@ -659,12 +707,16 @@ export function shouldContinueSession(agentCmd: string, allTasks: Task[]): boole
   const lastCompleted = allTasks
     .filter(
       (t) =>
-        t.status === 'completed'
-        && t.exitCode === 0
-        && inferAgentName(t.agent) === 'claude'
-        && t.agent.trim() === agentCmd.trim(),
+        t.status === 'completed' &&
+        t.exitCode === 0 &&
+        inferAgentName(t.agent) === 'claude' &&
+        t.agent.trim() === agentCmd.trim(),
     )
-    .sort((a, b) => new Date(b.completedAt || b.createdAt).getTime() - new Date(a.completedAt || a.createdAt).getTime())[0];
+    .sort(
+      (a, b) =>
+        new Date(b.completedAt || b.createdAt).getTime() -
+        new Date(a.completedAt || a.createdAt).getTime(),
+    )[0];
 
   if (!lastCompleted?.completedAt) return false;
 
@@ -703,7 +755,9 @@ function executeTask(
     }
 
     const useContinue = shouldContinueSession(resolvedAgentCmd, allTasks);
-    const enrichedPrompt = useContinue ? task.prompt : buildPromptWithContext(task, cwd, resolvedAgentCmd);
+    const enrichedPrompt = useContinue
+      ? task.prompt
+      : buildPromptWithContext(task, cwd, resolvedAgentCmd);
     const { cmd, args } = buildAgentInvocation(resolvedAgentCmd, enrichedPrompt, {
       continueConversation: useContinue,
     });
@@ -792,9 +846,12 @@ async function runDaemon(agentCmd: string, intervalSec: number, cwd: string): Pr
   };
 
   syncDaemonState();
-  const heartbeat = setInterval(() => {
-    syncDaemonState();
-  }, Math.max(2000, Math.min(intervalSec * 1000, 5000))).unref();
+  const heartbeat = setInterval(
+    () => {
+      syncDaemonState();
+    },
+    Math.max(2000, Math.min(intervalSec * 1000, 5000)),
+  ).unref();
 
   const poll = async () => {
     if (running) return;
@@ -807,7 +864,9 @@ async function runDaemon(agentCmd: string, intervalSec: number, cwd: string): Pr
     const shortId = pending.id.slice(0, 8);
     const startedAt = new Date().toISOString();
 
-    console.log(`  ${o('▶')} Task ${o.bold(shortId)}: ${chalk.white(pending.prompt.slice(0, 80))}${pending.prompt.length > 80 ? '...' : ''}`);
+    console.log(
+      `  ${o('▶')} Task ${o.bold(shortId)}: ${chalk.white(pending.prompt.slice(0, 80))}${pending.prompt.length > 80 ? '...' : ''}`,
+    );
 
     updateTask(cwd, pending.id, {
       status: 'running',
@@ -833,7 +892,10 @@ async function runDaemon(agentCmd: string, intervalSec: number, cwd: string): Pr
           const latestTask = loadTasks(cwd).find((task) => task.id === pending.id);
           if (latestTask?.status === 'cancelled') return;
           updateTask(cwd, pending.id, { output });
-          syncDaemonState({ currentTaskId: pending.id, currentTaskPid: daemonState.currentTaskPid });
+          syncDaemonState({
+            currentTaskId: pending.id,
+            currentTaskPid: daemonState.currentTaskPid,
+          });
         },
       });
 
@@ -846,7 +908,8 @@ async function runDaemon(agentCmd: string, intervalSec: number, cwd: string): Pr
         return;
       }
 
-      const status = result.exitCode === 0 && !hasAgentFailureSignature(result.output) ? 'completed' : 'failed';
+      const status =
+        result.exitCode === 0 && !hasAgentFailureSignature(result.output) ? 'completed' : 'failed';
       const completedAt = new Date().toISOString();
       updateTask(cwd, pending.id, {
         status,
@@ -859,12 +922,25 @@ async function runDaemon(agentCmd: string, intervalSec: number, cwd: string): Pr
       // Write to persistent journal — this is the agent's long-term memory
       const diffAfter = getGitDiffStat(cwd);
       const diffChanged = diffAfter !== diffBefore ? diffAfter : '';
-      appendToJournal(cwd, { ...pending, status, completedAt, output: result.output.slice(0, 500), error: result.exitCode !== 0 ? result.output.slice(0, 500) : undefined }, diffChanged);
+      appendToJournal(
+        cwd,
+        {
+          ...pending,
+          status,
+          completedAt,
+          output: result.output.slice(0, 500),
+          error: result.exitCode !== 0 ? result.output.slice(0, 500) : undefined,
+        },
+        diffChanged,
+      );
 
       // Fire task_complete webhook
       const cfg = loadConfig(cwd);
       if (cfg.webhooks && cfg.webhooks.length > 0) {
-        const durationSeconds = Math.max(0, Math.round((Date.now() - new Date(startedAt).getTime()) / 1000));
+        const durationSeconds = Math.max(
+          0,
+          Math.round((Date.now() - new Date(startedAt).getTime()) / 1000),
+        );
         fireWebhooks(cfg.webhooks, 'task_complete', {
           taskId: pending.id,
           prompt: pending.prompt,
@@ -878,7 +954,9 @@ async function runDaemon(agentCmd: string, intervalSec: number, cwd: string): Pr
       if (status === 'completed') {
         console.log(`  ${chalk.green('✓')} Task ${o.bold(shortId)} completed`);
       } else {
-        console.log(`  ${chalk.red('✗')} Task ${o.bold(shortId)} failed (exit code ${result.exitCode})`);
+        console.log(
+          `  ${chalk.red('✗')} Task ${o.bold(shortId)} failed (exit code ${result.exitCode})`,
+        );
       }
     } catch (err) {
       const latestTask = loadTasks(cwd).find((task) => task.id === pending.id);

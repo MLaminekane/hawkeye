@@ -16,7 +16,9 @@ export function DriftBadge({ score, size = 'sm' }: DriftBadgeProps) {
   const sizeClass = size === 'sm' ? 'text-[10px] px-1.5 py-0.5' : 'text-xs px-2 py-1';
 
   return (
-    <span className={`inline-flex items-center rounded border font-mono font-medium ${color} ${sizeClass}`}>
+    <span
+      className={`inline-flex items-center rounded-sm border font-mono font-medium ${color} ${sizeClass}`}
+    >
       {score.toFixed(0)}
     </span>
   );

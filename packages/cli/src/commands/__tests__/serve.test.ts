@@ -1,6 +1,7 @@
 /**
  * Tests for serve.ts — API validation and rate limiting.
  */
+import { isAllowedOrigin } from '../serve.js';
 import { describe, it, expect } from 'vitest';
 
 // Re-create validation functions from serve.ts to test in isolation
@@ -38,12 +39,14 @@ function validateSettings(payload: any): string | null {
 describe('API request validation', () => {
   describe('validateIngest', () => {
     it('should accept a valid ingest payload', () => {
-      expect(validateIngest({
-        session_id: 'abc-123',
-        event_type: 'command',
-        data: { command: 'ls' },
-        cost_usd: 0.001,
-      })).toBeNull();
+      expect(
+        validateIngest({
+          session_id: 'abc-123',
+          event_type: 'command',
+          data: { command: 'ls' },
+          cost_usd: 0.001,
+        }),
+      ).toBeNull();
     });
 
     it('should accept minimal payload (empty object)', () => {
@@ -77,12 +80,14 @@ describe('API request validation', () => {
 
   describe('validateSettings', () => {
     it('should accept valid settings', () => {
-      expect(validateSettings({
-        drift: { enabled: true, provider: 'ollama', model: 'llama3' },
-        guardrails: [{ type: 'file_protect', enabled: true }],
-        apiKeys: { anthropic: 'sk-xxx' },
-        webhooks: [{ url: 'https://hooks.slack.com/xxx', enabled: true, events: [] }],
-      })).toBeNull();
+      expect(
+        validateSettings({
+          drift: { enabled: true, provider: 'ollama', model: 'llama3' },
+          guardrails: [{ type: 'file_protect', enabled: true }],
+          apiKeys: { anthropic: 'sk-xxx' },
+          webhooks: [{ url: 'https://hooks.slack.com/xxx', enabled: true, events: [] }],
+        }),
+      ).toBeNull();
     });
 
     it('should accept empty settings', () => {
@@ -151,5 +156,21 @@ describe('CORS', () => {
     expect(pattern.test('http://localhost.evil.com')).toBe(false);
     expect(pattern.test('')).toBe(false);
     expect(pattern.test('https://example.com')).toBe(false);
+  });
+});
+
+describe('isAllowedOrigin', () => {
+  const allowed = (origin?: string, host = 'localhost:4242') =>
+    isAllowedOrigin({ headers: { host, ...(origin ? { origin } : {}) } });
+
+  it('accepts the dashboard, local tools and a tunnel serving the dashboard', () => {
+    expect(allowed()).toBe(true);
+    expect(allowed('http://localhost:4242')).toBe(true);
+    expect(allowed('https://x.trycloudflare.com', 'x.trycloudflare.com')).toBe(true);
+  });
+
+  it('rejects other websites', () => {
+    expect(allowed('https://evil.example')).toBe(false);
+    expect(allowed('null')).toBe(false);
   });
 });

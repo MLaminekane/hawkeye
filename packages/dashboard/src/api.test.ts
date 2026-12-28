@@ -186,7 +186,10 @@ describe('dashboard api', () => {
     const unsubscribe = hawkeyeWs.subscribe(() => {});
 
     MockWebSocket.instances[0]?.onmessage?.({
-      data: JSON.stringify({ type: 'session_end', session: { id: '__reload__', status: 'reload' } }),
+      data: JSON.stringify({
+        type: 'session_end',
+        session: { id: '__reload__', status: 'reload' },
+      }),
     } as MessageEvent);
 
     expect(reloadMock).toHaveBeenCalledTimes(1);

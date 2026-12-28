@@ -19,7 +19,9 @@ function truncate(text: string, max: number = 2048): string {
   return text.slice(0, max) + `... [truncated]`;
 }
 
-function sanitizeHeaders(headers: Record<string, string | string[] | undefined>): Record<string, string> {
+function sanitizeHeaders(
+  headers: Record<string, string | string[] | undefined>,
+): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(headers)) {
     const lower = key.toLowerCase();
@@ -107,10 +109,7 @@ export function createNetworkInterceptor(
   const originalHttpRequest = http.request;
   const originalHttpsRequest = https.request;
 
-  function patchRequest(
-    originalFn: typeof http.request,
-    protocol: string,
-  ): typeof http.request {
+  function patchRequest(originalFn: typeof http.request, protocol: string): typeof http.request {
     return function patchedRequest(
       this: unknown,
       ...args: Parameters<typeof http.request>
@@ -195,7 +194,11 @@ export function createNetworkInterceptor(
             try {
               const responseJson = JSON.parse(responseBody);
               const tokens = llmConfig.tokenExtractor(responseJson);
-              const costUsd = estimateCost(tokens.model, tokens.promptTokens, tokens.completionTokens);
+              const costUsd = estimateCost(
+                tokens.model,
+                tokens.promptTokens,
+                tokens.completionTokens,
+              );
 
               const llmEvent: LlmEvent = {
                 provider: llmConfig.provider,
@@ -212,7 +215,9 @@ export function createNetworkInterceptor(
                 try {
                   const reqJson = JSON.parse(requestBody);
                   llmEvent.prompt = truncate(extractPromptText(llmConfig.provider, reqJson));
-                  llmEvent.response = truncate(extractResponseText(llmConfig.provider, responseJson));
+                  llmEvent.response = truncate(
+                    extractResponseText(llmConfig.provider, responseJson),
+                  );
                   llmEvent.toolCalls = extractToolCalls(llmConfig.provider, responseJson);
                 } catch {
                   // Ignore parse errors for content
@@ -221,7 +226,7 @@ export function createNetworkInterceptor(
 
               logger.info(
                 `LLM call: ${llmConfig.provider}/${tokens.model} ` +
-                `${tokens.totalTokens} tokens $${costUsd.toFixed(4)} ${latencyMs}ms`,
+                  `${tokens.totalTokens} tokens $${costUsd.toFixed(4)} ${latencyMs}ms`,
               );
               onLlmEvent(llmEvent);
             } catch {
@@ -240,7 +245,9 @@ export function createNetworkInterceptor(
               url: fullUrl,
               method: method || 'GET',
               statusCode: res.statusCode,
-              requestHeaders: sanitizeHeaders(req.getHeaders() as Record<string, string | string[] | undefined>),
+              requestHeaders: sanitizeHeaders(
+                req.getHeaders() as Record<string, string | string[] | undefined>,
+              ),
               responseSizeBytes: responseBody.length,
               latencyMs,
             };
@@ -257,8 +264,14 @@ export function createNetworkInterceptor(
 
   return {
     install() {
-      (http as unknown as Record<string, unknown>).request = patchRequest(originalHttpRequest, 'http:');
-      (https as unknown as Record<string, unknown>).request = patchRequest(originalHttpsRequest, 'https:');
+      (http as unknown as Record<string, unknown>).request = patchRequest(
+        originalHttpRequest,
+        'http:',
+      );
+      (https as unknown as Record<string, unknown>).request = patchRequest(
+        originalHttpsRequest,
+        'https:',
+      );
       logger.info('Network interceptor installed');
     },
 
@@ -280,14 +293,24 @@ function extractUrlInfo(
   if (typeof first === 'string') {
     try {
       const url = new URL(first);
-      return { hostname: url.hostname, port: url.port, path: url.pathname + url.search, method: 'GET' };
+      return {
+        hostname: url.hostname,
+        port: url.port,
+        path: url.pathname + url.search,
+        method: 'GET',
+      };
     } catch {
       return null;
     }
   }
 
   if (first instanceof URL) {
-    return { hostname: first.hostname, port: first.port, path: first.pathname + first.search, method: 'GET' };
+    return {
+      hostname: first.hostname,
+      port: first.port,
+      path: first.pathname + first.search,
+      method: 'GET',
+    };
   }
 
   if (first && typeof first === 'object') {

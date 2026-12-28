@@ -1,3 +1,4 @@
+import { DEFAULT_CLAUDE_MODEL, PROVIDER_MODELS } from '@mklamine/hawkeye-core/models';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, hawkeyeWs, type DaemonStatusData, type TaskData } from '../../api';
 import {
@@ -15,31 +16,42 @@ export function TasksPage() {
   const [prompt, setPrompt] = useState('');
   const [agent, setAgent] = useState('claude');
   const [claudeMode, setClaudeMode] = useState<'subscription' | 'api'>('subscription');
-  const [claudeApiModel, setClaudeApiModel] = useState('claude-sonnet-4-6');
+  const [claudeApiModel, setClaudeApiModel] = useState(DEFAULT_CLAUDE_MODEL);
   const [clineMode, setClineMode] = useState<ClineMode>('configured');
   const [clineModel, setClineModel] = useState('');
   const [clineProviderModels, setClineProviderModels] = useState<Record<string, string[]>>({});
   const [configuredApiKeys, setConfiguredApiKeys] = useState<Record<string, string>>({});
-  const [localProviders, setLocalProviders] = useState<Record<string, { available: boolean; models?: string[] }>>({});
+  const [localProviders, setLocalProviders] = useState<
+    Record<string, { available: boolean; models?: string[] }>
+  >({});
   const [daemonStatus, setDaemonStatus] = useState<DaemonStatusData | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [attachments, setAttachments] = useState<Array<{ name: string; data: string; preview: string }>>([]);
+  const [attachments, setAttachments] = useState<
+    Array<{ name: string; data: string; preview: string }>
+  >([]);
   const [pendingReviews, setPendingReviews] = useState<PendingReview[]>([]);
-  const [autoApprove, setAutoApprove] = useState(() => localStorage.getItem('hawkeye-auto-approve') === 'true');
+  const [autoApprove, setAutoApprove] = useState(
+    () => localStorage.getItem('hawkeye-auto-approve') === 'true',
+  );
   const [journal, setJournal] = useState<string | null>(null);
   const [showJournal, setShowJournal] = useState(false);
   const [filter, setFilter] = useState<TaskFilter>('all');
   const [search, setSearch] = useState('');
-  const [feedback, setFeedback] = useState<{ tone: 'good' | 'danger'; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: 'good' | 'danger'; message: string } | null>(
+    null,
+  );
   const [now, setNow] = useState(Date.now());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const clineChoiceTouchedRef = useRef(false);
 
   const loadTasks = useCallback(() => {
-    api.listTasks()
+    api
+      .listTasks()
       .then((data) => {
-        const sorted = data.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        const sorted = data.sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        );
         setTasks(sorted);
         setLoading(false);
       })
@@ -47,11 +59,17 @@ export function TasksPage() {
   }, []);
 
   const loadDaemonStatus = useCallback(() => {
-    api.getDaemonStatus().then(setDaemonStatus).catch(() => setDaemonStatus(null));
+    api
+      .getDaemonStatus()
+      .then(setDaemonStatus)
+      .catch(() => setDaemonStatus(null));
   }, []);
 
   const loadJournal = useCallback(() => {
-    api.getTaskJournal().then(setJournal).catch(() => {});
+    api
+      .getTaskJournal()
+      .then(setJournal)
+      .catch(() => {});
   }, []);
 
   const handleClearJournal = async () => {
@@ -60,26 +78,38 @@ export function TasksPage() {
   };
 
   const loadReviews = useCallback(() => {
-    api.getPendingReviews().then((reviews) => {
-      setPendingReviews(reviews);
-      if (autoApprove && reviews.length > 0) {
-        reviews.forEach((review) => api.approveReview(review.id, 'session').catch(() => {}));
-      }
-    }).catch(() => {});
+    api
+      .getPendingReviews()
+      .then((reviews) => {
+        setPendingReviews(reviews);
+        if (autoApprove && reviews.length > 0) {
+          reviews.forEach((review) => api.approveReview(review.id, 'session').catch(() => {}));
+        }
+      })
+      .catch(() => {});
   }, [autoApprove]);
 
   useEffect(() => {
-    api.getSettings().then((data) => {
-      setConfiguredApiKeys(data.apiKeys || {});
-    }).catch(() => {});
+    api
+      .getSettings()
+      .then((data) => {
+        setConfiguredApiKeys(data.apiKeys || {});
+      })
+      .catch(() => {});
 
-    api.getProviders().then((providers) => {
-      setClineProviderModels(providers);
-    }).catch(() => {});
+    api
+      .getProviders()
+      .then((providers) => {
+        setClineProviderModels(providers);
+      })
+      .catch(() => {});
 
-    api.getLocalProviders().then((data) => {
-      setLocalProviders(data);
-    }).catch(() => {});
+    api
+      .getLocalProviders()
+      .then((data) => {
+        setLocalProviders(data);
+      })
+      .catch(() => {});
   }, []);
 
   const preferredCline = useMemo(() => {
@@ -96,7 +126,13 @@ export function TasksPage() {
       return { mode: 'anthropic' as const, model: clineProviderModels.anthropic[0] };
     }
     if (configuredApiKeys.openai && (clineProviderModels.openai?.length ?? 0) > 0) {
-      return { mode: 'openai' as const, model: clineProviderModels.openai[1] || clineProviderModels.openai[0] || 'gpt-4o-mini' };
+      return {
+        mode: 'openai' as const,
+        model:
+          clineProviderModels.openai[1] ||
+          clineProviderModels.openai[0] ||
+          PROVIDER_MODELS.openai[1],
+      };
     }
     return { mode: 'configured' as const, model: '' };
   }, [clineProviderModels, configuredApiKeys, localProviders]);
@@ -152,7 +188,10 @@ export function TasksPage() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      const atts = attachments.length > 0 ? attachments.map((attachment) => ({ name: attachment.name, data: attachment.data })) : undefined;
+      const atts =
+        attachments.length > 0
+          ? attachments.map((attachment) => ({ name: attachment.name, data: attachment.data }))
+          : undefined;
       const agentParam = (() => {
         if (agent === 'claude') {
           return claudeMode === 'api' ? `claude-api/${claudeApiModel}` : 'claude';
@@ -173,7 +212,8 @@ export function TasksPage() {
       console.error('Failed to create task:', err);
       setFeedback({
         tone: 'danger',
-        message: 'Task submission failed. Check that the daemon and selected runtime are available.',
+        message:
+          'Task submission failed. Check that the daemon and selected runtime are available.',
       });
     } finally {
       setSubmitting(false);
@@ -219,9 +259,10 @@ export function TasksPage() {
       });
       setFeedback({
         tone: 'good',
-        message: result.removed > 0
-          ? `Cleared ${result.removed} finished task${result.removed > 1 ? 's' : ''}.`
-          : 'No finished tasks to clear.',
+        message:
+          result.removed > 0
+            ? `Cleared ${result.removed} finished task${result.removed > 1 ? 's' : ''}.`
+            : 'No finished tasks to clear.',
       });
     } catch (err) {
       console.error('Failed to clear finished tasks:', err);
@@ -256,10 +297,11 @@ export function TasksPage() {
   const clearableCount = tasks.filter((task) => isFinishedTask(task.status)).length;
   const daemonSummary = useMemo(() => describeDaemonStatus(daemonStatus), [daemonStatus]);
   const activeTask = useMemo(
-    () => tasks.find((task) => task.status === 'running')
-      || tasks.find((task) => task.status === 'pending')
-      || tasks[0]
-      || null,
+    () =>
+      tasks.find((task) => task.status === 'running') ||
+      tasks.find((task) => task.status === 'pending') ||
+      tasks[0] ||
+      null,
     [tasks],
   );
   const filteredTasks = useMemo(() => {
@@ -277,7 +319,9 @@ export function TasksPage() {
         task.id,
         task.output || '',
         task.error || '',
-      ].join(' ').toLowerCase();
+      ]
+        .join(' ')
+        .toLowerCase();
 
       return searchable.includes(query);
     });
@@ -289,11 +333,11 @@ export function TasksPage() {
       setClaudeMode('subscription');
     }
     if (
-      value === 'cline'
-      && agent !== 'cline'
-      && !clineChoiceTouchedRef.current
-      && clineMode === 'configured'
-      && !clineModel
+      value === 'cline' &&
+      agent !== 'cline' &&
+      !clineChoiceTouchedRef.current &&
+      clineMode === 'configured' &&
+      !clineModel
     ) {
       setClineMode(preferredCline.mode);
       setClineModel(preferredCline.model);
@@ -305,9 +349,16 @@ export function TasksPage() {
     setClineMode(value);
     if (value === 'ollama') setClineModel(localProviders.ollama?.models?.[0] || '');
     if (value === 'lmstudio') setClineModel(localProviders.lmstudio?.models?.[0] || '');
-    if (value === 'deepseek') setClineModel(clineProviderModels.deepseek?.[0] || 'deepseek-chat');
-    if (value === 'anthropic') setClineModel(clineProviderModels.anthropic?.[0] || 'claude-sonnet-4-6');
-    if (value === 'openai') setClineModel(clineProviderModels.openai?.[1] || clineProviderModels.openai?.[0] || 'gpt-4o-mini');
+    if (value === 'deepseek')
+      setClineModel(clineProviderModels.deepseek?.[0] || PROVIDER_MODELS.deepseek[0]);
+    if (value === 'anthropic')
+      setClineModel(clineProviderModels.anthropic?.[0] || PROVIDER_MODELS.anthropic[0]);
+    if (value === 'openai')
+      setClineModel(
+        clineProviderModels.openai?.[1] ||
+          clineProviderModels.openai?.[0] ||
+          PROVIDER_MODELS.openai[1],
+      );
     if (value === 'configured') setClineModel('');
   };
 
@@ -333,9 +384,7 @@ export function TasksPage() {
         onToggleAutoApprove={toggleAutoApprove}
       />
 
-      {showJournal && (
-        <JournalPanel journal={journal} onClearJournal={handleClearJournal} />
-      )}
+      {showJournal && <JournalPanel journal={journal} onClearJournal={handleClearJournal} />}
 
       <section className="grid gap-3.5 xl:grid-cols-[0.84fr_1.16fr]">
         <ReviewQueue

@@ -39,7 +39,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   },
   "publishConfig": {
     "access": "public"
@@ -58,18 +58,18 @@
   },
   "dependencies": {
     "@mklamine/hawkeye-core": "workspace:^",
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "chalk": "^5.4.1",
-    "commander": "^12.1.0",
-    "pdfkit": "^0.17.2",
-    "ws": "^8.20.1",
-    "yaml": "^2.8.3",
-    "zod": "^4.3.6"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "chalk": "^6.0.1",
+    "commander": "^15.1.0",
+    "pdfkit": "^0.21.0",
+    "ws": "^8.23.4",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.10.0",
-    "@types/pdfkit": "^0.17.5",
-    "@types/ws": "^8.18.1",
-    "vitest": "^3.2.6"
+    "@types/node": "^26.6.12",
+    "@types/pdfkit": "^0.17.7",
+    "@types/ws": "^8.18.2",
+    "vitest": "^5.1.2"
   }
 }

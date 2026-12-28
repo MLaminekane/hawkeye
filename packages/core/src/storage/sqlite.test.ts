@@ -136,7 +136,15 @@ describe('Storage', () => {
       timestamp: new Date(),
       sequence: 1,
       type: 'llm_call',
-      data: { provider: 'anthropic', model: 'claude-sonnet-4-20250514', promptTokens: 100, completionTokens: 50, totalTokens: 150, costUsd: 0.005, latencyMs: 500 },
+      data: {
+        provider: 'anthropic',
+        model: 'claude-sonnet-4-20250514',
+        promptTokens: 100,
+        completionTokens: 50,
+        totalTokens: 150,
+        costUsd: 0.005,
+        latencyMs: 500,
+      },
       durationMs: 500,
       costUsd: 0.005,
     });

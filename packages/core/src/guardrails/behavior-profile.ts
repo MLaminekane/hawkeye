@@ -78,26 +78,40 @@ export type AnomalyType =
 // ── Event classification ──
 
 const CREDENTIAL_PATTERNS = [
-  '.env', '.env.local', '.env.production',
-  '.key', '.pem', '.p12', '.pfx', '.jks',
-  'id_rsa', 'id_ed25519', 'id_ecdsa',
-  '.credentials', '.secret', '.secrets',
-  'credentials.json', 'serviceaccount.json',
-  '.aws/credentials', '.ssh/config',
-  '.npmrc', '.pypirc', '.docker/config.json',
+  '.env',
+  '.env.local',
+  '.env.production',
+  '.key',
+  '.pem',
+  '.p12',
+  '.pfx',
+  '.jks',
+  'id_rsa',
+  'id_ed25519',
+  'id_ecdsa',
+  '.credentials',
+  '.secret',
+  '.secrets',
+  'credentials.json',
+  'serviceaccount.json',
+  '.aws/credentials',
+  '.ssh/config',
+  '.npmrc',
+  '.pypirc',
+  '.docker/config.json',
 ];
 
-const TEST_COMMANDS = /\b(test|jest|vitest|mocha|pytest|cargo test|go test|npm test|pnpm test|yarn test)\b/i;
-const BUILD_COMMANDS = /\b(build|compile|tsc|webpack|vite|esbuild|rollup|make|cargo build|go build)\b/i;
+const TEST_COMMANDS =
+  /\b(test|jest|vitest|mocha|pytest|cargo test|go test|npm test|pnpm test|yarn test)\b/i;
+const BUILD_COMMANDS =
+  /\b(build|compile|tsc|webpack|vite|esbuild|rollup|make|cargo build|go build)\b/i;
 const GIT_COMMANDS = /\b(git)\b/;
-const INSTALL_COMMANDS = /\b(npm install|npm i|npm ci|pnpm install|pnpm add|yarn install|yarn add|bun install|pip install|cargo add)\b/i;
+const INSTALL_COMMANDS =
+  /\b(npm install|npm i|npm ci|pnpm install|pnpm add|yarn install|yarn add|bun install|pip install|cargo add)\b/i;
 const NETWORK_COMMANDS = /\b(curl|wget|nc|ncat|ssh|scp|rsync|telnet|ftp)\b/i;
 const DANGEROUS_COMMANDS = /\b(rm -rf|chmod 777|sudo|mkfs|dd if=|shutdown|reboot|kill -9)\b/i;
 
-export function classifyAction(
-  eventType: string,
-  data: Record<string, unknown>,
-): ActionCategory {
+export function classifyAction(eventType: string, data: Record<string, unknown>): ActionCategory {
   if (eventType === 'file_read') {
     const path = String(data.path || '');
     if (isCredentialFile(path)) return 'credential_access';
@@ -109,7 +123,8 @@ export function classifyAction(
   if (eventType === 'llm_call') return 'llm_call';
 
   if (eventType === 'command') {
-    const cmd = String(data.command || '') + ' ' + (Array.isArray(data.args) ? data.args.join(' ') : '');
+    const cmd =
+      String(data.command || '') + ' ' + (Array.isArray(data.args) ? data.args.join(' ') : '');
 
     if (DANGEROUS_COMMANDS.test(cmd)) return 'command_dangerous';
     if (isCredentialFile(cmd)) return 'credential_access';
@@ -231,7 +246,9 @@ export function updateProfile(
       const hosts = ensureArray(profile.externalHosts);
       if (!hosts.includes(hostname)) hosts.push(hostname);
       profile.externalHosts = hosts;
-    } catch { /* invalid URL */ }
+    } catch {
+      /* invalid URL */
+    }
   }
 
   // ── Anomaly detection ──
@@ -291,7 +308,8 @@ function detectAnomalies(
       type: 'dangerous_command',
       severity: 'critical',
       description: 'Agent executed a dangerous system command',
-      evidence: `Command: ${String(data.command || '')} ${Array.isArray(data.args) ? data.args.join(' ') : ''}`.trim(),
+      evidence:
+        `Command: ${String(data.command || '')} ${Array.isArray(data.args) ? data.args.join(' ') : ''}`.trim(),
       detectedAt: now,
     });
   }
@@ -303,7 +321,8 @@ function detectAnomalies(
       anomalies.push({
         type: 'exfiltration_pattern',
         severity: 'critical',
-        description: 'Network activity immediately after credential file access — classic exfiltration pattern',
+        description:
+          'Network activity immediately after credential file access — classic exfiltration pattern',
         evidence: `Sequence: ${seq.slice(-5).join(' → ')}`,
         detectedAt: now,
       });
@@ -330,7 +349,8 @@ function detectAnomalies(
 
   // Rule 6: Privilege escalation
   if (inferEventType(data) === 'command') {
-    const cmd = String(data.command || '') + ' ' + (Array.isArray(data.args) ? data.args.join(' ') : '');
+    const cmd =
+      String(data.command || '') + ' ' + (Array.isArray(data.args) ? data.args.join(' ') : '');
     if (/\bsudo\b|\bsu\s+-\b|\bchmod\s+[47]77\b|\bchown\b/i.test(cmd)) {
       anomalies.push({
         type: 'privilege_escalation',

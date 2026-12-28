@@ -4,12 +4,12 @@
 const { spawnSync } = require('node:child_process');
 
 const expectedVersion = '9.15.4';
-const currentNodeMajor = Number(process.versions.node.split('.')[0]);
+const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
 
-if (currentNodeMajor < 20) {
+if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 12)) {
   console.error(
     [
-      'Hawkeye requires Node.js 20 or newer.',
+      'Hawkeye requires Node.js 22.12 or newer.',
       `Current Node.js version: ${process.version}.`,
       'Upgrade Node before running this command.',
     ].join('\n'),

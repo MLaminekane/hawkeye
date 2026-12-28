@@ -192,9 +192,10 @@ export function runAudit(
       passed: true,
       vulnerabilities: vulns,
       totalVulnerabilities: vulns.length,
-      summary: vulns.length > 0
-        ? `Audit passed (${vulns.length} vulnerabilities below ${blockSeverity} threshold)`
-        : 'No known vulnerabilities found',
+      summary:
+        vulns.length > 0
+          ? `Audit passed (${vulns.length} vulnerabilities below ${blockSeverity} threshold)`
+          : 'No known vulnerabilities found',
       rawOutput,
     };
   } catch (err) {

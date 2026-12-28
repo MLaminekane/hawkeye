@@ -122,7 +122,12 @@ type PdfEventRecord = {
   cost: number;
   drift: number | null;
 };
-type PdfInsight = { label: string; value: string; detail: string; tone: 'accent' | 'good' | 'warn' | 'info' | 'muted' };
+type PdfInsight = {
+  label: string;
+  value: string;
+  detail: string;
+  tone: 'accent' | 'good' | 'warn' | 'info' | 'muted';
+};
 
 const PDF_MARGIN = 40;
 const PDF_TOP = 36;
@@ -173,15 +178,60 @@ export async function generatePdfReport(
       { label: 'Branch', value: session.git_branch || 'unknown' },
       { label: 'Working dir', value: truncateMiddle(session.working_dir || 'unknown', 70) },
       { label: 'Started', value: formatPdfTimestamp(session.started_at) },
-      { label: 'Ended', value: session.ended_at ? formatPdfTimestamp(session.ended_at) : 'Still running' },
+      {
+        label: 'Ended',
+        value: session.ended_at ? formatPdfTimestamp(session.ended_at) : 'Still running',
+      },
     ];
     const metricCards = [
-      { label: 'Status', value: session.status.toUpperCase(), detail: session.ended_at ? 'Run finished' : 'Live snapshot', tone: statusTone(session.status) },
-      { label: 'Duration', value: formatDuration(session.started_at, session.ended_at), detail: `${events.length} events captured`, tone: 'accent' as const },
-      { label: 'Cost', value: formatCurrency(session.total_cost_usd || report.totalCost, ((session.total_cost_usd || report.totalCost) >= 1 ? 2 : 4)), detail: report.topCostEvent ? `Top action ${formatCurrency(report.topCostEvent.cost, 4)}` : 'No billable events', tone: 'warn' as const },
-      { label: 'Tokens', value: formatNumber(session.total_tokens || 0), detail: `${report.llmCalls} LLM call${report.llmCalls === 1 ? '' : 's'}`, tone: 'info' as const },
-      { label: 'Drift', value: session.final_drift_score != null ? `${Math.round(session.final_drift_score)}/100` : 'N/A', detail: report.latestDrift ? `${report.latestDrift.flag} drift signal` : 'No drift snapshot', tone: driftTone(session.final_drift_score) },
-      { label: 'Files', value: String(report.changedFiles), detail: report.topFile ? `${formatCurrency(report.topFile.cost, 2)} on ${truncateMiddle(shortenPath(report.topFile.path, 38), 38)}` : 'No file cost captured', tone: 'muted' as const },
+      {
+        label: 'Status',
+        value: session.status.toUpperCase(),
+        detail: session.ended_at ? 'Run finished' : 'Live snapshot',
+        tone: statusTone(session.status),
+      },
+      {
+        label: 'Duration',
+        value: formatDuration(session.started_at, session.ended_at),
+        detail: `${events.length} events captured`,
+        tone: 'accent' as const,
+      },
+      {
+        label: 'Cost',
+        value: formatCurrency(
+          session.total_cost_usd || report.totalCost,
+          (session.total_cost_usd || report.totalCost) >= 1 ? 2 : 4,
+        ),
+        detail: report.topCostEvent
+          ? `Top action ${formatCurrency(report.topCostEvent.cost, 4)}`
+          : 'No billable events',
+        tone: 'warn' as const,
+      },
+      {
+        label: 'Tokens',
+        value: formatNumber(session.total_tokens || 0),
+        detail: `${report.llmCalls} LLM call${report.llmCalls === 1 ? '' : 's'}`,
+        tone: 'info' as const,
+      },
+      {
+        label: 'Drift',
+        value:
+          session.final_drift_score != null
+            ? `${Math.round(session.final_drift_score)}/100`
+            : 'N/A',
+        detail: report.latestDrift
+          ? `${report.latestDrift.flag} drift signal`
+          : 'No drift snapshot',
+        tone: driftTone(session.final_drift_score),
+      },
+      {
+        label: 'Files',
+        value: String(report.changedFiles),
+        detail: report.topFile
+          ? `${formatCurrency(report.topFile.cost, 2)} on ${truncateMiddle(shortenPath(report.topFile.path, 38), 38)}`
+          : 'No file cost captured',
+        tone: 'muted' as const,
+      },
     ];
 
     let y = PDF_TOP;
@@ -195,7 +245,11 @@ export async function generatePdfReport(
       if (y + height > pageBottom()) newPage();
     };
     const drawDivider = () => {
-      doc.moveTo(PDF_MARGIN, y).lineTo(PDF_MARGIN + pageW, y).strokeColor(PDF_COLORS.border).stroke();
+      doc
+        .moveTo(PDF_MARGIN, y)
+        .lineTo(PDF_MARGIN + pageW, y)
+        .strokeColor(PDF_COLORS.border)
+        .stroke();
       y += 14;
     };
     const drawSectionHeader = (title: string, subtitle?: string) => {
@@ -216,7 +270,9 @@ export async function generatePdfReport(
     doc.fontSize(8).fillColor(PDF_COLORS.text2);
     doc.text('HAWKEYE SESSION REPORT', PDF_MARGIN + 34, y + 14, { width: pageW - 150 });
     doc.fontSize(23).fillColor(PDF_COLORS.text);
-    doc.text(truncateMiddle(session.objective || 'Untitled session', 84), PDF_MARGIN + 34, y + 28, { width: pageW - 160 });
+    doc.text(truncateMiddle(session.objective || 'Untitled session', 84), PDF_MARGIN + 34, y + 28, {
+      width: pageW - 160,
+    });
     doc.fontSize(8).fillColor(PDF_COLORS.text2);
     doc.text(
       `Session ${session.id.slice(0, 8)} • ${formatPdfTimestamp(new Date().toISOString())}`,
@@ -224,7 +280,16 @@ export async function generatePdfReport(
       y + 70,
       { width: pageW - 180 },
     );
-    drawTonePill(doc, PDF_MARGIN + pageW - 108, y + 18, 88, 24, session.status.toUpperCase(), statusFill(session.status), statusText(session.status));
+    drawTonePill(
+      doc,
+      PDF_MARGIN + pageW - 108,
+      y + 18,
+      88,
+      24,
+      session.status.toUpperCase(),
+      statusFill(session.status),
+      statusText(session.status),
+    );
     y += 112;
 
     drawSectionHeader('Overview');
@@ -251,7 +316,10 @@ export async function generatePdfReport(
     drawSectionHeader('Highlights');
     report.insights.forEach((insight) => {
       doc.fontSize(8);
-      const detailHeight = Math.max(12, doc.heightOfString(insight.detail, { width: pageW - 84, align: 'left' }));
+      const detailHeight = Math.max(
+        12,
+        doc.heightOfString(insight.detail, { width: pageW - 84, align: 'left' }),
+      );
       ensureSpace(detailHeight + 18);
       doc.circle(PDF_MARGIN + 6, y + 6, 3).fill(toneText(insight.tone));
       doc.fontSize(8).fillColor(PDF_COLORS.text);
@@ -283,12 +351,24 @@ export async function generatePdfReport(
 
     if (costByFile.length > 0) {
       drawDivider();
-      drawSectionHeader('Top cost files', 'The biggest spend concentrations, trimmed to the most expensive files.');
+      drawSectionHeader(
+        'Top cost files',
+        'The biggest spend concentrations, trimmed to the most expensive files.',
+      );
       const fileRows = costByFile.slice(0, PDF_TOP_FILE_LIMIT);
       const maxFileCost = fileRows[0]?.cost || 1;
       fileRows.forEach((file, index) => {
         ensureSpace(30);
-        drawPdfCard(doc, PDF_MARGIN, y, pageW, 24, index % 2 === 0 ? PDF_COLORS.paperMuted : PDF_COLORS.paper, PDF_COLORS.border, 12);
+        drawPdfCard(
+          doc,
+          PDF_MARGIN,
+          y,
+          pageW,
+          24,
+          index % 2 === 0 ? PDF_COLORS.paperMuted : PDF_COLORS.paper,
+          PDF_COLORS.border,
+          12,
+        );
         doc.fontSize(7).fillColor(PDF_COLORS.text3);
         doc.text(String(index + 1).padStart(2, '0'), PDF_MARGIN + 10, y + 8, { width: 18 });
         doc.fontSize(8).fillColor(PDF_COLORS.text);
@@ -296,9 +376,23 @@ export async function generatePdfReport(
         const barX = PDF_MARGIN + pageW - 146;
         const barW = 64;
         drawPdfCard(doc, barX, y + 8, barW, 8, PDF_COLORS.orangeSoft, PDF_COLORS.orangeSoft, 5);
-        drawPdfCard(doc, barX, y + 8, Math.max(4, (file.cost / maxFileCost) * barW), 8, PDF_COLORS.orange, PDF_COLORS.orange, 5);
+        drawPdfCard(
+          doc,
+          barX,
+          y + 8,
+          Math.max(4, (file.cost / maxFileCost) * barW),
+          8,
+          PDF_COLORS.orange,
+          PDF_COLORS.orange,
+          5,
+        );
         doc.fontSize(8).fillColor(PDF_COLORS.amber);
-        doc.text(`${formatCurrency(file.cost, 4)} • ${file.edits} edit${file.edits === 1 ? '' : 's'}`, PDF_MARGIN + pageW - 74, y + 8, { width: 64, align: 'right' });
+        doc.text(
+          `${formatCurrency(file.cost, 4)} • ${file.edits} edit${file.edits === 1 ? '' : 's'}`,
+          PDF_MARGIN + pageW - 74,
+          y + 8,
+          { width: 64, align: 'right' },
+        );
         y += 30;
       });
     }
@@ -312,7 +406,16 @@ export async function generatePdfReport(
       const chartW = pageW;
       const chartH = 84;
 
-      drawPdfCard(doc, chartX, chartY, chartW, chartH + 22, PDF_COLORS.paper, PDF_COLORS.border, 16);
+      drawPdfCard(
+        doc,
+        chartX,
+        chartY,
+        chartW,
+        chartH + 22,
+        PDF_COLORS.paper,
+        PDF_COLORS.border,
+        16,
+      );
       const innerX = chartX + 18;
       const innerY = chartY + 14;
       const innerW = chartW - 36;
@@ -320,7 +423,11 @@ export async function generatePdfReport(
 
       [0, 50, 100].forEach((tick) => {
         const tickY = innerY + innerH * (1 - tick / 100);
-        doc.moveTo(innerX, tickY).lineTo(innerX + innerW, tickY).strokeColor(PDF_COLORS.border).stroke();
+        doc
+          .moveTo(innerX, tickY)
+          .lineTo(innerX + innerW, tickY)
+          .strokeColor(PDF_COLORS.border)
+          .stroke();
         doc.fontSize(6).fillColor(PDF_COLORS.text3);
         doc.text(String(tick), innerX - 20, tickY - 3, { width: 16, align: 'right' });
       });
@@ -351,16 +458,15 @@ export async function generatePdfReport(
         doc.fontSize(7).fillColor(PDF_COLORS.text);
         doc.text(`${Math.round(drift.score)}/100`, baseX, chartY + chartH + 4, { width: 42 });
         doc.fontSize(6).fillColor(PDF_COLORS.text2);
-        doc.text(truncateMiddle(drift.reason || drift.flag, 28), baseX, chartY + chartH + 13, { width: 86 });
+        doc.text(truncateMiddle(drift.reason || drift.flag, 28), baseX, chartY + chartH + 13, {
+          width: 86,
+        });
       });
       y += chartH + 34;
     }
 
     drawDivider();
-    drawSectionHeader(
-      'Notable timeline',
-      report.timelineNote,
-    );
+    drawSectionHeader('Notable timeline', report.timelineNote);
     const cols = [
       { label: 'TIME', w: 52 },
       { label: 'TYPE', w: 52 },
@@ -388,7 +494,16 @@ export async function generatePdfReport(
         drawSectionHeader('Notable timeline', report.timelineNote);
         drawTimelineHeader();
       }
-      drawPdfCard(doc, PDF_MARGIN, y, pageW, 16, index % 2 === 0 ? PDF_COLORS.paper : PDF_COLORS.paperMuted, PDF_COLORS.border, 8);
+      drawPdfCard(
+        doc,
+        PDF_MARGIN,
+        y,
+        pageW,
+        16,
+        index % 2 === 0 ? PDF_COLORS.paper : PDF_COLORS.paperMuted,
+        PDF_COLORS.border,
+        8,
+      );
       let x = PDF_MARGIN + 10;
       doc.fontSize(7).fillColor(PDF_COLORS.text2);
       doc.text(event.elapsed, x, y + 5, { width: cols[0].w });
@@ -400,10 +515,16 @@ export async function generatePdfReport(
       doc.text(truncateMiddle(event.summary, 96), x, y + 5, { width: cols[2].w });
       x += cols[2].w;
       doc.fillColor(event.cost > 0 ? PDF_COLORS.amber : PDF_COLORS.text3);
-      doc.text(event.cost > 0 ? formatCurrency(event.cost, 4) : '—', x, y + 5, { width: cols[3].w, align: 'right' });
+      doc.text(event.cost > 0 ? formatCurrency(event.cost, 4) : '—', x, y + 5, {
+        width: cols[3].w,
+        align: 'right',
+      });
       x += cols[3].w;
       doc.fillColor(event.drift != null ? driftTextColor(event.drift) : PDF_COLORS.text3);
-      doc.text(event.drift != null ? `${event.drift}` : '—', x, y + 5, { width: cols[4].w, align: 'right' });
+      doc.text(event.drift != null ? `${event.drift}` : '—', x, y + 5, {
+        width: cols[4].w,
+        align: 'right',
+      });
       y += 20;
     });
 
@@ -440,7 +561,9 @@ export async function generatePdfBuffer(
   const tmpPath = joinPath(tmpdir(), `hawkeye-${randomUUID()}.pdf`);
   await generatePdfReport(tmpPath, session, events, drifts, costByFile);
   const buf = readFileSync(tmpPath);
-  try { unlinkSync(tmpPath); } catch {}
+  try {
+    unlinkSync(tmpPath);
+  } catch {}
   return buf;
 }
 
@@ -464,11 +587,18 @@ function buildPdfReportModel(
   const llmCalls = events.filter((event) => event.row.type === 'llm_call').length;
   const changedFiles = new Set(
     events
-      .filter((event) => event.row.type === 'file_write' || event.row.type === 'file_delete' || event.row.type === 'file_rename')
+      .filter(
+        (event) =>
+          event.row.type === 'file_write' ||
+          event.row.type === 'file_delete' ||
+          event.row.type === 'file_rename',
+      )
       .map((event) => String(event.data.path || event.data.to || ''))
       .filter(Boolean),
   ).size;
-  const guardrails = events.filter((event) => event.row.type === 'guardrail_trigger' || event.row.type === 'guardrail_block').length;
+  const guardrails = events.filter(
+    (event) => event.row.type === 'guardrail_trigger' || event.row.type === 'guardrail_block',
+  ).length;
   const errors = events.filter((event) => event.row.type === 'error').length;
   const topCostEvent = [...events].sort((left, right) => right.cost - left.cost)[0] || null;
   const latestDrift = drifts[drifts.length - 1] || null;
@@ -485,14 +615,21 @@ function buildPdfReportModel(
     },
     {
       label: 'Guardrails',
-      value: guardrails === 0 ? 'No blocks' : `${guardrails} intervention${guardrails === 1 ? '' : 's'}`,
-      detail: guardrails === 0 ? 'No guardrail trigger or block was recorded.' : 'Guardrail activity should be reviewed alongside the timeline.',
+      value:
+        guardrails === 0 ? 'No blocks' : `${guardrails} intervention${guardrails === 1 ? '' : 's'}`,
+      detail:
+        guardrails === 0
+          ? 'No guardrail trigger or block was recorded.'
+          : 'Guardrail activity should be reviewed alongside the timeline.',
       tone: guardrails === 0 ? 'good' : 'warn',
     },
     {
       label: 'Errors',
       value: String(errors),
-      detail: errors === 0 ? 'No explicit error events were recorded.' : 'Errors are included in the notable timeline below.',
+      detail:
+        errors === 0
+          ? 'No explicit error events were recorded.'
+          : 'Errors are included in the notable timeline below.',
       tone: errors === 0 ? 'good' : 'warn',
     },
   ];
@@ -520,7 +657,12 @@ function buildPdfReportModel(
       label: 'Latest drift signal',
       value: `${Math.round(latestDrift.score)}/100`,
       detail: truncateMiddle(latestDrift.reason || latestDrift.flag, 88),
-      tone: latestDrift.flag === 'critical' ? 'warn' : latestDrift.flag === 'warning' ? 'accent' : 'good',
+      tone:
+        latestDrift.flag === 'critical'
+          ? 'warn'
+          : latestDrift.flag === 'warning'
+            ? 'accent'
+            : 'good',
     });
   }
 
@@ -553,7 +695,10 @@ function selectNotablePdfEvents(events: PdfEventRecord[]): PdfEventRecord[] {
 
   const deduped = dedupeEvents([first, ...scored, last]);
   return deduped
-    .sort((left, right) => new Date(left.row.timestamp).getTime() - new Date(right.row.timestamp).getTime())
+    .sort(
+      (left, right) =>
+        new Date(left.row.timestamp).getTime() - new Date(right.row.timestamp).getTime(),
+    )
     .slice(0, PDF_NOTABLE_EVENT_LIMIT);
 }
 
@@ -563,7 +708,12 @@ function pdfEventPriority(event: PdfEventRecord, index: number, total: number): 
   if (event.row.type === 'guardrail_trigger' || event.row.type === 'guardrail_block') score += 100;
   if (event.row.type === 'error') score += 95;
   if (event.row.type === 'command') score += 80;
-  if (event.row.type === 'file_write' || event.row.type === 'file_delete' || event.row.type === 'file_rename') score += 72;
+  if (
+    event.row.type === 'file_write' ||
+    event.row.type === 'file_delete' ||
+    event.row.type === 'file_rename'
+  )
+    score += 72;
   if (event.row.type === 'llm_call') score += 54;
   if (event.drift != null) score += 46 + Math.max(0, 100 - event.drift);
   score += Math.min(40, event.cost * 20);
@@ -582,7 +732,10 @@ function dedupeEvents(events: PdfEventRecord[]): PdfEventRecord[] {
 function getDominantEventType(events: PdfEventRecord[]): { label: string; count: number } {
   const counts = new Map<string, number>();
   events.forEach((event) => counts.set(event.row.type, (counts.get(event.row.type) || 0) + 1));
-  const [type, count] = [...counts.entries()].sort((left, right) => right[1] - left[1])[0] || ['unknown', 0];
+  const [type, count] = [...counts.entries()].sort((left, right) => right[1] - left[1])[0] || [
+    'unknown',
+    0,
+  ];
   return { label: getTypeStyle(type).label, count };
 }
 
@@ -619,21 +772,31 @@ function drawTonePill(
 
 function toneFill(tone: PdfInsight['tone']): string {
   switch (tone) {
-    case 'good': return PDF_COLORS.greenSoft;
-    case 'warn': return PDF_COLORS.amberSoft;
-    case 'info': return PDF_COLORS.blueSoft;
-    case 'accent': return PDF_COLORS.orangeSoft;
-    default: return PDF_COLORS.paperMuted;
+    case 'good':
+      return PDF_COLORS.greenSoft;
+    case 'warn':
+      return PDF_COLORS.amberSoft;
+    case 'info':
+      return PDF_COLORS.blueSoft;
+    case 'accent':
+      return PDF_COLORS.orangeSoft;
+    default:
+      return PDF_COLORS.paperMuted;
   }
 }
 
 function toneText(tone: PdfInsight['tone']): string {
   switch (tone) {
-    case 'good': return PDF_COLORS.green;
-    case 'warn': return PDF_COLORS.amber;
-    case 'info': return PDF_COLORS.blue;
-    case 'accent': return PDF_COLORS.orange;
-    default: return PDF_COLORS.text;
+    case 'good':
+      return PDF_COLORS.green;
+    case 'warn':
+      return PDF_COLORS.amber;
+    case 'info':
+      return PDF_COLORS.blue;
+    case 'accent':
+      return PDF_COLORS.orange;
+    default:
+      return PDF_COLORS.text;
   }
 }
 
@@ -697,7 +860,11 @@ function safeParseJson(raw: string): Record<string, unknown> {
   }
 }
 
-function getPdfEventSummary(type: string, data: Record<string, unknown>, event: Record<string, unknown>): string {
+function getPdfEventSummary(
+  type: string,
+  data: Record<string, unknown>,
+  event: Record<string, unknown>,
+): string {
   switch (type) {
     case 'command':
       return truncateMiddle(
@@ -718,7 +885,10 @@ function getPdfEventSummary(type: string, data: Record<string, unknown>, event: 
         120,
       );
     case 'git_commit':
-      return truncateMiddle(`Commit ${String(data.commitHash || '').slice(0, 8)} ${String(data.message || '').trim()}`, 120);
+      return truncateMiddle(
+        `Commit ${String(data.commitHash || '').slice(0, 8)} ${String(data.message || '').trim()}`,
+        120,
+      );
     case 'git_checkout':
       return `Checkout ${String(data.branch || 'branch')}`;
     case 'git_push':
@@ -731,7 +901,10 @@ function getPdfEventSummary(type: string, data: Record<string, unknown>, event: 
       return truncateMiddle(String(data.message || 'Error'), 120);
     case 'guardrail_trigger':
     case 'guardrail_block':
-      return truncateMiddle(`${data.ruleName ? `[${String(data.ruleName)}] ` : ''}${String(data.description || 'Guardrail intervention')}`, 120);
+      return truncateMiddle(
+        `${data.ruleName ? `[${String(data.ruleName)}] ` : ''}${String(data.description || 'Guardrail intervention')}`,
+        120,
+      );
     default:
       return truncateMiddle(getEventSummary(type, data, event), 120);
   }
@@ -779,23 +952,25 @@ function generateHtmlReport(
 ): string {
   const startTime = new Date(session.started_at as string).getTime();
 
-  const eventRows = events.map((e, i) => {
-    const data = JSON.parse(e.data as string);
-    const elapsed = formatElapsed(new Date(e.timestamp as string).getTime() - startTime);
-    const type = e.type as string;
-    const { label, color } = getTypeStyle(type);
-    const summary = getEventSummary(type, data, e);
-    const cost = (e.cost_usd as number) > 0 ? `$${(e.cost_usd as number).toFixed(4)}` : '';
-    const drift = e.drift_score != null ? `${e.drift_score}/100` : '';
+  const eventRows = events
+    .map((e, i) => {
+      const data = JSON.parse(e.data as string);
+      const elapsed = formatElapsed(new Date(e.timestamp as string).getTime() - startTime);
+      const type = e.type as string;
+      const { label, color } = getTypeStyle(type);
+      const summary = getEventSummary(type, data, e);
+      const cost = (e.cost_usd as number) > 0 ? `$${(e.cost_usd as number).toFixed(4)}` : '';
+      const drift = e.drift_score != null ? `${e.drift_score}/100` : '';
 
-    return `<tr>
+      return `<tr>
       <td class="time">${elapsed}</td>
       <td><span class="badge" style="background:${color}20;color:${color}">${label}</span></td>
       <td class="summary">${escapeHtml(summary)}</td>
       <td class="cost">${cost}</td>
       <td class="drift">${drift}</td>
     </tr>`;
-  }).join('\n');
+    })
+    .join('\n');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -861,49 +1036,72 @@ function generateHtmlReport(
 
 function getTypeStyle(type: string): { label: string; color: string } {
   const map: Record<string, { label: string; color: string }> = {
-    command:           { label: 'CMD',   color: '#3B82F6' },
-    file_write:        { label: 'FILE',  color: '#2ECC71' },
-    file_delete:       { label: 'DEL',   color: '#FF4757' },
-    file_read:         { label: 'READ',  color: '#6B7280' },
-    llm_call:          { label: 'LLM',   color: '#A78BFA' },
-    api_call:          { label: 'API',   color: '#06B6D4' },
-    git_commit:        { label: 'GIT',   color: '#22c55e' },
-    git_checkout:      { label: 'GIT',   color: '#3B82F6' },
-    git_push:          { label: 'GIT',   color: '#06B6D4' },
-    git_pull:          { label: 'GIT',   color: '#06B6D4' },
-    git_merge:         { label: 'GIT',   color: '#A78BFA' },
+    command: { label: 'CMD', color: '#3B82F6' },
+    file_write: { label: 'FILE', color: '#2ECC71' },
+    file_delete: { label: 'DEL', color: '#FF4757' },
+    file_read: { label: 'READ', color: '#6B7280' },
+    llm_call: { label: 'LLM', color: '#A78BFA' },
+    api_call: { label: 'API', color: '#06B6D4' },
+    git_commit: { label: 'GIT', color: '#22c55e' },
+    git_checkout: { label: 'GIT', color: '#3B82F6' },
+    git_push: { label: 'GIT', color: '#06B6D4' },
+    git_pull: { label: 'GIT', color: '#06B6D4' },
+    git_merge: { label: 'GIT', color: '#A78BFA' },
     guardrail_trigger: { label: 'BLOCK', color: '#FF4757' },
-    guardrail_block:   { label: 'BLOCK', color: '#FF4757' },
-    error:             { label: 'ERR',   color: '#FF4757' },
+    guardrail_block: { label: 'BLOCK', color: '#FF4757' },
+    error: { label: 'ERR', color: '#FF4757' },
   };
   return map[type] || { label: type.toUpperCase(), color: '#5A5A6E' };
 }
 
-function getEventSummary(type: string, data: Record<string, unknown>, event: Record<string, unknown>): string {
+function getEventSummary(
+  type: string,
+  data: Record<string, unknown>,
+  event: Record<string, unknown>,
+): string {
   switch (type) {
-    case 'command': return `${data.command || ''} ${((data.args as string[]) || []).join(' ')}`.trim();
-    case 'file_write': return `Modified ${data.path || ''}`;
-    case 'file_delete': return `Deleted ${data.path || ''}`;
-    case 'file_read': return `Read ${data.path || ''}`;
-    case 'llm_call': return `${data.provider}/${data.model} → ${data.totalTokens} tokens`;
-    case 'git_commit': return `commit ${data.commitHash || ''} ${data.message || ''}`.trim();
-    case 'git_checkout': return `checkout ${data.branch || ''}`;
-    case 'git_push': return `push ${data.branch || ''}`;
-    case 'git_pull': return `pull`;
-    case 'git_merge': return `merge ${data.targetBranch || ''}`;
-    case 'error': return String(data.message || 'Error');
-    case 'guardrail_trigger': return `${data.ruleName ? '[' + data.ruleName + '] ' : ''}${data.description || ''}`;
-    default: return type;
+    case 'command':
+      return `${data.command || ''} ${((data.args as string[]) || []).join(' ')}`.trim();
+    case 'file_write':
+      return `Modified ${data.path || ''}`;
+    case 'file_delete':
+      return `Deleted ${data.path || ''}`;
+    case 'file_read':
+      return `Read ${data.path || ''}`;
+    case 'llm_call':
+      return `${data.provider}/${data.model} → ${data.totalTokens} tokens`;
+    case 'git_commit':
+      return `commit ${data.commitHash || ''} ${data.message || ''}`.trim();
+    case 'git_checkout':
+      return `checkout ${data.branch || ''}`;
+    case 'git_push':
+      return `push ${data.branch || ''}`;
+    case 'git_pull':
+      return `pull`;
+    case 'git_merge':
+      return `merge ${data.targetBranch || ''}`;
+    case 'error':
+      return String(data.message || 'Error');
+    case 'guardrail_trigger':
+      return `${data.ruleName ? '[' + data.ruleName + '] ' : ''}${data.description || ''}`;
+    default:
+      return type;
   }
 }
 
 function escapeHtml(str: string): string {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
-  const min = Math.floor(s / 60).toString().padStart(2, '0');
+  const min = Math.floor(s / 60)
+    .toString()
+    .padStart(2, '0');
   const sec = (s % 60).toString().padStart(2, '0');
   return `${min}:${sec}`;
 }

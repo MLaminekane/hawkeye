@@ -1,16 +1,53 @@
 import { Command } from 'commander';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, extname, resolve, dirname } from 'node:path';
-import { existsSync, readFileSync, readdirSync, writeFileSync, statSync, mkdirSync, watch, unlinkSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+  statSync,
+  mkdirSync,
+  watch,
+  unlinkSync,
+} from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { exec, execFile, execFileSync, execSync, spawn } from 'node:child_process';
 import chalk from 'chalk';
 import { randomUUID } from 'node:crypto';
-import { Storage, analyzeRootCause, extractMemories, diffMemories, detectHallucinations, buildCumulativeMemory, createIncidentSnapshot, selfAssess, generateAutoCorrection, extractGitCommits, type RcaEvent, type RcaSession, type RcaDriftSnapshot, type MemoryItem } from '@mklamine/hawkeye-core';
+import {
+  Storage,
+  analyzeRootCause,
+  extractMemories,
+  diffMemories,
+  detectHallucinations,
+  buildCumulativeMemory,
+  createIncidentSnapshot,
+  selfAssess,
+  generateAutoCorrection,
+  extractGitCommits,
+  type RcaEvent,
+  type RcaSession,
+  type RcaDriftSnapshot,
+  type MemoryItem,
+} from '@mklamine/hawkeye-core';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { loadConfig, getDefaultConfig, PROVIDER_MODELS, getDeveloperName, normalizeLmStudioUrl } from '../config.js';
+import {
+  loadConfig,
+  getDefaultConfig,
+  PROVIDER_MODELS,
+  getDeveloperName,
+  normalizeLmStudioUrl,
+} from '../config.js';
 import { fireWebhooks } from '../webhooks.js';
-import { loadPolicy, savePolicy, validatePolicy, generateTemplate, configToPolicy, type PolicyFile } from '../policy.js';
+import {
+  loadPolicy,
+  savePolicy,
+  validatePolicy,
+  generateTemplate,
+  configToPolicy,
+  type PolicyFile,
+} from '../policy.js';
 import { generatePdfBuffer } from './export.js';
 import { generateCIReport } from './ci-report.js';
 import {
@@ -83,7 +120,10 @@ function safeParseRecord(value: string): Record<string, unknown> {
   }
 }
 
-function syncAgentStatsFromSession(agent: LiveAgent, storage: InstanceType<typeof Storage>): boolean {
+function syncAgentStatsFromSession(
+  agent: LiveAgent,
+  storage: InstanceType<typeof Storage>,
+): boolean {
   if (!agent.sessionId) return false;
 
   const eventsResult = storage.getEvents(agent.sessionId);
@@ -130,9 +170,17 @@ function syncAgentStatsFromGit(agent: LiveAgent, cwd: string): void {
   if (!agent.initialHash) return;
 
   try {
-    const diff = execSync(`git diff --name-only ${agent.initialHash}`, { cwd, encoding: 'utf-8', timeout: 10000 }).trim();
+    const diff = execSync(`git diff --name-only ${agent.initialHash}`, {
+      cwd,
+      encoding: 'utf-8',
+      timeout: 10000,
+    }).trim();
     agent.filesChanged = diff ? diff.split('\n') : [];
-    const stat = execSync(`git diff --stat ${agent.initialHash}`, { cwd, encoding: 'utf-8', timeout: 10000 });
+    const stat = execSync(`git diff --stat ${agent.initialHash}`, {
+      cwd,
+      encoding: 'utf-8',
+      timeout: 10000,
+    });
     const addMatch = stat.match(/(\d+) insertions?\(\+\)/);
     const delMatch = stat.match(/(\d+) deletions?\(-\)/);
     agent.linesAdded = addMatch ? parseInt(addMatch[1], 10) : 0;
@@ -140,15 +188,15 @@ function syncAgentStatsFromGit(agent: LiveAgent, cwd: string): void {
   } catch {}
 }
 
-function isAllowedWebSocketOrigin(req: IncomingMessage): boolean {
-  const wsOrigin = req.headers.origin || '';
-  if (!wsOrigin) return true;
+export function isAllowedOrigin(req: Pick<IncomingMessage, 'headers'>): boolean {
+  const requestOrigin = req.headers.origin || '';
+  if (!requestOrigin) return true;
 
   try {
-    const origin = new URL(wsOrigin);
+    const origin = new URL(requestOrigin);
     const requestHost = req.headers.host || '';
     const originHost = origin.host;
-    const isLocalOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(wsOrigin);
+    const isLocalOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(requestOrigin);
     return isLocalOrigin || (requestHost.length > 0 && originHost === requestHost);
   } catch {
     return false;
@@ -159,15 +207,21 @@ const AGENTS_FILE = '.hawkeye/agents.json';
 
 function taskChanged(previous: Task | undefined, next: Task): boolean {
   if (!previous) return true;
-  return previous.status !== next.status
-    || previous.output !== next.output
-    || previous.error !== next.error
-    || previous.startedAt !== next.startedAt
-    || previous.completedAt !== next.completedAt
-    || previous.exitCode !== next.exitCode;
+  return (
+    previous.status !== next.status ||
+    previous.output !== next.output ||
+    previous.error !== next.error ||
+    previous.startedAt !== next.startedAt ||
+    previous.completedAt !== next.completedAt ||
+    previous.exitCode !== next.exitCode
+  );
 }
 
-function broadcastTaskUpdates(previous: Task[], next: Task[], broadcast: (msg: Record<string, unknown>) => void): void {
+function broadcastTaskUpdates(
+  previous: Task[],
+  next: Task[],
+  broadcast: (msg: Record<string, unknown>) => void,
+): void {
   const previousById = new Map(previous.map((task) => [task.id, task]));
 
   for (const task of next) {
@@ -237,9 +291,9 @@ function buildDaemonStatusPayload(cwd: string): {
 
 interface AgentMessage {
   id: string;
-  from: string;         // agent id or 'dashboard'
-  fromName: string;     // human-readable sender name
-  to: string | null;    // agent id (null = broadcast)
+  from: string; // agent id or 'dashboard'
+  fromName: string; // human-readable sender name
+  to: string | null; // agent id (null = broadcast)
   toRole: string | null; // target role ('lead', 'worker', 'reviewer') or null
   content: string;
   type: 'direct' | 'broadcast' | 'decision' | 'request' | 'response';
@@ -273,9 +327,9 @@ function getInboxForAgent(agentId: string): AgentMessage[] {
   if (!agent) return [];
   return agentMessages.filter((m) => {
     if (m.from === agentId) return false; // not your own messages
-    if (m.to === agentId) return true;    // direct to you
+    if (m.to === agentId) return true; // direct to you
     if (m.toRole && m.toRole === agent.role) return true; // to your role
-    if (!m.to && !m.toRole) return true;  // broadcast
+    if (!m.to && !m.toRole) return true; // broadcast
     return false;
   });
 }
@@ -291,7 +345,12 @@ function persistAgents(cwd: string): void {
 }
 
 function isProcessAlive(pid: number): boolean {
-  try { process.kill(pid, 0); return true; } catch { return false; }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function loadPersistedAgents(cwd: string): void {
@@ -334,9 +393,11 @@ function buildAgentContext(currentId: string): string {
 function buildRolePrompt(role: string, personality: string, prompt: string): string {
   let prefix = '';
   if (role === 'lead') {
-    prefix += 'You are the LEAD agent. You make architectural decisions, delegate subtasks, and ensure overall quality. ';
+    prefix +=
+      'You are the LEAD agent. You make architectural decisions, delegate subtasks, and ensure overall quality. ';
   } else if (role === 'reviewer') {
-    prefix += 'You are a CODE REVIEWER agent. Review changes for bugs, security issues, and code quality. Suggest improvements. Do NOT write new features — only review and fix. ';
+    prefix +=
+      'You are a CODE REVIEWER agent. Review changes for bugs, security issues, and code quality. Suggest improvements. Do NOT write new features — only review and fix. ';
   } else {
     prefix += 'You are a WORKER agent. Focus on your assigned task efficiently. ';
   }
@@ -356,16 +417,25 @@ function readHookSessionIds(cwd: string): Set<string> {
     for (const val of Object.values(raw)) {
       if (typeof val === 'string') {
         ids.add(val);
-      } else if (val && typeof val === 'object' && 'hawkeyeSessionId' in (val as Record<string, unknown>)) {
+      } else if (
+        val &&
+        typeof val === 'object' &&
+        'hawkeyeSessionId' in (val as Record<string, unknown>)
+      ) {
         ids.add((val as Record<string, string>).hawkeyeSessionId);
       }
     }
     return ids;
-  } catch { return new Set(); }
+  } catch {
+    return new Set();
+  }
 }
 
 function spawnLiveAgent(
-  name: string, command: string, prompt: string, cwd: string,
+  name: string,
+  command: string,
+  prompt: string,
+  cwd: string,
   broadcast: (msg: Record<string, unknown>) => void,
   role: 'lead' | 'worker' | 'reviewer' = 'worker',
   personality: string = '',
@@ -376,7 +446,14 @@ function spawnLiveAgent(
 
   // Capture initial git state
   let initialHash = '';
-  try { initialHash = execSync('git rev-parse HEAD', { cwd, encoding: 'utf-8', timeout: 5000, stdio: 'pipe' }).trim(); } catch {}
+  try {
+    initialHash = execSync('git rev-parse HEAD', {
+      cwd,
+      encoding: 'utf-8',
+      timeout: 5000,
+      stdio: 'pipe',
+    }).trim();
+  } catch {}
 
   // Build prompt with role, personality, and agent context
   const rolePrompt = buildRolePrompt(role, personality, prompt);
@@ -386,11 +463,27 @@ function spawnLiveAgent(
   const hookSessionsBefore = readHookSessionIds(cwd);
 
   const agent: LiveAgent = {
-    id, name, command, prompt, role, personality, permissions, status: 'running',
-    output: '', startedAt: new Date().toISOString(),
-    finishedAt: null, exitCode: null, pid: null,
-    filesChanged: [], linesAdded: 0, linesRemoved: 0, initialHash,
-    sessionId: null, driftScore: null, actionCount: 0, costUsd: 0,
+    id,
+    name,
+    command,
+    prompt,
+    role,
+    personality,
+    permissions,
+    status: 'running',
+    output: '',
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    exitCode: null,
+    pid: null,
+    filesChanged: [],
+    linesAdded: 0,
+    linesRemoved: 0,
+    initialHash,
+    sessionId: null,
+    driftScore: null,
+    actionCount: 0,
+    costUsd: 0,
   };
   liveAgents.set(id, agent);
 
@@ -472,14 +565,25 @@ function spawnLiveAgent(
         syncAgentStatsFromGit(agent, cwd);
       }
 
-      broadcast({ type: 'agent_complete', agentId: id, status: agent.status, exitCode: code, filesChanged: agent.filesChanged });
+      broadcast({
+        type: 'agent_complete',
+        agentId: id,
+        status: agent.status,
+        exitCode: code,
+        filesChanged: agent.filesChanged,
+      });
       persistAgents(cwd);
     });
   } catch (err: unknown) {
     agent.status = 'failed';
     agent.finishedAt = new Date().toISOString();
     agent.output = `Failed to spawn: ${(err as Error).message}`;
-    broadcast({ type: 'agent_complete', agentId: id, status: 'failed', error: (err as Error).message });
+    broadcast({
+      type: 'agent_complete',
+      agentId: id,
+      status: 'failed',
+      error: (err as Error).message,
+    });
     persistAgents(cwd);
   }
 
@@ -493,7 +597,10 @@ function spawnLiveAgent(
         if (!hookSessionsBefore.has(hawkId)) {
           agent.sessionId = hawkId;
           try {
-            storage!.updateSessionObjective(hawkId, `[${role.toUpperCase()}] ${name}: ${prompt.slice(0, 200)}`);
+            storage!.updateSessionObjective(
+              hawkId,
+              `[${role.toUpperCase()}] ${name}: ${prompt.slice(0, 200)}`,
+            );
           } catch {}
           broadcast({ type: 'agent_session_linked', agentId: id, sessionId: hawkId });
           persistAgents(cwd);
@@ -508,10 +615,15 @@ function spawnLiveAgent(
             .filter((s) => new Date(s.started_at).getTime() >= new Date(spawnTime).getTime() - 5000)
             .filter((s) => !hookSessionsBefore.has(s.id));
           if (candidates.length > 0) {
-            const match = candidates.sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime())[0];
+            const match = candidates.sort(
+              (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime(),
+            )[0];
             agent.sessionId = match.id;
             try {
-              storage!.updateSessionObjective(match.id, `[${role.toUpperCase()}] ${name}: ${prompt.slice(0, 200)}`);
+              storage!.updateSessionObjective(
+                match.id,
+                `[${role.toUpperCase()}] ${name}: ${prompt.slice(0, 200)}`,
+              );
             } catch {}
             broadcast({ type: 'agent_session_linked', agentId: id, sessionId: match.id });
             persistAgents(cwd);
@@ -522,16 +634,36 @@ function spawnLiveAgent(
       return false;
     };
     // Try after 3s, retry at 6s, 10s, and 15s
-    setTimeout(() => { if (!linkSession()) setTimeout(() => { if (!linkSession()) setTimeout(() => { if (!linkSession()) setTimeout(linkSession, 5000); }, 4000); }, 3000); }, 3000);
+    setTimeout(() => {
+      if (!linkSession())
+        setTimeout(() => {
+          if (!linkSession())
+            setTimeout(() => {
+              if (!linkSession()) setTimeout(linkSession, 5000);
+            }, 4000);
+        }, 3000);
+    }, 3000);
 
     // Poll live stats from linked session every 5s while running
     const statsInterval = setInterval(() => {
-      if (agent.status !== 'running') { clearInterval(statsInterval); return; }
+      if (agent.status !== 'running') {
+        clearInterval(statsInterval);
+        return;
+      }
       // Try to link session if not yet linked
-      if (!agent.sessionId) { linkSession(); return; }
+      if (!agent.sessionId) {
+        linkSession();
+        return;
+      }
       try {
         syncAgentStatsFromSession(agent, storage);
-        broadcast({ type: 'agent_stats', agentId: id, drift: agent.driftScore, cost: agent.costUsd, actions: agent.actionCount });
+        broadcast({
+          type: 'agent_stats',
+          agentId: id,
+          drift: agent.driftScore,
+          cost: agent.costUsd,
+          actions: agent.actionCount,
+        });
         persistAgents(cwd);
       } catch {}
     }, 5000);
@@ -564,7 +696,7 @@ function validateSettings(payload: any): string | null {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
     return 'Settings must be a JSON object';
   }
-  
+
   // Validate drift settings if present
   if (payload.drift !== undefined) {
     if (typeof payload.drift !== 'object' || payload.drift === null) {
@@ -573,7 +705,10 @@ function validateSettings(payload: any): string | null {
     if (payload.drift.enabled !== undefined && typeof payload.drift.enabled !== 'boolean') {
       return 'drift.enabled must be a boolean';
     }
-    if (payload.drift.checkEvery !== undefined && (typeof payload.drift.checkEvery !== 'number' || payload.drift.checkEvery < 1)) {
+    if (
+      payload.drift.checkEvery !== undefined &&
+      (typeof payload.drift.checkEvery !== 'number' || payload.drift.checkEvery < 1)
+    ) {
       return 'drift.checkEvery must be a positive number';
     }
     if (payload.drift.provider !== undefined && typeof payload.drift.provider !== 'string') {
@@ -582,17 +717,31 @@ function validateSettings(payload: any): string | null {
     if (payload.drift.model !== undefined && typeof payload.drift.model !== 'string') {
       return 'drift.model must be a string';
     }
-    if (payload.drift.warningThreshold !== undefined && (typeof payload.drift.warningThreshold !== 'number' || payload.drift.warningThreshold < 0 || payload.drift.warningThreshold > 100)) {
+    if (
+      payload.drift.warningThreshold !== undefined &&
+      (typeof payload.drift.warningThreshold !== 'number' ||
+        payload.drift.warningThreshold < 0 ||
+        payload.drift.warningThreshold > 100)
+    ) {
       return 'drift.warningThreshold must be a number between 0 and 100';
     }
-    if (payload.drift.criticalThreshold !== undefined && (typeof payload.drift.criticalThreshold !== 'number' || payload.drift.criticalThreshold < 0 || payload.drift.criticalThreshold > 100)) {
+    if (
+      payload.drift.criticalThreshold !== undefined &&
+      (typeof payload.drift.criticalThreshold !== 'number' ||
+        payload.drift.criticalThreshold < 0 ||
+        payload.drift.criticalThreshold > 100)
+    ) {
       return 'drift.criticalThreshold must be a number between 0 and 100';
     }
-    if (payload.drift.warningThreshold !== undefined && payload.drift.criticalThreshold !== undefined && payload.drift.warningThreshold <= payload.drift.criticalThreshold) {
+    if (
+      payload.drift.warningThreshold !== undefined &&
+      payload.drift.criticalThreshold !== undefined &&
+      payload.drift.warningThreshold <= payload.drift.criticalThreshold
+    ) {
       return 'drift.warningThreshold must be greater than criticalThreshold';
     }
   }
-  
+
   // Validate guardrails
   if (payload.guardrails !== undefined) {
     if (!Array.isArray(payload.guardrails)) {
@@ -618,7 +767,7 @@ function validateSettings(payload: any): string | null {
       }
     }
   }
-  
+
   // Validate webhooks
   if (payload.webhooks !== undefined) {
     if (!Array.isArray(payload.webhooks)) {
@@ -637,7 +786,7 @@ function validateSettings(payload: any): string | null {
       }
     }
   }
-  
+
   // Validate apiKeys
   if (payload.apiKeys !== undefined) {
     if (typeof payload.apiKeys !== 'object' || payload.apiKeys === null) {
@@ -650,7 +799,7 @@ function validateSettings(payload: any): string | null {
       }
     }
   }
-  
+
   return null;
 }
 
@@ -660,13 +809,17 @@ function validateSettings(payload: any): string | null {
  */
 function killProcessOnPort(port: number): boolean {
   try {
-    const cmd = process.platform === 'win32'
-      ? `netstat -ano | findstr :${port} | findstr LISTENING`
-      : `lsof -ti tcp:${port}`;
+    const cmd =
+      process.platform === 'win32'
+        ? `netstat -ano | findstr :${port} | findstr LISTENING`
+        : `lsof -ti tcp:${port}`;
     const output = execSync(cmd, { encoding: 'utf-8', timeout: 5000 }).trim();
     if (!output) return false;
 
-    const pids = output.split('\n').map((p) => p.trim()).filter(Boolean);
+    const pids = output
+      .split('\n')
+      .map((p) => p.trim())
+      .filter(Boolean);
     const selfPid = String(process.pid);
     for (const pid of pids) {
       if (pid === selfPid) continue;
@@ -695,6 +848,11 @@ const MIME_TYPES: Record<string, string> = {
 export const serveCommand = new Command('serve')
   .description('Launch the Hawkeye dashboard')
   .option('-p, --port <number>', 'Port number', '4242')
+  .option(
+    '-H, --host <address>',
+    'Address to listen on. The dashboard has no login: use 0.0.0.0 only on a trusted network',
+    '127.0.0.1',
+  )
   .action(async (options) => {
     const port = parseInt(options.port, 10);
     const cwd = process.cwd();
@@ -713,7 +871,8 @@ export const serveCommand = new Command('serve')
     const monorepoDashboardRoot = join(currentDir, '..', '..', '..', 'dashboard');
     const monorepoSibling = join(monorepoDashboardRoot, 'dist');
     const dashboardSourceDir = join(monorepoDashboardRoot, 'src');
-    const canAutoBuildDashboard = existsSync(join(monorepoDashboardRoot, 'package.json')) && existsSync(dashboardSourceDir);
+    const canAutoBuildDashboard =
+      existsSync(join(monorepoDashboardRoot, 'package.json')) && existsSync(dashboardSourceDir);
 
     if (canAutoBuildDashboard && dashboardBuildIsStale(monorepoDashboardRoot, monorepoSibling)) {
       console.log(chalk.dim('  Dashboard source is newer than dist, rebuilding UI...'));
@@ -724,7 +883,9 @@ export const serveCommand = new Command('serve')
           env: { ...process.env },
         });
       } catch {
-        console.error(chalk.yellow('  Dashboard rebuild failed. Serving the existing dist bundle.'));
+        console.error(
+          chalk.yellow('  Dashboard rebuild failed. Serving the existing dist bundle.'),
+        );
       }
     }
 
@@ -747,7 +908,9 @@ export const serveCommand = new Command('serve')
 
       // CORS — restrict to localhost origins
       const origin = req.headers.origin || '';
-      const allowedOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ? origin : '';
+      const allowedOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+        ? origin
+        : '';
       res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -764,6 +927,12 @@ export const serveCommand = new Command('serve')
 
       // API routes
       if (url.startsWith('/api/')) {
+        // Otherwise any website open in the browser could post here and spawn an agent.
+        if (!isAllowedOrigin(req)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Origin not allowed' }));
+          return;
+        }
         if (req.method === 'POST') {
           handlePostApi(url, req, storage, res, broadcast, cwd);
         } else {
@@ -787,7 +956,7 @@ export const serveCommand = new Command('serve')
     });
 
     server.on('upgrade', (req, socket, head) => {
-      if (req.url === '/ws' && isAllowedWebSocketOrigin(req)) {
+      if (req.url === '/ws' && isAllowedOrigin(req)) {
         wss.handleUpgrade(req, socket, head, (ws) => {
           wss.emit('connection', ws, req);
         });
@@ -870,7 +1039,10 @@ export const serveCommand = new Command('serve')
           })();
           if (now - lastEventTime > INACTIVITY_TIMEOUT_MS) {
             storage.endSession(s.id, 'completed');
-            broadcast({ type: 'session_end', session: { id: s.id, status: 'completed', reason: 'inactivity' } });
+            broadcast({
+              type: 'session_end',
+              session: { id: s.id, status: 'completed', reason: 'inactivity' },
+            });
             console.log(chalk.dim(`  Auto-closed inactive session ${s.id.slice(0, 8)}`));
 
             // Fire session_complete webhook
@@ -911,7 +1083,11 @@ export const serveCommand = new Command('serve')
 
         for (const s of activeSessions) {
           totalCost += s.total_cost_usd || 0;
-          if (s.final_drift_score !== null && s.final_drift_score !== undefined && s.final_drift_score <= 30) {
+          if (
+            s.final_drift_score !== null &&
+            s.final_drift_score !== undefined &&
+            s.final_drift_score <= 30
+          ) {
             criticalDriftCount++;
           }
           const violations = storage.getViolations(s.id);
@@ -921,9 +1097,18 @@ export const serveCommand = new Command('serve')
         let status: 'healthy' | 'warning' | 'critical' = 'healthy';
         const alerts: string[] = [];
 
-        if (criticalDriftCount > 0) { status = 'critical'; alerts.push(`${criticalDriftCount} agent(s) critical drift`); }
-        if (totalCost > 50) { status = status === 'critical' ? 'critical' : 'warning'; alerts.push(`Fleet cost: $${totalCost.toFixed(2)}`); }
-        if (guardrailBlockCount > 10) { status = 'critical'; alerts.push(`${guardrailBlockCount} guardrail violations`); }
+        if (criticalDriftCount > 0) {
+          status = 'critical';
+          alerts.push(`${criticalDriftCount} agent(s) critical drift`);
+        }
+        if (totalCost > 50) {
+          status = status === 'critical' ? 'critical' : 'warning';
+          alerts.push(`Fleet cost: $${totalCost.toFixed(2)}`);
+        }
+        if (guardrailBlockCount > 10) {
+          status = 'critical';
+          alerts.push(`${guardrailBlockCount} guardrail violations`);
+        }
 
         // Fire webhook if status changed to warning/critical
         if (status !== 'healthy' && status !== lastFleetStatus) {
@@ -1000,12 +1185,14 @@ export const serveCommand = new Command('serve')
     let currentPort = port;
 
     function tryListen() {
-      server.listen(currentPort, () => {
+      server.listen(currentPort, options.host, () => {
         console.log('');
         console.log(chalk.green('  Hawkeye Dashboard'));
         console.log(chalk.dim('  ' + '─'.repeat(Math.min(50, (process.stdout.columns || 60) - 4))));
         if (currentPort !== port) {
-          console.log(`  ${chalk.yellow('⚠')} Port ${port} was in use, using ${currentPort} instead`);
+          console.log(
+            `  ${chalk.yellow('⚠')} Port ${port} was in use, using ${currentPort} instead`,
+          );
         }
         console.log(`  ${chalk.dim('Local:')}   ${chalk.cyan(`http://localhost:${currentPort}`)}`);
         console.log(`  ${chalk.dim('WS:')}      ${chalk.cyan(`ws://localhost:${currentPort}/ws`)}`);
@@ -1020,7 +1207,12 @@ export const serveCommand = new Command('serve')
           const cfg = loadConfig(cwd);
           if (cfg.dashboard?.openBrowser !== false) {
             const url = `http://localhost:${currentPort}`;
-            const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
+            const cmd =
+              process.platform === 'darwin'
+                ? 'open'
+                : process.platform === 'win32'
+                  ? 'start'
+                  : 'xdg-open';
             exec(`${cmd} ${url}`, () => {});
           }
         }
@@ -1032,10 +1224,12 @@ export const serveCommand = new Command('serve')
             currentPort++;
             console.log(chalk.dim(`  Port ${currentPort - 1} in use, trying ${currentPort}...`));
             server.close(() => {
-              server.listen(currentPort);
+              server.listen(currentPort, options.host);
             });
           } else {
-            console.error(chalk.red(`\n  Could not find an available port (tried ${port}-${currentPort}).`));
+            console.error(
+              chalk.red(`\n  Could not find an available port (tried ${port}-${currentPort}).`),
+            );
             storage.close();
             process.exit(1);
           }
@@ -1065,7 +1259,11 @@ export const serveCommand = new Command('serve')
       if (isRestarting) return;
       // Don't restart while agents are running — it would kill their processes
       if (hasRunningAgents()) {
-        console.log(chalk.yellow(`  ⚠ Build detected (${changedFile}) but agents are running — skipping auto-reload`));
+        console.log(
+          chalk.yellow(
+            `  ⚠ Build detected (${changedFile}) but agents are running — skipping auto-reload`,
+          ),
+        );
         return;
       }
       if (reloadDebounce) clearTimeout(reloadDebounce);
@@ -1111,7 +1309,10 @@ export const serveCommand = new Command('serve')
         if (filename && (filename.endsWith('.js') || filename.endsWith('.css'))) {
           // Dashboard files are read from disk per-request, so no restart needed
           // But broadcast a reload signal to connected dashboard clients
-          broadcast({ type: 'session_end' as any, session: { id: '__reload__', status: 'reload' } });
+          broadcast({
+            type: 'session_end' as any,
+            session: { id: '__reload__', status: 'reload' },
+          });
         }
       });
     } catch {}
@@ -1218,7 +1419,12 @@ export const serveCommand = new Command('serve')
 
 // ── Risk classification for the live action stream ──
 
-function classifyEventRisk(event: { type: string; data: string; cost_usd: number; [k: string]: unknown }): 'safe' | 'low' | 'medium' | 'high' | 'critical' {
+function classifyEventRisk(event: {
+  type: string;
+  data: string;
+  cost_usd: number;
+  [k: string]: unknown;
+}): 'safe' | 'low' | 'medium' | 'high' | 'critical' {
   // Guardrail blocks are always critical/high
   if (event.type === 'guardrail_block' || event.type === 'guardrail_trigger') {
     try {
@@ -1239,7 +1445,11 @@ function classifyEventRisk(event: { type: string; data: string; cost_usd: number
     try {
       const d = JSON.parse(event.data);
       const path = String(d.path || '');
-      if (/\.env|\.pem|\.key|\.secret|config\.(json|ya?ml)|migrations?\/|\.github\/workflows/.test(path)) {
+      if (
+        /\.env|\.pem|\.key|\.secret|config\.(json|ya?ml)|migrations?\/|\.github\/workflows/.test(
+          path,
+        )
+      ) {
         return 'medium';
       }
     } catch {}
@@ -1251,7 +1461,8 @@ function classifyEventRisk(event: { type: string; data: string; cost_usd: number
     try {
       const d = JSON.parse(event.data);
       const cmd = String(d.command || '');
-      if (/\brm\b.*-r|git\s+push.*--force|git\s+reset\s+--hard|git\s+clean\s+-f/.test(cmd)) return 'high';
+      if (/\brm\b.*-r|git\s+push.*--force|git\s+reset\s+--hard|git\s+clean\s+-f/.test(cmd))
+        return 'high';
       if (/\bgit\s+push\b/.test(cmd)) return 'low';
       if (/\bnpm\s+publish\b/.test(cmd)) return 'high';
       if (d.exitCode && d.exitCode !== 0) return 'medium';
@@ -1311,7 +1522,13 @@ function latestMtime(rootDir: string): number {
   return latest;
 }
 
-async function handleApi(url: string, storage: Storage, res: ServerResponse, dbPath?: string, cwd?: string): Promise<void> {
+async function handleApi(
+  url: string,
+  storage: Storage,
+  res: ServerResponse,
+  dbPath?: string,
+  cwd?: string,
+): Promise<void> {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
 
@@ -1336,7 +1553,10 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
             const eventsResult = storage.getEvents(s.id);
             if (eventsResult.ok) {
               s.total_actions = eventsResult.value.length;
-              s.total_cost_usd = eventsResult.value.reduce((sum: number, e: { cost_usd?: number }) => sum + (e.cost_usd || 0), 0);
+              s.total_cost_usd = eventsResult.value.reduce(
+                (sum: number, e: { cost_usd?: number }) => sum + (e.cost_usd || 0),
+                0,
+              );
             }
           }
           return s;
@@ -1361,7 +1581,10 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
           const eventsResult = storage.getEvents(sessionMatch[1]);
           if (eventsResult.ok) {
             s.total_actions = eventsResult.value.length;
-            s.total_cost_usd = eventsResult.value.reduce((sum: number, e: { cost_usd?: number }) => sum + (e.cost_usd || 0), 0);
+            s.total_cost_usd = eventsResult.value.reduce(
+              (sum: number, e: { cost_usd?: number }) => sum + (e.cost_usd || 0),
+              0,
+            );
           }
         }
         res.writeHead(200);
@@ -1490,24 +1713,43 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
         const report = generateCIReport({
           session: sess,
           events: evResult.ok ? evResult.value : [],
-          stats: statsResult.ok ? statsResult.value : { total_events: 0, command_count: 0, file_count: 0, llm_count: 0, api_count: 0, git_count: 0, error_count: 0, guardrail_count: 0, total_cost_usd: 0, total_duration_ms: 0 },
+          stats: statsResult.ok
+            ? statsResult.value
+            : {
+                total_events: 0,
+                command_count: 0,
+                file_count: 0,
+                llm_count: 0,
+                api_count: 0,
+                git_count: 0,
+                error_count: 0,
+                guardrail_count: 0,
+                total_cost_usd: 0,
+                total_duration_ms: 0,
+              },
           driftSnapshots: driftResult.ok ? driftResult.value : [],
           violations: violResult.ok ? violResult.value : [],
           costByFile: costResult.ok ? costResult.value : [],
         });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({
-          markdown: report.markdown,
-          risk: report.overallRisk,
-          passed: report.passed,
-          flags: report.flags,
-          sensitiveFiles: report.sensitiveFiles,
-          dangerousCommands: report.dangerousCommands,
-          failedCommands: report.failedCommands,
-        }));
+        res.end(
+          JSON.stringify({
+            markdown: report.markdown,
+            risk: report.overallRisk,
+            passed: report.passed,
+            flags: report.flags,
+            sensitiveFiles: report.sensitiveFiles,
+            dangerousCommands: report.dangerousCommands,
+            failedCommands: report.failedCommands,
+          }),
+        );
       } catch (err: unknown) {
         res.writeHead(500);
-        res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Report generation failed' }));
+        res.end(
+          JSON.stringify({
+            error: err instanceof Error ? err.message : 'Report generation failed',
+          }),
+        );
       }
       return;
     }
@@ -1532,18 +1774,40 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
       // Extract from events
       const evts = storage.getEvents(sess.id);
       const events = (evts.ok ? evts.value : []).map((e) => ({
-        id: e.id, sequence: e.sequence, timestamp: e.timestamp, type: e.type,
+        id: e.id,
+        sequence: e.sequence,
+        timestamp: e.timestamp,
+        type: e.type,
         data: typeof e.data === 'string' ? e.data : JSON.stringify(e.data),
-        drift_score: e.drift_score ?? null, cost_usd: e.cost_usd ?? 0,
+        drift_score: e.drift_score ?? null,
+        cost_usd: e.cost_usd ?? 0,
       }));
-      const memSession = { id: sess.id, objective: sess.objective ?? '', agent: sess.agent, status: sess.status, started_at: sess.started_at, ended_at: sess.ended_at };
+      const memSession = {
+        id: sess.id,
+        objective: sess.objective ?? '',
+        agent: sess.agent,
+        status: sess.status,
+        started_at: sess.started_at,
+        ended_at: sess.ended_at,
+      };
       const memories = extractMemories(memSession, events);
       // Cache
-      storage.upsertMemoryItems(sess.id, memories.map((m) => ({
-        id: m.id, session_id: m.sessionId, sequence: m.sequence, timestamp: m.timestamp,
-        category: m.category, key: m.key, content: m.content, evidence: m.evidence,
-        confidence: m.confidence, supersedes: m.supersedes ?? null, contradicts: m.contradicts ?? null,
-      })));
+      storage.upsertMemoryItems(
+        sess.id,
+        memories.map((m) => ({
+          id: m.id,
+          session_id: m.sessionId,
+          sequence: m.sequence,
+          timestamp: m.timestamp,
+          category: m.category,
+          key: m.key,
+          content: m.content,
+          evidence: m.evidence,
+          confidence: m.confidence,
+          supersedes: m.supersedes ?? null,
+          contradicts: m.contradicts ?? null,
+        })),
+      );
       res.writeHead(200);
       res.end(JSON.stringify(memories));
       return;
@@ -1571,32 +1835,75 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
         const cached = storage.getMemoryItems(sess.id);
         if (cached.ok && cached.value && cached.value.length > 0) {
           return cached.value.map((r) => ({
-            id: r.id, sessionId: r.session_id, sequence: r.sequence, timestamp: r.timestamp,
-            category: r.category as MemoryItem['category'], key: r.key, content: r.content,
-            evidence: r.evidence, confidence: r.confidence as MemoryItem['confidence'],
-            supersedes: r.supersedes ?? undefined, contradicts: r.contradicts ?? undefined,
+            id: r.id,
+            sessionId: r.session_id,
+            sequence: r.sequence,
+            timestamp: r.timestamp,
+            category: r.category as MemoryItem['category'],
+            key: r.key,
+            content: r.content,
+            evidence: r.evidence,
+            confidence: r.confidence as MemoryItem['confidence'],
+            supersedes: r.supersedes ?? undefined,
+            contradicts: r.contradicts ?? undefined,
           }));
         }
         const evts = storage.getEvents(sess.id);
         const events = (evts.ok ? evts.value : []).map((e) => ({
-          id: e.id, sequence: e.sequence, timestamp: e.timestamp, type: e.type,
+          id: e.id,
+          sequence: e.sequence,
+          timestamp: e.timestamp,
+          type: e.type,
           data: typeof e.data === 'string' ? e.data : JSON.stringify(e.data),
-          drift_score: e.drift_score ?? null, cost_usd: e.cost_usd ?? 0,
+          drift_score: e.drift_score ?? null,
+          cost_usd: e.cost_usd ?? 0,
         }));
-        const memSession = { id: sess.id, objective: sess.objective ?? '', agent: sess.agent, status: sess.status, started_at: sess.started_at, ended_at: sess.ended_at };
+        const memSession = {
+          id: sess.id,
+          objective: sess.objective ?? '',
+          agent: sess.agent,
+          status: sess.status,
+          started_at: sess.started_at,
+          ended_at: sess.ended_at,
+        };
         const mems = extractMemories(memSession, events);
-        storage.upsertMemoryItems(sess.id, mems.map((m) => ({
-          id: m.id, session_id: m.sessionId, sequence: m.sequence, timestamp: m.timestamp,
-          category: m.category, key: m.key, content: m.content, evidence: m.evidence,
-          confidence: m.confidence, supersedes: m.supersedes ?? null, contradicts: m.contradicts ?? null,
-        })));
+        storage.upsertMemoryItems(
+          sess.id,
+          mems.map((m) => ({
+            id: m.id,
+            session_id: m.sessionId,
+            sequence: m.sequence,
+            timestamp: m.timestamp,
+            category: m.category,
+            key: m.key,
+            content: m.content,
+            evidence: m.evidence,
+            confidence: m.confidence,
+            supersedes: m.supersedes ?? null,
+            contradicts: m.contradicts ?? null,
+          })),
+        );
         return mems;
       };
 
       const memA = loadMem(sA.value);
       const memB = loadMem(sB.value);
-      const msA = { id: sA.value.id, objective: sA.value.objective ?? '', agent: sA.value.agent, status: sA.value.status, started_at: sA.value.started_at, ended_at: sA.value.ended_at };
-      const msB = { id: sB.value.id, objective: sB.value.objective ?? '', agent: sB.value.agent, status: sB.value.status, started_at: sB.value.started_at, ended_at: sB.value.ended_at };
+      const msA = {
+        id: sA.value.id,
+        objective: sA.value.objective ?? '',
+        agent: sA.value.agent,
+        status: sA.value.status,
+        started_at: sA.value.started_at,
+        ended_at: sA.value.ended_at,
+      };
+      const msB = {
+        id: sB.value.id,
+        objective: sB.value.objective ?? '',
+        agent: sB.value.agent,
+        status: sB.value.status,
+        started_at: sB.value.started_at,
+        ended_at: sB.value.ended_at,
+      };
       const result = diffMemories(memA, memB, msA, msB);
       const memBySession = new Map<string, MemoryItem[]>();
       memBySession.set(sA.value.id, memA);
@@ -1615,34 +1922,70 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
       const sessionsResult = storage.listSessions({ limit });
       const sessions = sessionsResult.ok ? sessionsResult.value : [];
 
-      const loadMem = (sess: typeof sessions[0]): MemoryItem[] => {
+      const loadMem = (sess: (typeof sessions)[0]): MemoryItem[] => {
         const cached = storage.getMemoryItems(sess.id);
         if (cached.ok && cached.value && cached.value.length > 0) {
           return cached.value.map((r) => ({
-            id: r.id, sessionId: r.session_id, sequence: r.sequence, timestamp: r.timestamp,
-            category: r.category as MemoryItem['category'], key: r.key, content: r.content,
-            evidence: r.evidence, confidence: r.confidence as MemoryItem['confidence'],
-            supersedes: r.supersedes ?? undefined, contradicts: r.contradicts ?? undefined,
+            id: r.id,
+            sessionId: r.session_id,
+            sequence: r.sequence,
+            timestamp: r.timestamp,
+            category: r.category as MemoryItem['category'],
+            key: r.key,
+            content: r.content,
+            evidence: r.evidence,
+            confidence: r.confidence as MemoryItem['confidence'],
+            supersedes: r.supersedes ?? undefined,
+            contradicts: r.contradicts ?? undefined,
           }));
         }
         const evts = storage.getEvents(sess.id);
         const events = (evts.ok ? evts.value : []).map((e) => ({
-          id: e.id, sequence: e.sequence, timestamp: e.timestamp, type: e.type,
+          id: e.id,
+          sequence: e.sequence,
+          timestamp: e.timestamp,
+          type: e.type,
           data: typeof e.data === 'string' ? e.data : JSON.stringify(e.data),
-          drift_score: e.drift_score ?? null, cost_usd: e.cost_usd ?? 0,
+          drift_score: e.drift_score ?? null,
+          cost_usd: e.cost_usd ?? 0,
         }));
-        const memSession = { id: sess.id, objective: sess.objective ?? '', agent: sess.agent, status: sess.status, started_at: sess.started_at, ended_at: sess.ended_at };
+        const memSession = {
+          id: sess.id,
+          objective: sess.objective ?? '',
+          agent: sess.agent,
+          status: sess.status,
+          started_at: sess.started_at,
+          ended_at: sess.ended_at,
+        };
         const mems = extractMemories(memSession, events);
-        storage.upsertMemoryItems(sess.id, mems.map((m) => ({
-          id: m.id, session_id: m.sessionId, sequence: m.sequence, timestamp: m.timestamp,
-          category: m.category, key: m.key, content: m.content, evidence: m.evidence,
-          confidence: m.confidence, supersedes: m.supersedes ?? null, contradicts: m.contradicts ?? null,
-        })));
+        storage.upsertMemoryItems(
+          sess.id,
+          mems.map((m) => ({
+            id: m.id,
+            session_id: m.sessionId,
+            sequence: m.sequence,
+            timestamp: m.timestamp,
+            category: m.category,
+            key: m.key,
+            content: m.content,
+            evidence: m.evidence,
+            confidence: m.confidence,
+            supersedes: m.supersedes ?? null,
+            contradicts: m.contradicts ?? null,
+          })),
+        );
         return mems;
       };
 
       const sessionMemories = sessions.map((s) => ({
-        session: { id: s.id, objective: s.objective ?? '', agent: s.agent, status: s.status, started_at: s.started_at, ended_at: s.ended_at },
+        session: {
+          id: s.id,
+          objective: s.objective ?? '',
+          agent: s.agent,
+          status: s.status,
+          started_at: s.started_at,
+          ended_at: s.ended_at,
+        },
         memories: loadMem(s),
       }));
 
@@ -1661,26 +2004,58 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
       for (const sess of sessions) {
         const cached = storage.getMemoryItems(sess.id);
         if (cached.ok && cached.value && cached.value.length > 0) {
-          memBySession.set(sess.id, cached.value.map((r) => ({
-            id: r.id, sessionId: r.session_id, sequence: r.sequence, timestamp: r.timestamp,
-            category: r.category as MemoryItem['category'], key: r.key, content: r.content,
-            evidence: r.evidence, confidence: r.confidence as MemoryItem['confidence'],
-            supersedes: r.supersedes ?? undefined, contradicts: r.contradicts ?? undefined,
-          })));
+          memBySession.set(
+            sess.id,
+            cached.value.map((r) => ({
+              id: r.id,
+              sessionId: r.session_id,
+              sequence: r.sequence,
+              timestamp: r.timestamp,
+              category: r.category as MemoryItem['category'],
+              key: r.key,
+              content: r.content,
+              evidence: r.evidence,
+              confidence: r.confidence as MemoryItem['confidence'],
+              supersedes: r.supersedes ?? undefined,
+              contradicts: r.contradicts ?? undefined,
+            })),
+          );
         } else {
           const evts = storage.getEvents(sess.id);
           const events = (evts.ok ? evts.value : []).map((e) => ({
-            id: e.id, sequence: e.sequence, timestamp: e.timestamp, type: e.type,
+            id: e.id,
+            sequence: e.sequence,
+            timestamp: e.timestamp,
+            type: e.type,
             data: typeof e.data === 'string' ? e.data : JSON.stringify(e.data),
-            drift_score: e.drift_score ?? null, cost_usd: e.cost_usd ?? 0,
+            drift_score: e.drift_score ?? null,
+            cost_usd: e.cost_usd ?? 0,
           }));
-          const memSession = { id: sess.id, objective: sess.objective ?? '', agent: sess.agent, status: sess.status, started_at: sess.started_at, ended_at: sess.ended_at };
+          const memSession = {
+            id: sess.id,
+            objective: sess.objective ?? '',
+            agent: sess.agent,
+            status: sess.status,
+            started_at: sess.started_at,
+            ended_at: sess.ended_at,
+          };
           const mems = extractMemories(memSession, events);
-          storage.upsertMemoryItems(sess.id, mems.map((m) => ({
-            id: m.id, session_id: m.sessionId, sequence: m.sequence, timestamp: m.timestamp,
-            category: m.category, key: m.key, content: m.content, evidence: m.evidence,
-            confidence: m.confidence, supersedes: m.supersedes ?? null, contradicts: m.contradicts ?? null,
-          })));
+          storage.upsertMemoryItems(
+            sess.id,
+            mems.map((m) => ({
+              id: m.id,
+              session_id: m.sessionId,
+              sequence: m.sequence,
+              timestamp: m.timestamp,
+              category: m.category,
+              key: m.key,
+              content: m.content,
+              evidence: m.evidence,
+              confidence: m.confidence,
+              supersedes: m.supersedes ?? null,
+              contradicts: m.contradicts ?? null,
+            })),
+          );
           memBySession.set(sess.id, mems);
         }
       }
@@ -1696,7 +2071,11 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
     if (incidentsMatch) {
       const result = storage.getIncidents(incidentsMatch[1]);
       const incidents = (result.ok ? result.value : []).map((r) => {
-        try { return JSON.parse(r.snapshot); } catch { return r; }
+        try {
+          return JSON.parse(r.snapshot);
+        } catch {
+          return r;
+        }
       });
       res.writeHead(200);
       res.end(JSON.stringify(incidents));
@@ -1708,12 +2087,16 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
     if (assessMatch) {
       const sResult = storage.getSession(assessMatch[1]);
       if (!sResult.ok || !sResult.value) {
-        res.writeHead(404); res.end(JSON.stringify({ error: 'Session not found' })); return;
+        res.writeHead(404);
+        res.end(JSON.stringify({ error: 'Session not found' }));
+        return;
       }
       const sess = sResult.value;
       const evtsResult = storage.getEvents(sess.id);
       const events = (evtsResult.ok ? evtsResult.value : []).map((e) => ({
-        sequence: e.sequence, type: e.type, timestamp: e.timestamp,
+        sequence: e.sequence,
+        type: e.type,
+        timestamp: e.timestamp,
         data: typeof e.data === 'string' ? e.data : JSON.stringify(e.data),
         cost_usd: e.cost_usd ?? 0,
       }));
@@ -1742,12 +2125,16 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
     if (correctMatch) {
       const sResult = storage.getSession(correctMatch[1]);
       if (!sResult.ok || !sResult.value) {
-        res.writeHead(404); res.end(JSON.stringify({ error: 'Session not found' })); return;
+        res.writeHead(404);
+        res.end(JSON.stringify({ error: 'Session not found' }));
+        return;
       }
       const sess = sResult.value;
       const evtsResult = storage.getEvents(sess.id);
       const events = (evtsResult.ok ? evtsResult.value : []).map((e) => ({
-        sequence: e.sequence, type: e.type, timestamp: e.timestamp,
+        sequence: e.sequence,
+        type: e.type,
+        timestamp: e.timestamp,
         data: typeof e.data === 'string' ? e.data : JSON.stringify(e.data),
         cost_usd: e.cost_usd ?? 0,
       }));
@@ -1779,7 +2166,13 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
       const result = storage.getGitCommits(sessionId);
       const rows = result.ok ? result.value : [];
       const commits = rows.map((r) => {
-        const data = (() => { try { return JSON.parse(r.data); } catch { return {}; } })();
+        const data = (() => {
+          try {
+            return JSON.parse(r.data);
+          } catch {
+            return {};
+          }
+        })();
         return {
           sessionId: r.session_id,
           agent: r.agent,
@@ -1808,8 +2201,20 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
         sessionId: r.session_id,
         timestamp: r.timestamp,
         trigger: r.trigger,
-        assessment: (() => { try { return JSON.parse(r.assessment); } catch { return {}; } })(),
-        corrections: (() => { try { return JSON.parse(r.corrections); } catch { return []; } })(),
+        assessment: (() => {
+          try {
+            return JSON.parse(r.assessment);
+          } catch {
+            return {};
+          }
+        })(),
+        corrections: (() => {
+          try {
+            return JSON.parse(r.corrections);
+          } catch {
+            return [];
+          }
+        })(),
         dryRun: r.dry_run === 1,
       }));
       res.writeHead(200);
@@ -1828,8 +2233,20 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
         sessionId: r.session_id,
         timestamp: r.timestamp,
         trigger: r.trigger,
-        assessment: (() => { try { return JSON.parse(r.assessment); } catch { return {}; } })(),
-        corrections: (() => { try { return JSON.parse(r.corrections); } catch { return []; } })(),
+        assessment: (() => {
+          try {
+            return JSON.parse(r.assessment);
+          } catch {
+            return {};
+          }
+        })(),
+        corrections: (() => {
+          try {
+            return JSON.parse(r.corrections);
+          } catch {
+            return [];
+          }
+        })(),
         dryRun: r.dry_run === 1,
       }));
       res.writeHead(200);
@@ -1874,15 +2291,20 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
         evts.ok ? evts.value : [],
         drifts.ok ? drifts.value : [],
         costByFile.ok ? costByFile.value : [],
-      ).then((buf) => {
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="hawkeye-${sess.id.slice(0, 8)}.pdf"`);
-        res.writeHead(200);
-        res.end(buf);
-      }).catch((err) => {
-        res.writeHead(500);
-        res.end(JSON.stringify({ error: `PDF generation failed: ${String(err)}` }));
-      });
+      )
+        .then((buf) => {
+          res.setHeader('Content-Type', 'application/pdf');
+          res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="hawkeye-${sess.id.slice(0, 8)}.pdf"`,
+          );
+          res.writeHead(200);
+          res.end(buf);
+        })
+        .catch((err) => {
+          res.writeHead(500);
+          res.end(JSON.stringify({ error: `PDF generation failed: ${String(err)}` }));
+        });
       return;
     }
 
@@ -1922,7 +2344,9 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
           // Cloud models first, then local sorted by size desc
           const all = data.models || [];
           const cloud = all.filter((m) => m.name.includes(':cloud'));
-          const local = all.filter((m) => !m.name.includes(':cloud')).sort((a, b) => (b.size || 0) - (a.size || 0));
+          const local = all
+            .filter((m) => !m.name.includes(':cloud'))
+            .sort((a, b) => (b.size || 0) - (a.size || 0));
           result.ollama = {
             available: true,
             models: [...cloud, ...local].map((m) => m.name),
@@ -2032,7 +2456,9 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
           const raw = JSON.parse(readFileSync(mcpPath, 'utf-8'));
           servers = (raw.mcpServers || {}) as Record<string, unknown>;
         }
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
       res.writeHead(200);
       res.end(JSON.stringify(servers));
       return;
@@ -2055,7 +2481,14 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
         return;
       }
       const ext = extname(filePath).toLowerCase();
-      const mimeMap: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
+      const mimeMap: Record<string, string> = {
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.gif': 'image/gif',
+        '.webp': 'image/webp',
+        '.svg': 'image/svg+xml',
+      };
       res.setHeader('Content-Type', mimeMap[ext] || 'application/octet-stream');
       res.writeHead(200);
       res.end(readFileSync(filePath));
@@ -2104,7 +2537,9 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
       let impactPreviewsEnabled = false;
       try {
         const policy = loadPolicy(cwd || process.cwd());
-        impactPreviewsEnabled = !!policy?.rules?.some((rule) => rule.enabled && rule.type === 'impact_threshold');
+        impactPreviewsEnabled = !!policy?.rules?.some(
+          (rule) => rule.enabled && rule.type === 'impact_threshold',
+        );
       } catch {}
 
       const recentActions = recentEvents.ok
@@ -2115,12 +2550,14 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
         : [];
 
       res.writeHead(200);
-      res.end(JSON.stringify({
-        blocks,
-        recentActions,
-        pendingReviews: pending,
-        impactPreviewsEnabled,
-      }));
+      res.end(
+        JSON.stringify({
+          blocks,
+          recentActions,
+          pendingReviews: pending,
+          impactPreviewsEnabled,
+        }),
+      );
       return;
     }
 
@@ -2193,11 +2630,13 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
       const agents = storage.getSwarmAgents(swarm.value.id);
       const conflicts = storage.getSwarmConflicts(swarm.value.id);
       res.writeHead(200);
-      res.end(JSON.stringify({
-        swarm: swarm.value,
-        agents: agents.ok ? agents.value : [],
-        conflicts: conflicts.ok ? conflicts.value : [],
-      }));
+      res.end(
+        JSON.stringify({
+          swarm: swarm.value,
+          agents: agents.ok ? agents.value : [],
+          conflicts: conflicts.ok ? conflicts.value : [],
+        }),
+      );
       return;
     }
 
@@ -2276,7 +2715,11 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
     const agentMatch = url.match(/^\/api\/agents\/([^/]+)$/);
     if (agentMatch) {
       const agent = liveAgents.get(agentMatch[1]);
-      if (!agent) { res.writeHead(404); res.end(JSON.stringify({ error: 'Agent not found' })); return; }
+      if (!agent) {
+        res.writeHead(404);
+        res.end(JSON.stringify({ error: 'Agent not found' }));
+        return;
+      }
       res.writeHead(200);
       res.end(JSON.stringify(agent));
       return;
@@ -2286,8 +2729,16 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
     const agentEventsMatch = url.match(/^\/api\/agents\/([^/]+)\/events/);
     if (agentEventsMatch) {
       const agent = liveAgents.get(agentEventsMatch[1]);
-      if (!agent) { res.writeHead(404); res.end(JSON.stringify({ error: 'Agent not found' })); return; }
-      if (!agent.sessionId) { res.writeHead(200); res.end(JSON.stringify([])); return; }
+      if (!agent) {
+        res.writeHead(404);
+        res.end(JSON.stringify({ error: 'Agent not found' }));
+        return;
+      }
+      if (!agent.sessionId) {
+        res.writeHead(200);
+        res.end(JSON.stringify([]));
+        return;
+      }
       const limit = parseInt(new URL(url, 'http://x').searchParams.get('limit') || '20');
       const evResult = storage.getEvents(agent.sessionId);
       const events = evResult.ok ? evResult.value.slice(-limit) : [];
@@ -2314,7 +2765,14 @@ async function handleApi(url: string, storage: Storage, res: ServerResponse, dbP
  * POST /api/sessions/:id/end — End a session
  *   Body: { status: "completed" | "aborted" }
  */
-function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res: ServerResponse, broadcast: (msg: Record<string, unknown>) => void, cwd: string): void {
+function handlePostApi(
+  url: string,
+  req: IncomingMessage,
+  storage: Storage,
+  res: ServerResponse,
+  broadcast: (msg: Record<string, unknown>) => void,
+  cwd: string,
+): void {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store');
 
@@ -2395,16 +2853,27 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
           broadcast({
             type: 'event',
             sessionId,
-            event: { id: eventId, session_id: sessionId, type: eventType, data: JSON.stringify(data), cost_usd: costUsd, duration_ms: durationMs, sequence, created_at: new Date().toISOString() },
+            event: {
+              id: eventId,
+              session_id: sessionId,
+              type: eventType,
+              data: JSON.stringify(data),
+              cost_usd: costUsd,
+              duration_ms: durationMs,
+              sequence,
+              created_at: new Date().toISOString(),
+            },
           });
 
           res.writeHead(200);
-          res.end(JSON.stringify({
-            ok: true,
-            session_id: sessionId,
-            event_id: eventId,
-            sequence,
-          }));
+          res.end(
+            JSON.stringify({
+              ok: true,
+              session_id: sessionId,
+              event_id: eventId,
+              sequence,
+            }),
+          );
         } else {
           res.writeHead(500);
           res.end(JSON.stringify({ error: 'Failed to insert event' }));
@@ -2434,12 +2903,16 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
       if (incidentMatch) {
         const sResult = storage.getSession(incidentMatch[1]);
         if (!sResult.ok || !sResult.value) {
-          res.writeHead(404); res.end(JSON.stringify({ error: 'Session not found' })); return;
+          res.writeHead(404);
+          res.end(JSON.stringify({ error: 'Session not found' }));
+          return;
         }
         const sess = sResult.value;
         const evtsResult = storage.getEvents(sess.id);
         const events = (evtsResult.ok ? evtsResult.value : []).map((e) => ({
-          sequence: e.sequence, type: e.type, timestamp: e.timestamp,
+          sequence: e.sequence,
+          type: e.type,
+          timestamp: e.timestamp,
           data: typeof e.data === 'string' ? e.data : JSON.stringify(e.data),
           cost_usd: e.cost_usd ?? 0,
         }));
@@ -2451,19 +2924,32 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
         const stats = liveStats.ok ? liveStats.value : null;
 
         const incidentId = `inc_${Date.now().toString(36)}`;
-        const incident = createIncidentSnapshot(incidentId, {
-          sessionId: sess.id, objective: sess.objective ?? '',
-          status: sess.status, driftScore: latestDrift?.score ?? sess.final_drift_score ?? null,
-          driftFlag: latestDrift?.flag ?? null, driftReason: latestDrift?.reason ?? null,
-          totalCost: stats?.total_cost_usd ?? sess.total_cost_usd ?? 0,
-          totalActions: stats?.total_events ?? sess.total_actions ?? 0,
-        }, events, 'manual');
+        const incident = createIncidentSnapshot(
+          incidentId,
+          {
+            sessionId: sess.id,
+            objective: sess.objective ?? '',
+            status: sess.status,
+            driftScore: latestDrift?.score ?? sess.final_drift_score ?? null,
+            driftFlag: latestDrift?.flag ?? null,
+            driftReason: latestDrift?.reason ?? null,
+            totalCost: stats?.total_cost_usd ?? sess.total_cost_usd ?? 0,
+            totalActions: stats?.total_events ?? sess.total_actions ?? 0,
+          },
+          events,
+          'manual',
+        );
 
         storage.insertIncident({
-          id: incident.id, sessionId: sess.id, triggeredAt: incident.triggeredAt,
-          trigger: incident.trigger, severity: incident.severity,
-          driftScore: incident.driftScore, driftFlag: incident.driftFlag,
-          summary: incident.summary, snapshot: JSON.stringify(incident),
+          id: incident.id,
+          sessionId: sess.id,
+          triggeredAt: incident.triggeredAt,
+          trigger: incident.trigger,
+          severity: incident.severity,
+          driftScore: incident.driftScore,
+          driftFlag: incident.driftFlag,
+          summary: incident.summary,
+          snapshot: JSON.stringify(incident),
         });
 
         storage.pauseSession(sess.id);
@@ -2558,7 +3044,10 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
             const evts = storage.getEvents(sess.id);
             if (evts.ok) {
               const ev = evts.value.find((e) => e.id === eventId);
-              if (ev) { found = ev as unknown as Record<string, unknown>; break; }
+              if (ev) {
+                found = ev as unknown as Record<string, unknown>;
+                break;
+              }
             }
           }
         }
@@ -2588,24 +3077,21 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
               res.end(JSON.stringify({ ok: true, path: filePath, method: 'reverse-edit' }));
               return;
             }
-          } catch { /* fall through to git */ }
+          } catch {
+            /* fall through to git */
+          }
         }
 
         // Strategy 2: Use git checkout to restore the file
-        execFile(
-          'git',
-          ['checkout', 'HEAD', '--', filePath],
-          { cwd },
-          (err) => {
-            if (err) {
-              res.writeHead(500);
-              res.end(JSON.stringify({ error: `Failed to revert: ${err.message}` }));
-            } else {
-              res.writeHead(200);
-              res.end(JSON.stringify({ ok: true, path: filePath, method: 'git-checkout' }));
-            }
-          },
-        );
+        execFile('git', ['checkout', 'HEAD', '--', filePath], { cwd }, (err) => {
+          if (err) {
+            res.writeHead(500);
+            res.end(JSON.stringify({ error: `Failed to revert: ${err.message}` }));
+          } else {
+            res.writeHead(200);
+            res.end(JSON.stringify({ ok: true, path: filePath, method: 'git-checkout' }));
+          }
+        });
         return;
       }
 
@@ -2646,7 +3132,9 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
             mcpConfig = JSON.parse(readFileSync(mcpPath, 'utf-8'));
             if (!mcpConfig.mcpServers) mcpConfig.mcpServers = {};
           }
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
         // Merge: payload keys overwrite, null values delete
         for (const [name, config] of Object.entries(payload)) {
           if (config === null) {
@@ -2670,24 +3158,29 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
           res.end(JSON.stringify({ error: 'Payload must be a JSON object' }));
           return;
         }
-        
+
         const cfgPath = join(cwd, '.hawkeye', 'config.json');
         let existing: Record<string, unknown> = {};
-        try { 
-          existing = JSON.parse(readFileSync(cfgPath, 'utf-8')); 
+        try {
+          existing = JSON.parse(readFileSync(cfgPath, 'utf-8'));
         } catch {
           // If config doesn't exist, start with empty object
           existing = {};
         }
-        
+
         // Build autocorrect config with validation
         const autocorrectConfig: {
           enabled?: boolean;
           dryRun?: boolean;
           triggers?: { driftCritical: boolean; errorRepeat: number; costThreshold: number };
-          actions?: { rollbackFiles: boolean; pauseSession: boolean; injectHint: boolean; blockPattern: boolean };
+          actions?: {
+            rollbackFiles: boolean;
+            pauseSession: boolean;
+            injectHint: boolean;
+            blockPattern: boolean;
+          };
         } = {};
-        
+
         if (payload.enabled !== undefined) {
           if (typeof payload.enabled !== 'boolean') {
             res.writeHead(400);
@@ -2696,7 +3189,8 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
           }
           autocorrectConfig.enabled = payload.enabled;
         } else {
-          autocorrectConfig.enabled = (existing.autocorrect as Record<string, unknown>)?.enabled as boolean ?? false;
+          autocorrectConfig.enabled =
+            ((existing.autocorrect as Record<string, unknown>)?.enabled as boolean) ?? false;
         }
 
         if (payload.dryRun !== undefined) {
@@ -2707,7 +3201,8 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
           }
           autocorrectConfig.dryRun = payload.dryRun;
         } else {
-          autocorrectConfig.dryRun = (existing.autocorrect as Record<string, unknown>)?.dryRun as boolean ?? false;
+          autocorrectConfig.dryRun =
+            ((existing.autocorrect as Record<string, unknown>)?.dryRun as boolean) ?? false;
         }
 
         const existingAc = (existing.autocorrect ?? {}) as Record<string, unknown>;
@@ -2730,13 +3225,21 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
             res.end(JSON.stringify({ error: 'triggers.errorRepeat must be at least 1' }));
             return;
           }
-          if (autocorrectConfig.triggers.costThreshold < 0 || autocorrectConfig.triggers.costThreshold > 100) {
+          if (
+            autocorrectConfig.triggers.costThreshold < 0 ||
+            autocorrectConfig.triggers.costThreshold > 100
+          ) {
             res.writeHead(400);
             res.end(JSON.stringify({ error: 'triggers.costThreshold must be between 0 and 100' }));
             return;
           }
         } else {
-          autocorrectConfig.triggers = (existingAc.triggers as typeof autocorrectConfig.triggers) ?? { driftCritical: true, errorRepeat: 3, costThreshold: 85 };
+          autocorrectConfig.triggers =
+            (existingAc.triggers as typeof autocorrectConfig.triggers) ?? {
+              driftCritical: true,
+              errorRepeat: 3,
+              costThreshold: 85,
+            };
         }
 
         // Validate actions
@@ -2753,11 +3256,16 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
             blockPattern: payload.actions.blockPattern ?? true,
           };
         } else {
-          autocorrectConfig.actions = (existingAc.actions as typeof autocorrectConfig.actions) ?? { rollbackFiles: true, pauseSession: true, injectHint: true, blockPattern: true };
+          autocorrectConfig.actions = (existingAc.actions as typeof autocorrectConfig.actions) ?? {
+            rollbackFiles: true,
+            pauseSession: true,
+            injectHint: true,
+            blockPattern: true,
+          };
         }
-        
+
         existing.autocorrect = autocorrectConfig;
-        
+
         // Ensure directory exists
         const cfgDir = dirname(cfgPath);
         if (!existsSync(cfgDir)) {
@@ -2843,7 +3351,9 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
       // POST /api/tasks/clear-finished — Remove completed/failed/cancelled tasks from the queue
       if (url === '/api/tasks/clear-finished') {
         const tasks = loadTasks(cwd);
-        const nextTasks = tasks.filter((task) => task.status === 'pending' || task.status === 'running');
+        const nextTasks = tasks.filter(
+          (task) => task.status === 'pending' || task.status === 'running',
+        );
         const removed = tasks.length - nextTasks.length;
         saveTasks(cwd, nextTasks);
         res.writeHead(200);
@@ -2895,15 +3405,17 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
 
         if (task.status === 'running') {
           const daemonStatus = readDaemonStatus(cwd);
-          const canKillRunningTask = daemonStatus
-            && isDaemonStatusFresh(daemonStatus)
-            && daemonStatus.currentTaskId === task.id
-            && typeof daemonStatus.currentTaskPid === 'number';
+          const canKillRunningTask =
+            daemonStatus &&
+            isDaemonStatusFresh(daemonStatus) &&
+            daemonStatus.currentTaskId === task.id &&
+            typeof daemonStatus.currentTaskPid === 'number';
 
           if (!canKillRunningTask || !daemonStatus?.currentTaskPid) {
             task.status = 'cancelled';
             task.completedAt = new Date().toISOString();
-            task.error = 'Cancelled after the daemon heartbeat was missing. Hawkeye treated the task as orphaned.';
+            task.error =
+              'Cancelled after the daemon heartbeat was missing. Hawkeye treated the task as orphaned.';
             saveTasks(cwd, tasks);
             res.writeHead(200);
             res.end(JSON.stringify({ ok: true, orphaned: true }));
@@ -2914,7 +3426,9 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
             process.kill(daemonStatus.currentTaskPid, 'SIGTERM');
           } catch (err) {
             res.writeHead(500);
-            res.end(JSON.stringify({ error: `Failed to stop running task: ${(err as Error).message}` }));
+            res.end(
+              JSON.stringify({ error: `Failed to stop running task: ${(err as Error).message}` }),
+            );
             return;
           }
 
@@ -2965,7 +3479,12 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
         const approvalsFile = join(hawkDir, 'review-approvals.json');
 
         // Load pending reviews
-        let pending: Array<{ id: string; matchedPattern: string; claudeSessionId: string; command: string }> = [];
+        let pending: Array<{
+          id: string;
+          matchedPattern: string;
+          claudeSessionId: string;
+          command: string;
+        }> = [];
         try {
           if (existsSync(pendingFile)) {
             pending = JSON.parse(readFileSync(pendingFile, 'utf-8'));
@@ -2980,7 +3499,13 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
         }
 
         // Load approvals and add the new one
-        let approvals: Array<{ pattern: string; scope: string; sessionId?: string; approvedAt: string; approvedCommand: string }> = [];
+        let approvals: Array<{
+          pattern: string;
+          scope: string;
+          sessionId?: string;
+          approvedAt: string;
+          approvedCommand: string;
+        }> = [];
         try {
           if (existsSync(approvalsFile)) {
             approvals = JSON.parse(readFileSync(approvalsFile, 'utf-8'));
@@ -3075,7 +3600,10 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
       // POST /api/swarms/:id/cancel — Cancel a running swarm
       const cancelSwarmMatch = url.match(/^\/api\/swarms\/([^/]+)\/cancel$/);
       if (cancelSwarmMatch) {
-        storage.updateSwarm(cancelSwarmMatch[1], { status: 'cancelled', completed_at: new Date().toISOString() });
+        storage.updateSwarm(cancelSwarmMatch[1], {
+          status: 'cancelled',
+          completed_at: new Date().toISOString(),
+        });
         broadcast({ type: 'swarm', event: 'swarm_cancelled', swarmId: cancelSwarmMatch[1] });
         res.writeHead(200);
         res.end(JSON.stringify({ ok: true }));
@@ -3099,9 +3627,22 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
           res.end(JSON.stringify({ error: 'name and prompt are required' }));
           return;
         }
-        const role = (['lead', 'worker', 'reviewer'].includes(p.role) ? p.role : 'worker') as 'lead' | 'worker' | 'reviewer';
-        const perms = (['default', 'full', 'supervised'].includes(p.permissions) ? p.permissions : 'default') as PermissionLevel;
-        const agent = spawnLiveAgent(p.name, p.command || 'claude', p.prompt, cwd, broadcast, role, p.personality || '', storage, perms);
+        const role = (['lead', 'worker', 'reviewer'].includes(p.role) ? p.role : 'worker') as
+          'lead' | 'worker' | 'reviewer';
+        const perms = (
+          ['default', 'full', 'supervised'].includes(p.permissions) ? p.permissions : 'default'
+        ) as PermissionLevel;
+        const agent = spawnLiveAgent(
+          p.name,
+          p.command || 'claude',
+          p.prompt,
+          cwd,
+          broadcast,
+          role,
+          p.personality || '',
+          storage,
+          perms,
+        );
         res.writeHead(200);
         res.end(JSON.stringify({ ok: true, agent }));
         return;
@@ -3111,9 +3652,15 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
       const stopAgentMatch = url.match(/^\/api\/agents\/([^/]+)\/stop$/);
       if (stopAgentMatch) {
         const agent = liveAgents.get(stopAgentMatch[1]);
-        if (!agent) { res.writeHead(404); res.end(JSON.stringify({ error: 'Agent not found' })); return; }
+        if (!agent) {
+          res.writeHead(404);
+          res.end(JSON.stringify({ error: 'Agent not found' }));
+          return;
+        }
         const proc = agentProcesses.get(agent.id);
-        if (proc) { proc.kill('SIGTERM'); }
+        if (proc) {
+          proc.kill('SIGTERM');
+        }
         agent.status = 'failed';
         agent.finishedAt = new Date().toISOString();
         broadcast({ type: 'agent_complete', agentId: agent.id, status: 'failed' });
@@ -3141,11 +3688,19 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
       const permAgentMatch = url.match(/^\/api\/agents\/([^/]+)\/permissions$/);
       if (permAgentMatch) {
         const agent = liveAgents.get(permAgentMatch[1]);
-        if (!agent) { res.writeHead(404); res.end(JSON.stringify({ error: 'Agent not found' })); return; }
+        if (!agent) {
+          res.writeHead(404);
+          res.end(JSON.stringify({ error: 'Agent not found' }));
+          return;
+        }
         const p = JSON.parse(body);
         const valid: PermissionLevel[] = ['default', 'full', 'supervised'];
         if (!p.permissions || !valid.includes(p.permissions)) {
-          res.writeHead(400); res.end(JSON.stringify({ error: 'permissions must be one of: default, full, supervised' })); return;
+          res.writeHead(400);
+          res.end(
+            JSON.stringify({ error: 'permissions must be one of: default, full, supervised' }),
+          );
+          return;
         }
         agent.permissions = p.permissions;
         persistAgents(cwd);
@@ -3168,7 +3723,11 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
       const inboxMatch = url.match(/^\/api\/agents\/([^/]+)\/inbox$/);
       if (inboxMatch && req.method === 'GET') {
         const agent = liveAgents.get(inboxMatch[1]);
-        if (!agent) { res.writeHead(404); res.end(JSON.stringify({ error: 'Agent not found' })); return; }
+        if (!agent) {
+          res.writeHead(404);
+          res.end(JSON.stringify({ error: 'Agent not found' }));
+          return;
+        }
         const inbox = getInboxForAgent(agent.id);
         res.writeHead(200);
         res.end(JSON.stringify(inbox));
@@ -3178,7 +3737,11 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
       // POST /api/agents/comms — Send an inter-agent message
       if (url === '/api/agents/comms' && req.method === 'POST') {
         const p = JSON.parse(body);
-        if (!p.content) { res.writeHead(400); res.end(JSON.stringify({ error: 'content required' })); return; }
+        if (!p.content) {
+          res.writeHead(400);
+          res.end(JSON.stringify({ error: 'content required' }));
+          return;
+        }
 
         const fromAgent = p.from ? liveAgents.get(p.from) : null;
         const msg: AgentMessage = {
@@ -3235,17 +3798,34 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
               target.finishedAt = null;
               target.exitCode = null;
 
-              const child = spawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: commsEnv });
+              const child = spawn(cmd, args, {
+                cwd,
+                stdio: ['ignore', 'pipe', 'pipe'],
+                env: commsEnv,
+              });
               target.pid = child.pid || null;
               agentProcesses.set(target.id, child);
-              broadcast({ type: 'agent_spawned', agent: { id: target.id, name: target.name, command: target.command, prompt: deliveryPrompt, status: 'running' } });
+              broadcast({
+                type: 'agent_spawned',
+                agent: {
+                  id: target.id,
+                  name: target.name,
+                  command: target.command,
+                  prompt: deliveryPrompt,
+                  status: 'running',
+                },
+              });
               persistAgents(cwd);
 
               child.stdout?.on('data', (data: Buffer) => {
                 const chunk = data.toString();
                 target.output += chunk;
                 if (target.output.length > 50000) target.output = target.output.slice(-40000);
-                broadcast({ type: 'agent_output', agentId: target.id, chunk: chunk.slice(0, 2000) });
+                broadcast({
+                  type: 'agent_output',
+                  agentId: target.id,
+                  chunk: chunk.slice(0, 2000),
+                });
               });
               child.stderr?.on('data', (data: Buffer) => {
                 const chunk = data.toString();
@@ -3257,7 +3837,12 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
                 target.finishedAt = new Date().toISOString();
                 target.output += `\nError: ${err.message}`;
                 agentProcesses.delete(target.id);
-                broadcast({ type: 'agent_complete', agentId: target.id, status: 'failed', error: err.message });
+                broadcast({
+                  type: 'agent_complete',
+                  agentId: target.id,
+                  status: 'failed',
+                  error: err.message,
+                });
                 persistAgents(cwd);
               });
               child.on('close', (code) => {
@@ -3268,12 +3853,20 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
                 if (!(storage && syncAgentStatsFromSession(target, storage))) {
                   syncAgentStatsFromGit(target, cwd);
                 }
-                broadcast({ type: 'agent_complete', agentId: target.id, status: target.status, exitCode: code ?? undefined, filesChanged: target.filesChanged });
+                broadcast({
+                  type: 'agent_complete',
+                  agentId: target.id,
+                  status: target.status,
+                  exitCode: code ?? undefined,
+                  filesChanged: target.filesChanged,
+                });
                 persistAgents(cwd);
               });
 
               delivered.push(target.id);
-            } catch { /* spawn failed, skip */ }
+            } catch {
+              /* spawn failed, skip */
+            }
           }
         }
 
@@ -3295,13 +3888,27 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
       const msgAgentMatch = url.match(/^\/api\/agents\/([^/]+)\/message$/);
       if (msgAgentMatch) {
         const agent = liveAgents.get(msgAgentMatch[1]);
-        if (!agent) { res.writeHead(404); res.end(JSON.stringify({ error: 'Agent not found' })); return; }
+        if (!agent) {
+          res.writeHead(404);
+          res.end(JSON.stringify({ error: 'Agent not found' }));
+          return;
+        }
         const p = JSON.parse(body);
-        if (!p.message) { res.writeHead(400); res.end(JSON.stringify({ error: 'message required' })); return; }
+        if (!p.message) {
+          res.writeHead(400);
+          res.end(JSON.stringify({ error: 'message required' }));
+          return;
+        }
 
         // If agent is still running, can't send follow-up
         if (agent.status === 'running') {
-          res.writeHead(400); res.end(JSON.stringify({ error: 'Agent is still running. Wait for completion or stop it first.' })); return;
+          res.writeHead(400);
+          res.end(
+            JSON.stringify({
+              error: 'Agent is still running. Wait for completion or stop it first.',
+            }),
+          );
+          return;
         }
 
         // Continue the same agent — use --continue for Claude to keep the same conversation
@@ -3309,8 +3916,7 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
         const resolvedCmd = resolveAgentCommand(agent.command, cwd, followUpEnv);
         const isClaude = inferAgentName(agent.command) === 'claude';
 
-        const extraArgs =
-          agent.permissions === 'full' ? getAgentFullAccessArgs(resolvedCmd) : [];
+        const extraArgs = agent.permissions === 'full' ? getAgentFullAccessArgs(resolvedCmd) : [];
 
         const { cmd, args } = buildAgentInvocation(resolvedCmd, p.message, {
           continueConversation: isClaude, // --continue for Claude = same session
@@ -3324,11 +3930,24 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
         agent.prompt = p.message; // update prompt to latest follow-up
 
         try {
-          const child = spawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: followUpEnv });
+          const child = spawn(cmd, args, {
+            cwd,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env: followUpEnv,
+          });
           agent.pid = child.pid || null;
           agentProcesses.set(agent.id, child);
 
-          broadcast({ type: 'agent_spawned', agent: { id: agent.id, name: agent.name, command: agent.command, prompt: p.message, status: 'running' } });
+          broadcast({
+            type: 'agent_spawned',
+            agent: {
+              id: agent.id,
+              name: agent.name,
+              command: agent.command,
+              prompt: p.message,
+              status: 'running',
+            },
+          });
           persistAgents(cwd);
 
           child.stdout?.on('data', (data: Buffer) => {
@@ -3349,7 +3968,12 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
             agent.finishedAt = new Date().toISOString();
             agent.output += `\nError: ${err.message}`;
             agentProcesses.delete(agent.id);
-            broadcast({ type: 'agent_complete', agentId: agent.id, status: 'failed', error: err.message });
+            broadcast({
+              type: 'agent_complete',
+              agentId: agent.id,
+              status: 'failed',
+              error: err.message,
+            });
             persistAgents(cwd);
           });
 
@@ -3364,8 +3988,11 @@ function handlePostApi(url: string, req: IncomingMessage, storage: Storage, res:
             }
 
             broadcast({
-              type: 'agent_complete', agentId: agent.id, status: agent.status,
-              exitCode: code ?? undefined, filesChanged: agent.filesChanged,
+              type: 'agent_complete',
+              agentId: agent.id,
+              status: agent.status,
+              exitCode: code ?? undefined,
+              filesChanged: agent.filesChanged,
             });
             persistAgents(cwd);
           });

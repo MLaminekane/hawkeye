@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DEFAULT_DRIFT_MODELS, PROVIDER_MODELS } from '@mklamine/hawkeye-core/models';
 import { api, type McpServerEntry, type PolicyData } from '../../api';
 import {
   DEFAULT_AUTOCORRECT,
@@ -28,13 +29,20 @@ export function SettingsPage() {
   const [webhooks, setWebhooks] = useState<WebhookSetting[]>([]);
   const [apiKeys, setApiKeys] = useState<Record<string, string>>({});
   const [providerModels, setProviderModels] = useState<Record<string, string[]>>({});
-  const [localProviders, setLocalProviders] = useState<Record<string, { available: boolean; models: string[]; url: string }>>({});
+  const [localProviders, setLocalProviders] = useState<
+    Record<string, { available: boolean; models: string[]; url: string }>
+  >({});
   const [policy, setPolicy] = useState<PolicyData | null>(null);
   const [policyStatus, setPolicyStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [policyErrors, setPolicyErrors] = useState<string[]>([]);
   const [autocorrect, setAutocorrect] = useState(DEFAULT_AUTOCORRECT);
   const [mcpServers, setMcpServers] = useState<Record<string, McpServerEntry>>({});
-  const [mcpDraft, setMcpDraft] = useState<{ name: string; package: string; envKey: string; envValue: string }>({ name: '', package: '', envKey: '', envValue: '' });
+  const [mcpDraft, setMcpDraft] = useState<{
+    name: string;
+    package: string;
+    envKey: string;
+    envValue: string;
+  }>({ name: '', package: '', envKey: '', envValue: '' });
   const [mcpExpanded, setMcpExpanded] = useState(false);
   const [editingRule, setEditingRule] = useState<number | null>(null);
   const [editingGuardrail, setEditingGuardrail] = useState<number | null>(null);
@@ -80,7 +88,10 @@ export function SettingsPage() {
       })
       .catch(() => {});
 
-    api.getMcpServers().then(setMcpServers).catch(() => {});
+    api
+      .getMcpServers()
+      .then(setMcpServers)
+      .catch(() => {});
   };
 
   useEffect(() => {
@@ -91,72 +102,42 @@ export function SettingsPage() {
       .then((staticModels) => {
         setProviderModels(staticModels);
         // Fetch actual installed models from Ollama/LM Studio and merge
-        api.getLocalProviders().then((local) => {
-          setLocalProviders(local);
-          setProviderModels((prev) => {
-            const merged = { ...prev };
-            if (local.ollama?.available && local.ollama.models.length > 0) {
-              merged.ollama = local.ollama.models;
-            }
-            if (local.lmstudio?.available && local.lmstudio.models.length > 0) {
-              merged.lmstudio = local.lmstudio.models;
-            }
-            return merged;
-          });
-        }).catch(() => {});
+        api
+          .getLocalProviders()
+          .then((local) => {
+            setLocalProviders(local);
+            setProviderModels((prev) => {
+              const merged = { ...prev };
+              if (local.ollama?.available && local.ollama.models.length > 0) {
+                merged.ollama = local.ollama.models;
+              }
+              if (local.lmstudio?.available && local.lmstudio.models.length > 0) {
+                merged.lmstudio = local.lmstudio.models;
+              }
+              return merged;
+            });
+          })
+          .catch(() => {});
       })
       .catch(() => {
-        // Fallback provider list
-        setProviderModels({
-          ollama: [],   // Populated from local Ollama instance
-          lmstudio: [], // Populated from local LM Studio instance
-          anthropic: [
-            'claude-sonnet-4-6',
-            'claude-opus-4-6',
-            'claude-haiku-4-5',
-            'claude-sonnet-4-5',
-            'claude-opus-4-5',
-          ],
-          openai: [
-            'gpt-4o',
-            'gpt-4o-mini',
-            'gpt-4.1',
-            'gpt-4.1-mini',
-            'gpt-4.1-nano',
-            'gpt-5',
-            'gpt-5-mini',
-            'o3',
-            'o3-mini',
-            'o4-mini',
-          ],
-          deepseek: ['deepseek-chat', 'deepseek-reasoner'],
-          mistral: [
-            'mistral-large-latest',
-            'mistral-small-latest',
-            'codestral-latest',
-            'devstral-latest',
-          ],
-          google: [
-            'gemini-2.5-pro',
-            'gemini-2.5-flash',
-            'gemini-2.5-flash-lite',
-            'gemini-2.0-flash',
-          ],
-        });
+        setProviderModels(PROVIDER_MODELS);
         // Still try local even if static fails
-        api.getLocalProviders().then((local) => {
-          setLocalProviders(local);
-          setProviderModels((prev) => {
-            const merged = { ...prev };
-            if (local.ollama?.available && local.ollama.models.length > 0) {
-              merged.ollama = local.ollama.models;
-            }
-            if (local.lmstudio?.available && local.lmstudio.models.length > 0) {
-              merged.lmstudio = local.lmstudio.models;
-            }
-            return merged;
-          });
-        }).catch(() => {});
+        api
+          .getLocalProviders()
+          .then((local) => {
+            setLocalProviders(local);
+            setProviderModels((prev) => {
+              const merged = { ...prev };
+              if (local.ollama?.available && local.ollama.models.length > 0) {
+                merged.ollama = local.ollama.models;
+              }
+              if (local.lmstudio?.available && local.lmstudio.models.length > 0) {
+                merged.lmstudio = local.lmstudio.models;
+              }
+              return merged;
+            });
+          })
+          .catch(() => {});
       });
   }, []);
 
@@ -184,7 +165,9 @@ export function SettingsPage() {
         }, 1800);
       } catch {
         setSaveStatus('error');
-        setSaveMessage('Unable to save settings to .hawkeye/config.json. Check write permissions or retry.');
+        setSaveMessage(
+          'Unable to save settings to .hawkeye/config.json. Check write permissions or retry.',
+        );
       }
     }, 600);
     return () => {
@@ -217,13 +200,13 @@ export function SettingsPage() {
     };
   }, [policy]);
 
-  // When provider changes, auto-select first model for that provider
+  // When provider changes, auto-select a low-cost scoring model for that provider
   const handleProviderChange = (newProvider: string) => {
     const models = providerModels[newProvider] || [];
     setDriftConfig((p) => ({
       ...p,
       provider: newProvider,
-      model: models[0] || '',
+      model: models.find((model) => model === DEFAULT_DRIFT_MODELS[newProvider]) || models[0] || '',
     }));
   };
 
@@ -261,7 +244,12 @@ export function SettingsPage() {
     setEditingGuardrail(rules.length);
   };
 
-  const currentModels = providerModels[driftConfig.provider] || [];
+  const offeredModels = providerModels[driftConfig.provider] || [];
+  // Keep a saved model visible even when the list no longer offers it.
+  const currentModels =
+    offeredModels.length > 0 && driftConfig.model && !offeredModels.includes(driftConfig.model)
+      ? [driftConfig.model, ...offeredModels]
+      : offeredModels;
   const localProviderState =
     driftConfig.provider === 'ollama' || driftConfig.provider === 'lmstudio'
       ? localProviders[driftConfig.provider]
@@ -289,9 +277,7 @@ export function SettingsPage() {
 
   const updateWebhookUrl = (index: number, url: string) => {
     setWebhooks((prev) =>
-      prev.map((webhook, currentIndex) =>
-        currentIndex === index ? { ...webhook, url } : webhook,
-      ),
+      prev.map((webhook, currentIndex) => (currentIndex === index ? { ...webhook, url } : webhook)),
     );
   };
 
@@ -306,7 +292,9 @@ export function SettingsPage() {
         const hasEvent = webhook.events.includes(event);
         return {
           ...webhook,
-          events: hasEvent ? webhook.events.filter((value) => value !== event) : [...webhook.events, event],
+          events: hasEvent
+            ? webhook.events.filter((value) => value !== event)
+            : [...webhook.events, event],
         };
       }),
     );
@@ -330,7 +318,9 @@ export function SettingsPage() {
     const entry: McpServerEntry = {
       command: 'npx',
       args: ['-y', mcpDraft.package],
-      ...(mcpDraft.envKey && mcpDraft.envValue ? { env: { [mcpDraft.envKey]: mcpDraft.envValue } } : {}),
+      ...(mcpDraft.envKey && mcpDraft.envValue
+        ? { env: { [mcpDraft.envKey]: mcpDraft.envValue } }
+        : {}),
     };
     await api.saveMcpServers({ [mcpDraft.name]: entry });
     setMcpServers((prev) => ({ ...prev, [mcpDraft.name]: entry }));
@@ -372,7 +362,9 @@ export function SettingsPage() {
         onToggleAction={toggleAction}
         onToggleExpanded={(index) => setEditingGuardrail(editingGuardrail === index ? null : index)}
         onUpdateRuleName={(index, name) =>
-          setRules((prev) => prev.map((rule, currentIndex) => (currentIndex === index ? { ...rule, name } : rule)))
+          setRules((prev) =>
+            prev.map((rule, currentIndex) => (currentIndex === index ? { ...rule, name } : rule)),
+          )
         }
         onUpdateRuleType={(index, type) =>
           setRules((prev) =>

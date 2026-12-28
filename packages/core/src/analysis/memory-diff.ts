@@ -95,10 +95,7 @@ export interface CumulativeMemory {
 
 // ─── Memory Extraction ───
 
-export function extractMemories(
-  session: MemorySession,
-  events: MemoryEvent[],
-): MemoryItem[] {
+export function extractMemories(session: MemorySession, events: MemoryEvent[]): MemoryItem[] {
   const memories: MemoryItem[] = [];
   let memId = 0;
   const makeId = () => `mem_${session.id.slice(0, 8)}_${++memId}`;
@@ -107,12 +104,21 @@ export function extractMemories(
   const fileEvents = events.filter((e) =>
     ['file_write', 'file_read', 'file_delete', 'file_rename', 'file_create'].includes(e.type),
   );
-  const fileMap = new Map<string, { reads: number; writes: number; lastSeq: number; lastTs: string; lastAction: string }>();
+  const fileMap = new Map<
+    string,
+    { reads: number; writes: number; lastSeq: number; lastTs: string; lastAction: string }
+  >();
   for (const e of fileEvents) {
     const data = safeParse(e.data);
     const path = data?.path as string | undefined;
     if (!path) continue;
-    const existing = fileMap.get(path) || { reads: 0, writes: 0, lastSeq: 0, lastTs: '', lastAction: '' };
+    const existing = fileMap.get(path) || {
+      reads: 0,
+      writes: 0,
+      lastSeq: 0,
+      lastTs: '',
+      lastAction: '',
+    };
     if (e.type === 'file_read') existing.reads++;
     else existing.writes++;
     existing.lastSeq = e.sequence;
@@ -139,14 +145,26 @@ export function extractMemories(
 
   // Phase 2: Error lessons
   const errorEvents = events.filter(
-    (e) => e.type === 'error' || (e.type === 'command' && safeParse(e.data)?.exitCode !== 0 && safeParse(e.data)?.exitCode != null),
+    (e) =>
+      e.type === 'error' ||
+      (e.type === 'command' &&
+        safeParse(e.data)?.exitCode !== 0 &&
+        safeParse(e.data)?.exitCode != null),
   );
-  const errorPatterns = new Map<string, { count: number; sequences: number[]; timestamps: string[]; message: string }>();
+  const errorPatterns = new Map<
+    string,
+    { count: number; sequences: number[]; timestamps: string[]; message: string }
+  >();
   for (const e of errorEvents) {
     const data = safeParse(e.data);
     const message = data?.message || data?.stderr || data?.command || 'unknown error';
     const pattern = normalizeErrorPattern(String(message));
-    const existing = errorPatterns.get(pattern) || { count: 0, sequences: [], timestamps: [], message: String(message) };
+    const existing = errorPatterns.get(pattern) || {
+      count: 0,
+      sequences: [],
+      timestamps: [],
+      message: String(message),
+    };
     existing.count++;
     existing.sequences.push(e.sequence);
     existing.timestamps.push(e.timestamp);
@@ -178,14 +196,16 @@ export function extractMemories(
   // Phase 3: Corrections (same file modified multiple times with errors in between)
   const fileWriteSeqs = events
     .filter((e) => e.type === 'file_write')
-    .map((e) => ({ seq: e.sequence, ts: e.timestamp, path: safeParse(e.data)?.path as string | undefined }));
+    .map((e) => ({
+      seq: e.sequence,
+      ts: e.timestamp,
+      path: safeParse(e.data)?.path as string | undefined,
+    }));
   const errorSeqs = new Set(errorEvents.map((e) => e.sequence));
   const correctedFiles = new Map<string, { seq: number; ts: string }>();
   for (let i = 1; i < fileWriteSeqs.length; i++) {
     const curr = fileWriteSeqs[i];
-    const prev = fileWriteSeqs.find(
-      (f) => f.path === curr.path && f.seq < curr.seq,
-    );
+    const prev = fileWriteSeqs.find((f) => f.path === curr.path && f.seq < curr.seq);
     if (!prev || !curr.path) continue;
     // Check if there was an error between the two writes to the same file
     const hasErrorBetween = events.some(
@@ -222,14 +242,19 @@ export function extractMemories(
       category: 'decision',
       key: `decision:${normalizeDecisionKey(String(desc))}`,
       content: truncate(String(desc), 200),
-      evidence: data?.reasoning ? `Reasoning: ${truncate(String(data.reasoning), 100)}` : 'No reasoning recorded',
+      evidence: data?.reasoning
+        ? `Reasoning: ${truncate(String(data.reasoning), 100)}`
+        : 'No reasoning recorded',
       confidence: data?.reasoning ? 'high' : 'medium',
     });
   }
 
   // Phase 5: Tool patterns
   const commandEvents = events.filter((e) => e.type === 'command');
-  const toolCounts = new Map<string, { count: number; lastSeq: number; lastTs: string; examples: string[] }>();
+  const toolCounts = new Map<
+    string,
+    { count: number; lastSeq: number; lastTs: string; examples: string[] }
+  >();
   for (const e of commandEvents) {
     const data = safeParse(e.data);
     const cmd = data?.command || '';
@@ -261,7 +286,13 @@ export function extractMemories(
   for (const e of fileEvents) {
     const data = safeParse(e.data);
     const path = data?.path || '';
-    if (typeof path === 'string' && (path.endsWith('package.json') || path.endsWith('requirements.txt') || path.endsWith('Cargo.toml') || path.endsWith('go.mod'))) {
+    if (
+      typeof path === 'string' &&
+      (path.endsWith('package.json') ||
+        path.endsWith('requirements.txt') ||
+        path.endsWith('Cargo.toml') ||
+        path.endsWith('go.mod'))
+    ) {
       memories.push({
         id: makeId(),
         sessionId: session.id,
@@ -278,14 +309,22 @@ export function extractMemories(
 
   // Phase 7: API knowledge
   const apiEvents = events.filter((e) => e.type === 'api_call');
-  const apiMap = new Map<string, { count: number; lastSeq: number; lastTs: string; methods: Set<string> }>();
+  const apiMap = new Map<
+    string,
+    { count: number; lastSeq: number; lastTs: string; methods: Set<string> }
+  >();
   for (const e of apiEvents) {
     const data = safeParse(e.data);
     const url = data?.url || '';
     const method = data?.method || 'GET';
     const endpoint = normalizeApiEndpoint(String(url));
     if (!endpoint) continue;
-    const existing = apiMap.get(endpoint) || { count: 0, lastSeq: 0, lastTs: '', methods: new Set() };
+    const existing = apiMap.get(endpoint) || {
+      count: 0,
+      lastSeq: 0,
+      lastTs: '',
+      methods: new Set(),
+    };
     existing.count++;
     existing.lastSeq = e.sequence;
     existing.lastTs = e.timestamp;
@@ -387,7 +426,8 @@ export function diffMemories(
     }
   }
 
-  const total = learned.length + forgotten.length + retained.length + evolved.length + contradicted.length;
+  const total =
+    learned.length + forgotten.length + retained.length + evolved.length + contradicted.length;
   const summary =
     `Compared ${memoriesA.length} memories (A) vs ${memoriesB.length} memories (B): ` +
     `${learned.length} learned, ${forgotten.length} forgotten, ${retained.length} retained, ` +
@@ -586,8 +626,12 @@ export function buildMemoryDiffPrompt(diff: MemoryDiffResult): string {
 
   sections.push(`## Task`);
   sections.push(`Analyze this memory diff between two AI agent sessions.`);
-  sections.push(`Provide: 1) A summary of how the agent's knowledge evolved, 2) Key insights about what the agent forgot and why it matters, 3) Recommendations to improve agent memory retention.`);
-  sections.push(`Respond in JSON: { "summary": "...", "insights": ["..."], "recommendations": ["..."] }`);
+  sections.push(
+    `Provide: 1) A summary of how the agent's knowledge evolved, 2) Key insights about what the agent forgot and why it matters, 3) Recommendations to improve agent memory retention.`,
+  );
+  sections.push(
+    `Respond in JSON: { "summary": "...", "insights": ["..."], "recommendations": ["..."] }`,
+  );
 
   return sections.join('\n');
 }
@@ -687,14 +731,20 @@ function isContradiction(a: MemoryItem, b: MemoryItem): boolean {
 
   // File knowledge: one says created, other says deleted
   if (a.category === 'file_knowledge') {
-    if ((ca.includes('created') && cb.includes('deleted')) || (ca.includes('deleted') && cb.includes('created'))) {
+    if (
+      (ca.includes('created') && cb.includes('deleted')) ||
+      (ca.includes('deleted') && cb.includes('created'))
+    ) {
       return true;
     }
   }
 
   // Error lesson: one says resolved, other says unresolved
   if (a.category === 'error_lesson') {
-    if ((ca.includes('resolved') && cb.includes('unresolved')) || (ca.includes('unresolved') && cb.includes('resolved'))) {
+    if (
+      (ca.includes('resolved') && cb.includes('unresolved')) ||
+      (ca.includes('unresolved') && cb.includes('resolved'))
+    ) {
       return true;
     }
   }

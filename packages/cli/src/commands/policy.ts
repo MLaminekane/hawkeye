@@ -64,7 +64,9 @@ export const policyCommand = new Command('policy')
         // Show summary
         const enabled = policy.rules.filter((r) => r.enabled);
         const disabled = policy.rules.filter((r) => !r.enabled);
-        console.log(`  ${chalk.green(String(enabled.length))} rules enabled, ${chalk.dim(String(disabled.length))} disabled`);
+        console.log(
+          `  ${chalk.green(String(enabled.length))} rules enabled, ${chalk.dim(String(disabled.length))} disabled`,
+        );
         console.log();
         for (const rule of policy.rules) {
           const status = rule.enabled ? chalk.green('●') : chalk.dim('○');
@@ -73,104 +75,112 @@ export const policyCommand = new Command('policy')
           if (rule.description) console.log(`    ${chalk.dim(rule.description)}`);
         }
         console.log();
-        console.log(chalk.dim('  Edit the file to customize, then run `hawkeye policy check` to validate.'));
+        console.log(
+          chalk.dim('  Edit the file to customize, then run `hawkeye policy check` to validate.'),
+        );
       }),
   )
   .addCommand(
-    new Command('check')
-      .description('Validate the current policies.yml')
-      .action(() => {
-        const cwd = process.cwd();
-        if (!policyExists(cwd)) {
-          console.log(chalk.yellow('  No policies.yml found. Run `hawkeye policy init` first.'));
-          return;
-        }
+    new Command('check').description('Validate the current policies.yml').action(() => {
+      const cwd = process.cwd();
+      if (!policyExists(cwd)) {
+        console.log(chalk.yellow('  No policies.yml found. Run `hawkeye policy init` first.'));
+        return;
+      }
 
-        const policy = loadPolicy(cwd);
-        if (!policy) {
-          console.log(chalk.red('  ✗ Failed to parse policies.yml — check YAML syntax'));
-          return;
-        }
+      const policy = loadPolicy(cwd);
+      if (!policy) {
+        console.log(chalk.red('  ✗ Failed to parse policies.yml — check YAML syntax'));
+        return;
+      }
 
-        const errors = validatePolicy(policy);
-        if (errors.length === 0) {
-          console.log(o('  ✓ policies.yml is valid'));
-          console.log();
-          const enabled = policy.rules.filter((r) => r.enabled);
-          console.log(`  ${chalk.green(String(enabled.length))} rules enabled out of ${policy.rules.length}`);
-          for (const rule of enabled) {
-            const action = rule.action === 'block' ? chalk.red('block') : chalk.yellow('warn');
-            console.log(`  ${chalk.green('●')} ${rule.name} ${chalk.dim(`→ ${action}`)}`);
-          }
-        } else {
-          console.log(chalk.red(`  ✗ ${errors.length} validation error${errors.length !== 1 ? 's' : ''}:`));
-          console.log();
-          for (const err of errors) {
-            console.log(`  ${chalk.red('✗')} ${chalk.bold(err.rule)}.${err.field}: ${err.message}`);
-          }
-          console.log();
-          console.log(chalk.dim('  Fix the errors above and run `hawkeye policy check` again.'));
+      const errors = validatePolicy(policy);
+      if (errors.length === 0) {
+        console.log(o('  ✓ policies.yml is valid'));
+        console.log();
+        const enabled = policy.rules.filter((r) => r.enabled);
+        console.log(
+          `  ${chalk.green(String(enabled.length))} rules enabled out of ${policy.rules.length}`,
+        );
+        for (const rule of enabled) {
+          const action = rule.action === 'block' ? chalk.red('block') : chalk.yellow('warn');
+          console.log(`  ${chalk.green('●')} ${rule.name} ${chalk.dim(`→ ${action}`)}`);
         }
-      }),
+      } else {
+        console.log(
+          chalk.red(`  ✗ ${errors.length} validation error${errors.length !== 1 ? 's' : ''}:`),
+        );
+        console.log();
+        for (const err of errors) {
+          console.log(`  ${chalk.red('✗')} ${chalk.bold(err.rule)}.${err.field}: ${err.message}`);
+        }
+        console.log();
+        console.log(chalk.dim('  Fix the errors above and run `hawkeye policy check` again.'));
+      }
+    }),
   )
   .addCommand(
-    new Command('show')
-      .description('Display current policies')
-      .action(() => {
-        const cwd = process.cwd();
-        if (!policyExists(cwd)) {
-          console.log(chalk.yellow('  No policies.yml found. Run `hawkeye policy init` first.'));
-          return;
-        }
+    new Command('show').description('Display current policies').action(() => {
+      const cwd = process.cwd();
+      if (!policyExists(cwd)) {
+        console.log(chalk.yellow('  No policies.yml found. Run `hawkeye policy init` first.'));
+        return;
+      }
 
-        const policy = loadPolicy(cwd);
-        if (!policy) {
-          console.log(chalk.red('  ✗ Failed to parse policies.yml'));
-          return;
-        }
+      const policy = loadPolicy(cwd);
+      if (!policy) {
+        console.log(chalk.red('  ✗ Failed to parse policies.yml'));
+        return;
+      }
 
+      console.log();
+      console.log(o(`  ${policy.name}`));
+      if (policy.description) console.log(chalk.dim(`  ${policy.description}`));
+      console.log();
+
+      for (const rule of policy.rules) {
+        const status = rule.enabled ? chalk.green('●') : chalk.dim('○');
+        const action = rule.action === 'block' ? chalk.red('BLOCK') : chalk.yellow('WARN');
+        console.log(`  ${status} ${chalk.bold(rule.name)} [${rule.type}] → ${action}`);
+        if (rule.description) console.log(`    ${chalk.dim(rule.description)}`);
+
+        // Show config details
+        const cfg = rule.config;
+        if (Array.isArray(cfg.paths)) {
+          console.log(`    paths: ${chalk.dim((cfg.paths as string[]).join(', '))}`);
+        }
+        if (Array.isArray(cfg.patterns)) {
+          const patterns = cfg.patterns as string[];
+          if (patterns.length <= 4) {
+            console.log(`    patterns: ${chalk.dim(patterns.join(', '))}`);
+          } else {
+            console.log(
+              `    patterns: ${chalk.dim(patterns.slice(0, 3).join(', '))} ${chalk.dim(`+${patterns.length - 3} more`)}`,
+            );
+          }
+        }
+        if (Array.isArray(cfg.blockedDirs)) {
+          console.log(`    blocked: ${chalk.dim((cfg.blockedDirs as string[]).join(', '))}`);
+        }
+        if (Array.isArray(cfg.allowedHosts)) {
+          console.log(`    allowed hosts: ${chalk.dim((cfg.allowedHosts as string[]).join(', '))}`);
+        }
+        if (Array.isArray(cfg.blockedHosts)) {
+          console.log(`    blocked hosts: ${chalk.dim((cfg.blockedHosts as string[]).join(', '))}`);
+        }
+        if (cfg.maxUsdPerSession) {
+          console.log(
+            `    max: $${cfg.maxUsdPerSession}/session${cfg.maxUsdPerHour ? `, $${cfg.maxUsdPerHour}/hour` : ''}`,
+          );
+        }
+        if (cfg.blockAbove || cfg.warnAbove) {
+          console.log(
+            `    block: ${chalk.dim(String(cfg.blockAbove || '-'))}, warn: ${chalk.dim(String(cfg.warnAbove || '-'))}`,
+          );
+        }
         console.log();
-        console.log(o(`  ${policy.name}`));
-        if (policy.description) console.log(chalk.dim(`  ${policy.description}`));
-        console.log();
-
-        for (const rule of policy.rules) {
-          const status = rule.enabled ? chalk.green('●') : chalk.dim('○');
-          const action = rule.action === 'block' ? chalk.red('BLOCK') : chalk.yellow('WARN');
-          console.log(`  ${status} ${chalk.bold(rule.name)} [${rule.type}] → ${action}`);
-          if (rule.description) console.log(`    ${chalk.dim(rule.description)}`);
-
-          // Show config details
-          const cfg = rule.config;
-          if (Array.isArray(cfg.paths)) {
-            console.log(`    paths: ${chalk.dim((cfg.paths as string[]).join(', '))}`);
-          }
-          if (Array.isArray(cfg.patterns)) {
-            const patterns = cfg.patterns as string[];
-            if (patterns.length <= 4) {
-              console.log(`    patterns: ${chalk.dim(patterns.join(', '))}`);
-            } else {
-              console.log(`    patterns: ${chalk.dim(patterns.slice(0, 3).join(', '))} ${chalk.dim(`+${patterns.length - 3} more`)}`);
-            }
-          }
-          if (Array.isArray(cfg.blockedDirs)) {
-            console.log(`    blocked: ${chalk.dim((cfg.blockedDirs as string[]).join(', '))}`);
-          }
-          if (Array.isArray(cfg.allowedHosts)) {
-            console.log(`    allowed hosts: ${chalk.dim((cfg.allowedHosts as string[]).join(', '))}`);
-          }
-          if (Array.isArray(cfg.blockedHosts)) {
-            console.log(`    blocked hosts: ${chalk.dim((cfg.blockedHosts as string[]).join(', '))}`);
-          }
-          if (cfg.maxUsdPerSession) {
-            console.log(`    max: $${cfg.maxUsdPerSession}/session${cfg.maxUsdPerHour ? `, $${cfg.maxUsdPerHour}/hour` : ''}`);
-          }
-          if (cfg.blockAbove || cfg.warnAbove) {
-            console.log(`    block: ${chalk.dim(String(cfg.blockAbove || '-'))}, warn: ${chalk.dim(String(cfg.warnAbove || '-'))}`);
-          }
-          console.log();
-        }
-      }),
+      }
+    }),
   )
   .addCommand(
     new Command('export')
@@ -218,7 +228,9 @@ export const policyCommand = new Command('policy')
           const errors = validatePolicy(policy);
 
           if (errors.length > 0) {
-            console.log(chalk.red(`  ✗ ${errors.length} validation error${errors.length !== 1 ? 's' : ''}:`));
+            console.log(
+              chalk.red(`  ✗ ${errors.length} validation error${errors.length !== 1 ? 's' : ''}:`),
+            );
             for (const err of errors) {
               console.log(`    ${chalk.red('✗')} ${err.rule}.${err.field}: ${err.message}`);
             }

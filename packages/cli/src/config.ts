@@ -87,7 +87,7 @@ export interface HawkeyeConfig {
 // ─── Provider models ─────────────────────────────────────────
 
 export const PROVIDER_MODELS: Record<string, string[]> = {
-  ollama: [],   // Populated dynamically from `ollama list` via /api/providers/local
+  ollama: [], // Populated dynamically from `ollama list` via /api/providers/local
   lmstudio: [], // Populated dynamically from LM Studio via /api/providers/local
   anthropic: [
     'claude-sonnet-4-6',

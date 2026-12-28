@@ -1,8 +1,23 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap');
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+@config '../tailwind.config.js';
+
+/* Tailwind 4 changed these element defaults; keep the ones the UI was designed with. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}
 
 /* Dark theme (default) */
 html.dark {
@@ -23,19 +38,19 @@ html.dark {
 
 /* Light theme */
 html.light {
-  --hawk-canvas: #F8F8FA;
-  --hawk-bg: #F8F8FA;
-  --hawk-surface: #FFFFFF;
-  --hawk-surface2: #F0F0F5;
-  --hawk-surface3: #E4E4EC;
-  --hawk-border: #D0D0DE;
+  --hawk-canvas: #f8f8fa;
+  --hawk-bg: #f8f8fa;
+  --hawk-surface: #ffffff;
+  --hawk-surface2: #f0f0f5;
+  --hawk-surface3: #e4e4ec;
+  --hawk-border: #d0d0de;
   --hawk-border-subtle: rgba(208, 208, 222, 0.5);
   --hawk-glow-a: rgba(255, 107, 43, 0.12);
   --hawk-glow-b: rgba(46, 204, 113, 0.08);
   --hawk-glow-c: rgba(255, 180, 67, 0.08);
-  --hawk-text: #1A1A2E;
-  --hawk-text2: #5A5A70;
-  --hawk-text3: #8888A0;
+  --hawk-text: #1a1a2e;
+  --hawk-text2: #5a5a70;
+  --hawk-text3: #8888a0;
 }
 
 @media (max-width: 767px) {
@@ -53,7 +68,9 @@ body {
   color: var(--hawk-text);
   font-family: 'Instrument Sans', sans-serif;
   -webkit-font-smoothing: antialiased;
-  transition: background-color 0.2s, color 0.2s;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
 }
 
 #root {

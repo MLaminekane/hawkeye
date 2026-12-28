@@ -48,7 +48,11 @@ export function consumeCodexJsonLine(line: string, state: CodexLineState): Comma
 
   if (typeof parsed !== 'object' || parsed === null) return [];
   const outer = parsed as { type?: unknown; payload?: unknown };
-  if (outer.type !== 'response_item' || typeof outer.payload !== 'object' || outer.payload === null) {
+  if (
+    outer.type !== 'response_item' ||
+    typeof outer.payload !== 'object' ||
+    outer.payload === null
+  ) {
     return [];
   }
 
@@ -59,7 +63,11 @@ export function consumeCodexJsonLine(line: string, state: CodexLineState): Comma
     arguments?: unknown;
     output?: unknown;
   };
-  if (payload.type === 'function_call' && payload.name === 'exec_command' && typeof payload.call_id === 'string') {
+  if (
+    payload.type === 'function_call' &&
+    payload.name === 'exec_command' &&
+    typeof payload.call_id === 'string'
+  ) {
     let args: unknown = null;
     try {
       args = JSON.parse(String(payload.arguments || '{}'));
@@ -71,7 +79,8 @@ export function consumeCodexJsonLine(line: string, state: CodexLineState): Comma
     if (typeof callArgs.cmd !== 'string') return [];
     state.pendingExecCalls.set(payload.call_id, {
       command: callArgs.cmd,
-      cwd: typeof callArgs.workdir === 'string' && callArgs.workdir ? callArgs.workdir : process.cwd(),
+      cwd:
+        typeof callArgs.workdir === 'string' && callArgs.workdir ? callArgs.workdir : process.cwd(),
     });
     return [];
   }
@@ -80,7 +89,12 @@ export function consumeCodexJsonLine(line: string, state: CodexLineState): Comma
     const pending = state.pendingExecCalls.get(payload.call_id);
     if (!pending) return [];
     state.pendingExecCalls.delete(payload.call_id);
-    return [buildCommandEventFromCodexOutput(pending, typeof payload.output === 'string' ? payload.output : '')];
+    return [
+      buildCommandEventFromCodexOutput(
+        pending,
+        typeof payload.output === 'string' ? payload.output : '',
+      ),
+    ];
   }
 
   return [];
@@ -93,9 +107,8 @@ export function buildCommandEventFromCodexOutput(
   const exitCodeMatch = rawOutput.match(/Process exited with code (\d+)/);
   const outputMarker = '\nOutput:\n';
   const outputIndex = rawOutput.indexOf(outputMarker);
-  const stdout = outputIndex >= 0
-    ? rawOutput.slice(outputIndex + outputMarker.length).trim()
-    : undefined;
+  const stdout =
+    outputIndex >= 0 ? rawOutput.slice(outputIndex + outputMarker.length).trim() : undefined;
 
   return {
     command: pending.command,
@@ -233,7 +246,11 @@ function readSessionMeta(filePath: string): { cwd?: string; timestamp?: string }
     const firstLine = content.split('\n', 1)[0];
     if (!firstLine) return null;
     const parsed = JSON.parse(firstLine) as { type?: unknown; payload?: unknown };
-    if (parsed.type !== 'session_meta' || typeof parsed.payload !== 'object' || parsed.payload === null) {
+    if (
+      parsed.type !== 'session_meta' ||
+      typeof parsed.payload !== 'object' ||
+      parsed.payload === null
+    ) {
       return null;
     }
     const payload = parsed.payload as { cwd?: unknown; timestamp?: unknown };

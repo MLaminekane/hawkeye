@@ -19,12 +19,33 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route element={<Layout />}>
             <Route path="/" element={<SessionsPage />} />
-            <Route path="/session/:id" element={<ErrorBoundary><SessionDetailPage /></ErrorBoundary>} />
+            <Route
+              path="/session/:id"
+              element={
+                <ErrorBoundary>
+                  <SessionDetailPage />
+                </ErrorBoundary>
+              }
+            />
             <Route path="/firewall" element={<InterceptionPage />} />
             <Route path="/compare" element={<ComparePage />} />
             <Route path="/tasks" element={<TasksPage />} />
-            <Route path="/swarm" element={<ErrorBoundary><SwarmPage /></ErrorBoundary>} />
-            <Route path="/swarm/:id" element={<ErrorBoundary><SwarmPage /></ErrorBoundary>} />
+            <Route
+              path="/swarm"
+              element={
+                <ErrorBoundary>
+                  <SwarmPage />
+                </ErrorBoundary>
+              }
+            />
+            <Route
+              path="/swarm/:id"
+              element={
+                <ErrorBoundary>
+                  <SwarmPage />
+                </ErrorBoundary>
+              }
+            />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
         </Routes>

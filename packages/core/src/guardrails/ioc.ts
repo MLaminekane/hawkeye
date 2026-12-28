@@ -85,8 +85,10 @@ const BUILTIN_IOCS: IocDatabase = {
       name: 'axios',
       versions: ['1.14.1', '0.30.4'],
       severity: 'critical',
-      description: 'Supply chain attack: backdoored with cross-platform RAT via postinstall hook. Compromised npm maintainer account.',
-      reference: 'https://snyk.io/blog/axios-npm-package-compromised-supply-chain-attack-delivers-cross-platform/',
+      description:
+        'Supply chain attack: backdoored with cross-platform RAT via postinstall hook. Compromised npm maintainer account.',
+      reference:
+        'https://snyk.io/blog/axios-npm-package-compromised-supply-chain-attack-delivers-cross-platform/',
       addedAt: '2026-03-31T03:30:00Z',
       attribution: 'UNC1069 (suspected DPRK)',
     },
@@ -94,7 +96,8 @@ const BUILTIN_IOCS: IocDatabase = {
       name: 'event-stream',
       versions: ['3.3.6'],
       severity: 'critical',
-      description: 'Backdoor targeting copay-dash bitcoin wallet. Malicious flatmap-stream dependency.',
+      description:
+        'Backdoor targeting copay-dash bitcoin wallet. Malicious flatmap-stream dependency.',
       reference: 'https://blog.npmjs.org/post/180565383195/details-about-the-event-stream-incident',
       addedAt: '2018-11-26T00:00:00Z',
     },
@@ -102,7 +105,8 @@ const BUILTIN_IOCS: IocDatabase = {
       name: 'ua-parser-js',
       versions: ['0.7.29', '0.8.0', '1.0.0'],
       severity: 'critical',
-      description: 'Hijacked npm account. Malicious versions contained a cryptominer and credential stealer.',
+      description:
+        'Hijacked npm account. Malicious versions contained a cryptominer and credential stealer.',
       reference: 'https://github.com/nicedreamland/event-source-polyfill/issues/1',
       addedAt: '2021-10-22T00:00:00Z',
     },
@@ -110,7 +114,8 @@ const BUILTIN_IOCS: IocDatabase = {
       name: 'coa',
       versions: ['2.0.3', '2.0.4', '2.1.1', '2.1.3', '3.0.1', '3.1.3'],
       severity: 'critical',
-      description: 'Hijacked npm account. Compromised versions deployed credential-stealing malware.',
+      description:
+        'Hijacked npm account. Compromised versions deployed credential-stealing malware.',
       addedAt: '2021-11-04T00:00:00Z',
     },
     {
@@ -138,7 +143,8 @@ const BUILTIN_IOCS: IocDatabase = {
       name: 'node-ipc',
       versions: ['10.1.1', '10.1.2', '10.1.3'],
       severity: 'critical',
-      description: 'Protestware: peacenotwar dependency overwrites files on systems with Russian/Belarusian IP.',
+      description:
+        'Protestware: peacenotwar dependency overwrites files on systems with Russian/Belarusian IP.',
       addedAt: '2022-03-16T00:00:00Z',
     },
   ],
@@ -241,11 +247,7 @@ export interface IocMatch {
 }
 
 /** Check if a package name@version is in the IOC database */
-export function matchPackage(
-  name: string,
-  version: string,
-  db: IocDatabase,
-): IocMatch | null {
+export function matchPackage(name: string, version: string, db: IocDatabase): IocMatch | null {
   for (const pkg of db.packages) {
     if (pkg.name === name && pkg.versions.includes(version)) {
       return {
@@ -262,10 +264,7 @@ export function matchPackage(
 }
 
 /** Check if a hostname/IP is in the IOC database */
-export function matchDomain(
-  host: string,
-  db: IocDatabase,
-): IocMatch | null {
+export function matchDomain(host: string, db: IocDatabase): IocMatch | null {
   const lower = host.toLowerCase();
   for (const d of db.domains) {
     if (d.host.toLowerCase() === lower || lower.endsWith('.' + d.host.toLowerCase())) {
@@ -282,10 +281,7 @@ export function matchDomain(
 }
 
 /** Check if a file hash is in the IOC database */
-export function matchHash(
-  sha256: string,
-  db: IocDatabase,
-): IocMatch | null {
+export function matchHash(sha256: string, db: IocDatabase): IocMatch | null {
   const lower = sha256.toLowerCase();
   for (const h of db.hashes) {
     if (h.sha256.toLowerCase() === lower) {
@@ -354,7 +350,7 @@ export async function updateFromFeed(
 ): Promise<{ added: number; error?: string }> {
   try {
     const res = await fetch(feedUrl, {
-      headers: { 'Accept': 'application/json' },
+      headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(15000),
     });
 

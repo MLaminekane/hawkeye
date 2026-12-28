@@ -7,7 +7,8 @@ export const COMMAND_OPTIONS: CommandOption[] = [
     label: 'Claude',
     kicker: 'Strategic',
     summary: 'Great for planning, debugging, and narrative reasoning.',
-    detail: 'Use when you want deliberate investigation, structured decisions, and strong follow-up guidance.',
+    detail:
+      'Use when you want deliberate investigation, structured decisions, and strong follow-up guidance.',
     badgeClass: 'text-hawk-orange',
     borderClass: 'border-orange-500/30',
     surfaceClass: 'from-orange-500/20 via-orange-500/7 to-transparent',
@@ -16,8 +17,10 @@ export const COMMAND_OPTIONS: CommandOption[] = [
     value: 'cline',
     label: 'Cline',
     kicker: 'Versatile',
-    summary: 'Multi-provider agent — route through Ollama, DeepSeek, Anthropic, OpenAI, or Cline Credits.',
-    detail: 'Use when you want provider flexibility or want to leverage Cline Credits and local models.',
+    summary:
+      'Multi-provider agent — route through Ollama, DeepSeek, Anthropic, OpenAI, or Cline Credits.',
+    detail:
+      'Use when you want provider flexibility or want to leverage Cline Credits and local models.',
     badgeClass: 'text-emerald-600 dark:text-emerald-400',
     borderClass: 'border-emerald-500/30',
     surfaceClass: 'from-emerald-500/20 via-emerald-500/7 to-transparent',

@@ -1,7 +1,12 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { Storage } from '@mklamine/hawkeye-core';
-import { formatAmbiguousSessionMessage, openTraceStorage, resolveSession, traceDbExists } from './storage-helpers.js';
+import {
+  formatAmbiguousSessionMessage,
+  openTraceStorage,
+  resolveSession,
+  traceDbExists,
+} from './storage-helpers.js';
 
 export const statsCommand = new Command('stats')
   .description('Show statistics for a session, or global stats if no session given')
@@ -61,11 +66,12 @@ export const statsCommand = new Command('stats')
     const durationMs = endDate.getTime() - startDate.getTime();
     const durationStr = formatDuration(durationMs);
 
-    const statusIcon = s.status === 'completed'
-      ? chalk.green('✓ completed')
-      : s.status === 'recording'
-        ? chalk.yellow('● recording')
-        : chalk.red('✗ aborted');
+    const statusIcon =
+      s.status === 'completed'
+        ? chalk.green('✓ completed')
+        : s.status === 'recording'
+          ? chalk.yellow('● recording')
+          : chalk.red('✗ aborted');
 
     console.log('');
     console.log(chalk.bold('Session Details'));
@@ -94,11 +100,12 @@ export const statsCommand = new Command('stats')
     console.log(`  Cost:      $${s.total_cost_usd.toFixed(4)}`);
 
     if (s.final_drift_score != null) {
-      const driftColor = s.final_drift_score >= 70
-        ? chalk.green
-        : s.final_drift_score >= 40
-          ? chalk.yellow
-          : chalk.red;
+      const driftColor =
+        s.final_drift_score >= 70
+          ? chalk.green
+          : s.final_drift_score >= 40
+            ? chalk.yellow
+            : chalk.red;
       console.log(`  Drift:     ${driftColor(s.final_drift_score.toFixed(0) + '/100')}`);
     }
 
@@ -107,13 +114,12 @@ export const statsCommand = new Command('stats')
       console.log(chalk.bold('Drift History'));
       console.log(chalk.dim('─'.repeat(50)));
       for (const snap of driftSnapshots) {
-        const color = snap.flag === 'ok'
-          ? chalk.green
-          : snap.flag === 'warning'
-            ? chalk.yellow
-            : chalk.red;
+        const color =
+          snap.flag === 'ok' ? chalk.green : snap.flag === 'warning' ? chalk.yellow : chalk.red;
         const time = new Date(snap.created_at).toLocaleTimeString();
-        console.log(`  ${chalk.dim(time)} ${color(`${snap.score.toFixed(0).padStart(3)}/100`)} ${chalk.dim(snap.reason)}`);
+        console.log(
+          `  ${chalk.dim(time)} ${color(`${snap.score.toFixed(0).padStart(3)}/100`)} ${chalk.dim(snap.reason)}`,
+        );
       }
     }
 
@@ -127,7 +133,9 @@ export const statsCommand = new Command('stats')
     }
 
     // Files changed summary with cost per file
-    const fileEvents = events.filter((e) => e.type === 'file_write' || e.type === 'file_delete' || e.type === 'file_rename');
+    const fileEvents = events.filter(
+      (e) => e.type === 'file_write' || e.type === 'file_delete' || e.type === 'file_rename',
+    );
     if (fileEvents.length > 0) {
       const fileMap: Record<string, { cost: number; edits: number; deleted: boolean }> = {};
       for (const e of fileEvents) {
@@ -162,7 +170,8 @@ function showGlobalStats(storage: Storage): void {
   }
 
   const g = result.value;
-  const driftColor = g.avg_drift_score >= 70 ? chalk.green : g.avg_drift_score >= 40 ? chalk.yellow : chalk.red;
+  const driftColor =
+    g.avg_drift_score >= 70 ? chalk.green : g.avg_drift_score >= 40 ? chalk.yellow : chalk.red;
 
   console.log('');
   console.log(chalk.bold('Global Statistics'));

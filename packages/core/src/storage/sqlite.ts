@@ -75,6 +75,12 @@ export interface CorrectionRow {
   dry_run: number;
 }
 
+/**
+ * Hook sessions bill an LLM response on its `llm_call` event only, so that summing
+ * events gives the real total. The tool event keeps its share as `attributedCostUsd`.
+ */
+const ATTRIBUTED_COST_SQL = `CASE WHEN cost_usd > 0 THEN cost_usd ELSE COALESCE(json_extract(data, '$.attributedCostUsd'), 0) END`;
+
 export class Storage {
   private db: Database.Database;
 
@@ -89,14 +95,16 @@ export class Storage {
   private runMigrations(): void {
     // Add developer column if missing (migration for existing DBs)
     try {
-      const cols = this.db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name: string }>;
+      const cols = this.db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>;
       if (!cols.some((c) => c.name === 'developer')) {
         this.db.exec('ALTER TABLE sessions ADD COLUMN developer TEXT');
       }
     } catch {}
     // Add incidents table if missing
     try {
-      const tables0 = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='incidents'").all();
+      const tables0 = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='incidents'")
+        .all();
       if (tables0.length === 0) {
         this.db.exec(`
           CREATE TABLE IF NOT EXISTS incidents (
@@ -116,7 +124,9 @@ export class Storage {
     } catch {}
     // Add memory_items table if missing
     try {
-      const tables = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='memory_items'").all();
+      const tables = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='memory_items'")
+        .all();
       if (tables.length === 0) {
         this.db.exec(`
           CREATE TABLE IF NOT EXISTS memory_items (
@@ -140,7 +150,9 @@ export class Storage {
     } catch {}
     // Add corrections table if missing
     try {
-      const tables2 = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='corrections'").all();
+      const tables2 = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='corrections'")
+        .all();
       if (tables2.length === 0) {
         this.db.exec(`
           CREATE TABLE IF NOT EXISTS corrections (
@@ -158,7 +170,9 @@ export class Storage {
     } catch {}
     // Add swarm tables if missing
     try {
-      const tables3 = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='swarms'").all();
+      const tables3 = this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='swarms'")
+        .all();
       if (tables3.length === 0) {
         this.db.exec(`
           CREATE TABLE IF NOT EXISTS swarms (
@@ -250,9 +264,7 @@ export class Storage {
 
   updateSessionStatus(sessionId: string, status: string): Result<void> {
     try {
-      this.db
-        .prepare(`UPDATE sessions SET status = ? WHERE id = ?`)
-        .run(status, sessionId);
+      this.db.prepare(`UPDATE sessions SET status = ? WHERE id = ?`).run(status, sessionId);
       return { ok: true, value: undefined };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -261,9 +273,7 @@ export class Storage {
 
   updateSessionObjective(sessionId: string, objective: string): Result<void> {
     try {
-      this.db
-        .prepare(`UPDATE sessions SET objective = ? WHERE id = ?`)
-        .run(objective, sessionId);
+      this.db.prepare(`UPDATE sessions SET objective = ? WHERE id = ?`).run(objective, sessionId);
       return { ok: true, value: undefined };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -370,8 +380,7 @@ export class Storage {
     try {
       // Try exact match first, then prefix match
       let row = this.db.prepare('SELECT * FROM sessions WHERE id = ?').get(sessionId) as
-        | SessionRow
-        | undefined;
+        SessionRow | undefined;
       if (!row && sessionId.length >= 4) {
         row = this.db
           .prepare('SELECT * FROM sessions WHERE id LIKE ? ORDER BY started_at DESC LIMIT 1')
@@ -383,10 +392,7 @@ export class Storage {
     }
   }
 
-  listSessions(options?: {
-    limit?: number;
-    status?: string;
-  }): Result<SessionRow[]> {
+  listSessions(options?: { limit?: number; status?: string }): Result<SessionRow[]> {
     try {
       let query = 'SELECT * FROM sessions';
       const params: unknown[] = [];
@@ -410,10 +416,7 @@ export class Storage {
     }
   }
 
-  getEvents(
-    sessionId: string,
-    options?: { type?: EventType; limit?: number },
-  ): Result<EventRow[]> {
+  getEvents(sessionId: string, options?: { type?: EventType; limit?: number }): Result<EventRow[]> {
     try {
       let query = 'SELECT * FROM events WHERE session_id = ?';
       const params: unknown[] = [sessionId];
@@ -439,7 +442,8 @@ export class Storage {
 
   getEventById(eventId: string): Result<EventRow | null> {
     try {
-      const row = this.db.prepare('SELECT * FROM events WHERE id = ?').get(eventId) as EventRow | undefined;
+      const row = this.db.prepare('SELECT * FROM events WHERE id = ?').get(eventId) as
+        EventRow | undefined;
       return { ok: true, value: row ?? null };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -510,7 +514,15 @@ export class Storage {
           `INSERT INTO drift_snapshots (id, session_id, event_id, score, flag, reason, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, sessionId, eventId, result.score, result.flag, result.reason, new Date().toISOString());
+        .run(
+          id,
+          sessionId,
+          eventId,
+          result.score,
+          result.flag,
+          result.reason,
+          new Date().toISOString(),
+        );
       return { ok: true, value: id };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -567,17 +579,25 @@ export class Storage {
     }
   }
 
-  getDriftSnapshots(sessionId: string): Result<Array<{
-    id: string;
-    score: number;
-    flag: string;
-    reason: string;
-    created_at: string;
-  }>> {
+  getDriftSnapshots(sessionId: string): Result<
+    Array<{
+      id: string;
+      score: number;
+      flag: string;
+      reason: string;
+      created_at: string;
+    }>
+  > {
     try {
       const rows = this.db
         .prepare('SELECT * FROM drift_snapshots WHERE session_id = ? ORDER BY created_at ASC')
-        .all(sessionId) as Array<{ id: string; score: number; flag: string; reason: string; created_at: string }>;
+        .all(sessionId) as Array<{
+        id: string;
+        score: number;
+        flag: string;
+        reason: string;
+        created_at: string;
+      }>;
       return { ok: true, value: rows };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -602,16 +622,20 @@ export class Storage {
 
   getCostByFile(sessionId: string): Result<Array<{ path: string; cost: number; edits: number }>> {
     try {
-      const rows = this.db.prepare(`
+      const rows = this.db
+        .prepare(
+          `
         SELECT json_extract(data, '$.path') as path,
-               COALESCE(SUM(cost_usd), 0) as cost,
+               COALESCE(SUM(${ATTRIBUTED_COST_SQL}), 0) as cost,
                COUNT(*) as edits
         FROM events
         WHERE session_id = ? AND type IN ('file_write', 'file_delete', 'file_rename')
         AND json_extract(data, '$.path') IS NOT NULL
         GROUP BY path
         ORDER BY cost DESC
-      `).all(sessionId) as Array<{ path: string; cost: number; edits: number }>;
+      `,
+        )
+        .all(sessionId) as Array<{ path: string; cost: number; edits: number }>;
       return { ok: true, value: rows };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -622,7 +646,9 @@ export class Storage {
     try {
       // Use a CTE that computes live stats for active sessions from events table,
       // since sessions table only updates cost/tokens/actions on session end.
-      const row = this.db.prepare(`
+      const row = this.db
+        .prepare(
+          `
         WITH session_stats AS (
           SELECT
             s.id,
@@ -655,7 +681,9 @@ export class Storage {
           MIN(started_at) as first_session,
           MAX(started_at) as last_session
         FROM session_stats
-      `).get() as GlobalStats;
+      `,
+        )
+        .get() as GlobalStats;
       return { ok: true, value: row };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -664,7 +692,9 @@ export class Storage {
 
   getDevAnalytics(): Result<DeveloperAnalytics[]> {
     try {
-      const rows = this.db.prepare(`
+      const rows = this.db
+        .prepare(
+          `
         SELECT
           COALESCE(developer, 'unknown') as developer,
           COUNT(*) as total_sessions,
@@ -679,7 +709,9 @@ export class Storage {
         FROM sessions
         GROUP BY COALESCE(developer, 'unknown')
         ORDER BY total_sessions DESC
-      `).all() as DeveloperAnalytics[];
+      `,
+        )
+        .all() as DeveloperAnalytics[];
       return { ok: true, value: rows };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -688,9 +720,7 @@ export class Storage {
 
   updateSessionDeveloper(sessionId: string, developer: string): Result<void> {
     try {
-      this.db
-        .prepare('UPDATE sessions SET developer = ? WHERE id = ?')
-        .run(developer, sessionId);
+      this.db.prepare('UPDATE sessions SET developer = ? WHERE id = ?').run(developer, sessionId);
       return { ok: true, value: undefined };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -833,7 +863,15 @@ export class Storage {
         for (const snap of driftSnapshots) {
           const newEventId = eventIdMap.get(snap.event_id);
           if (!newEventId) continue;
-          insertDrift.run(uuid(), newSessionId, newEventId, snap.score, snap.flag, snap.reason, snap.created_at);
+          insertDrift.run(
+            uuid(),
+            newSessionId,
+            newEventId,
+            snap.score,
+            snap.flag,
+            snap.reason,
+            snap.created_at,
+          );
         }
 
         // Copy guardrail violations with remapped event IDs
@@ -844,7 +882,16 @@ export class Storage {
         for (const v of violations) {
           const newEventId = eventIdMap.get(v.event_id);
           if (!newEventId) continue;
-          insertViolation.run(uuid(), newSessionId, newEventId, v.rule_name, v.severity, v.description, v.action_taken, v.created_at);
+          insertViolation.run(
+            uuid(),
+            newSessionId,
+            newEventId,
+            v.rule_name,
+            v.severity,
+            v.description,
+            v.action_taken,
+            v.created_at,
+          );
         }
       });
 
@@ -859,12 +906,34 @@ export class Storage {
 
   // ─── Incidents ───
 
-  insertIncident(incident: { id: string; sessionId: string; triggeredAt: string; trigger: string; severity: string; driftScore: number | null; driftFlag: string | null; summary: string; snapshot: string }): Result<string> {
+  insertIncident(incident: {
+    id: string;
+    sessionId: string;
+    triggeredAt: string;
+    trigger: string;
+    severity: string;
+    driftScore: number | null;
+    driftFlag: string | null;
+    summary: string;
+    snapshot: string;
+  }): Result<string> {
     try {
-      this.db.prepare(
-        `INSERT INTO incidents (id, session_id, triggered_at, trigger, severity, drift_score, drift_flag, summary, snapshot)
+      this.db
+        .prepare(
+          `INSERT INTO incidents (id, session_id, triggered_at, trigger, severity, drift_score, drift_flag, summary, snapshot)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(incident.id, incident.sessionId, incident.triggeredAt, incident.trigger, incident.severity, incident.driftScore, incident.driftFlag, incident.summary, incident.snapshot);
+        )
+        .run(
+          incident.id,
+          incident.sessionId,
+          incident.triggeredAt,
+          incident.trigger,
+          incident.severity,
+          incident.driftScore,
+          incident.driftFlag,
+          incident.summary,
+          incident.snapshot,
+        );
       return { ok: true, value: incident.id };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -895,14 +964,34 @@ export class Storage {
 
   // ─── Git Intelligence ───
 
-  getGitCommits(sessionId?: string): Result<Array<{ session_id: string; agent: string | null; sequence: number; timestamp: string; data: string }>> {
+  getGitCommits(sessionId?: string): Result<
+    Array<{
+      session_id: string;
+      agent: string | null;
+      sequence: number;
+      timestamp: string;
+      data: string;
+    }>
+  > {
     try {
       const sql = sessionId
         ? `SELECT e.session_id, s.agent, e.sequence, e.timestamp, e.data FROM events e JOIN sessions s ON e.session_id = s.id WHERE e.type = 'git_commit' AND e.session_id = ? ORDER BY e.timestamp DESC`
         : `SELECT e.session_id, s.agent, e.sequence, e.timestamp, e.data FROM events e JOIN sessions s ON e.session_id = s.id WHERE e.type = 'git_commit' ORDER BY e.timestamp DESC LIMIT 100`;
       const rows = sessionId
-        ? this.db.prepare(sql).all(sessionId) as Array<{ session_id: string; agent: string | null; sequence: number; timestamp: string; data: string }>
-        : this.db.prepare(sql).all() as Array<{ session_id: string; agent: string | null; sequence: number; timestamp: string; data: string }>;
+        ? (this.db.prepare(sql).all(sessionId) as Array<{
+            session_id: string;
+            agent: string | null;
+            sequence: number;
+            timestamp: string;
+            data: string;
+          }>)
+        : (this.db.prepare(sql).all() as Array<{
+            session_id: string;
+            agent: string | null;
+            sequence: number;
+            timestamp: string;
+            data: string;
+          }>);
       return { ok: true, value: rows };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -991,18 +1080,20 @@ export class Storage {
 
   insertCorrection(correction: CorrectionRow): Result<string> {
     try {
-      this.db.prepare(
-        `INSERT INTO corrections (id, session_id, timestamp, trigger, assessment, corrections, dry_run)
+      this.db
+        .prepare(
+          `INSERT INTO corrections (id, session_id, timestamp, trigger, assessment, corrections, dry_run)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        correction.id,
-        correction.session_id,
-        correction.timestamp,
-        correction.trigger,
-        correction.assessment,
-        correction.corrections,
-        correction.dry_run,
-      );
+        )
+        .run(
+          correction.id,
+          correction.session_id,
+          correction.timestamp,
+          correction.trigger,
+          correction.assessment,
+          correction.corrections,
+          correction.dry_run,
+        );
       return { ok: true, value: correction.id };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -1035,15 +1126,27 @@ export class Storage {
 
   createSwarm(swarm: SwarmRow): Result<string> {
     try {
-      this.db.prepare(
-        `INSERT INTO swarms (id, name, objective, config, status, created_at, started_at, completed_at, total_cost_usd, total_tokens, tests_passed, test_output, merge_commit, summary)
+      this.db
+        .prepare(
+          `INSERT INTO swarms (id, name, objective, config, status, created_at, started_at, completed_at, total_cost_usd, total_tokens, tests_passed, test_output, merge_commit, summary)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        swarm.id, swarm.name, swarm.objective, swarm.config, swarm.status,
-        swarm.created_at, swarm.started_at, swarm.completed_at,
-        swarm.total_cost_usd, swarm.total_tokens, swarm.tests_passed,
-        swarm.test_output, swarm.merge_commit, swarm.summary,
-      );
+        )
+        .run(
+          swarm.id,
+          swarm.name,
+          swarm.objective,
+          swarm.config,
+          swarm.status,
+          swarm.created_at,
+          swarm.started_at,
+          swarm.completed_at,
+          swarm.total_cost_usd,
+          swarm.total_tokens,
+          swarm.tests_passed,
+          swarm.test_output,
+          swarm.merge_commit,
+          swarm.summary,
+        );
       return { ok: true, value: swarm.id };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -1052,9 +1155,11 @@ export class Storage {
 
   getSwarm(swarmId: string): Result<SwarmRow | null> {
     try {
-      let row = this.db.prepare('SELECT * FROM swarms WHERE id = ?').get(swarmId) as SwarmRow | undefined;
+      let row = this.db.prepare('SELECT * FROM swarms WHERE id = ?').get(swarmId) as
+        SwarmRow | undefined;
       if (!row && swarmId.length >= 4) {
-        row = this.db.prepare('SELECT * FROM swarms WHERE id LIKE ? ORDER BY created_at DESC LIMIT 1')
+        row = this.db
+          .prepare('SELECT * FROM swarms WHERE id LIKE ? ORDER BY created_at DESC LIMIT 1')
           .get(`${swarmId}%`) as SwarmRow | undefined;
       }
       return { ok: true, value: row ?? null };
@@ -1117,21 +1222,41 @@ export class Storage {
 
   insertSwarmAgent(agent: SwarmAgentRow): Result<string> {
     try {
-      this.db.prepare(
-        `INSERT INTO swarm_agents (id, swarm_id, agent_name, persona, task_prompt, task_id, status,
+      this.db
+        .prepare(
+          `INSERT INTO swarm_agents (id, swarm_id, agent_name, persona, task_prompt, task_id, status,
           session_id, worktree_path, branch, pid, started_at, finished_at, duration_seconds,
           exit_code, output, files_changed, lines_added, lines_removed, cost_usd, tokens_used,
           final_drift_score, error_count, merge_status, merge_conflicts)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        agent.id, agent.swarm_id, agent.agent_name, agent.persona,
-        agent.task_prompt, agent.task_id, agent.status,
-        agent.session_id, agent.worktree_path, agent.branch, agent.pid,
-        agent.started_at, agent.finished_at, agent.duration_seconds,
-        agent.exit_code, agent.output, agent.files_changed,
-        agent.lines_added, agent.lines_removed, agent.cost_usd, agent.tokens_used,
-        agent.final_drift_score, agent.error_count, agent.merge_status, agent.merge_conflicts,
-      );
+        )
+        .run(
+          agent.id,
+          agent.swarm_id,
+          agent.agent_name,
+          agent.persona,
+          agent.task_prompt,
+          agent.task_id,
+          agent.status,
+          agent.session_id,
+          agent.worktree_path,
+          agent.branch,
+          agent.pid,
+          agent.started_at,
+          agent.finished_at,
+          agent.duration_seconds,
+          agent.exit_code,
+          agent.output,
+          agent.files_changed,
+          agent.lines_added,
+          agent.lines_removed,
+          agent.cost_usd,
+          agent.tokens_used,
+          agent.final_drift_score,
+          agent.error_count,
+          agent.merge_status,
+          agent.merge_conflicts,
+        );
       return { ok: true, value: agent.id };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -1140,7 +1265,8 @@ export class Storage {
 
   getSwarmAgents(swarmId: string): Result<SwarmAgentRow[]> {
     try {
-      const rows = this.db.prepare('SELECT * FROM swarm_agents WHERE swarm_id = ? ORDER BY started_at ASC')
+      const rows = this.db
+        .prepare('SELECT * FROM swarm_agents WHERE swarm_id = ? ORDER BY started_at ASC')
         .all(swarmId) as SwarmAgentRow[];
       return { ok: true, value: rows };
     } catch (e) {
@@ -1171,13 +1297,21 @@ export class Storage {
 
   insertSwarmConflict(conflict: SwarmConflictRow): Result<string> {
     try {
-      this.db.prepare(
-        `INSERT INTO swarm_conflicts (id, swarm_id, path, agents, type, resolved, resolved_by, resolution)
+      this.db
+        .prepare(
+          `INSERT INTO swarm_conflicts (id, swarm_id, path, agents, type, resolved, resolved_by, resolution)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        conflict.id, conflict.swarm_id, conflict.path, conflict.agents,
-        conflict.type, conflict.resolved, conflict.resolved_by, conflict.resolution,
-      );
+        )
+        .run(
+          conflict.id,
+          conflict.swarm_id,
+          conflict.path,
+          conflict.agents,
+          conflict.type,
+          conflict.resolved,
+          conflict.resolved_by,
+          conflict.resolution,
+        );
       return { ok: true, value: conflict.id };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -1186,7 +1320,8 @@ export class Storage {
 
   getSwarmConflicts(swarmId: string): Result<SwarmConflictRow[]> {
     try {
-      const rows = this.db.prepare('SELECT * FROM swarm_conflicts WHERE swarm_id = ?')
+      const rows = this.db
+        .prepare('SELECT * FROM swarm_conflicts WHERE swarm_id = ?')
         .all(swarmId) as SwarmConflictRow[];
       return { ok: true, value: rows };
     } catch (e) {
@@ -1196,9 +1331,11 @@ export class Storage {
 
   resolveSwarmConflict(conflictId: string, resolvedBy: string, resolution: string): Result<void> {
     try {
-      this.db.prepare(
-        `UPDATE swarm_conflicts SET resolved = 1, resolved_by = ?, resolution = ? WHERE id = ?`,
-      ).run(resolvedBy, resolution, conflictId);
+      this.db
+        .prepare(
+          `UPDATE swarm_conflicts SET resolved = 1, resolved_by = ?, resolution = ? WHERE id = ?`,
+        )
+        .run(resolvedBy, resolution, conflictId);
       return { ok: true, value: undefined };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -1240,30 +1377,47 @@ export class Storage {
         const session = sResult.value;
 
         const statsResult = this.getSessionStats(sid);
-        const stats = statsResult.ok ? statsResult.value : {
-          total_events: 0, command_count: 0, file_count: 0, llm_count: 0,
-          api_count: 0, git_count: 0, error_count: 0, guardrail_count: 0,
-          total_cost_usd: 0, total_duration_ms: 0,
-        };
+        const stats = statsResult.ok
+          ? statsResult.value
+          : {
+              total_events: 0,
+              command_count: 0,
+              file_count: 0,
+              llm_count: 0,
+              api_count: 0,
+              git_count: 0,
+              error_count: 0,
+              guardrail_count: 0,
+              total_cost_usd: 0,
+              total_duration_ms: 0,
+            };
 
         const startMs = new Date(session.started_at).getTime();
         const endMs = session.ended_at ? new Date(session.ended_at).getTime() : Date.now();
         const durationMs = endMs - startMs;
 
-        const files = this.db.prepare(`
+        const files = this.db
+          .prepare(
+            `
           SELECT DISTINCT json_extract(data, '$.path') as path
           FROM events
           WHERE session_id = ? AND type IN ('file_write', 'file_delete', 'file_rename')
           AND json_extract(data, '$.path') IS NOT NULL
-        `).all(sid) as Array<{ path: string }>;
+        `,
+          )
+          .all(sid) as Array<{ path: string }>;
 
-        const topCost = this.db.prepare(`
-          SELECT json_extract(data, '$.path') as path, COALESCE(SUM(cost_usd), 0) as cost
+        const topCost = this.db
+          .prepare(
+            `
+          SELECT json_extract(data, '$.path') as path, COALESCE(SUM(${ATTRIBUTED_COST_SQL}), 0) as cost
           FROM events
           WHERE session_id = ? AND type IN ('file_write', 'file_delete', 'file_rename')
           AND json_extract(data, '$.path') IS NOT NULL
           GROUP BY path ORDER BY cost DESC LIMIT 5
-        `).all(sid) as Array<{ path: string; cost: number }>;
+        `,
+          )
+          .all(sid) as Array<{ path: string; cost: number }>;
 
         results.push({
           session,
@@ -1281,7 +1435,9 @@ export class Storage {
 
   getSessionStats(sessionId: string): Result<SessionStats> {
     try {
-      const row = this.db.prepare(`
+      const row = this.db
+        .prepare(
+          `
         SELECT
           COUNT(*) as total_events,
           SUM(CASE WHEN type = 'command' THEN 1 ELSE 0 END) as command_count,
@@ -1294,7 +1450,9 @@ export class Storage {
           COALESCE(SUM(cost_usd), 0) as total_cost_usd,
           COALESCE(SUM(duration_ms), 0) as total_duration_ms
         FROM events WHERE session_id = ?
-      `).get(sessionId) as SessionStats;
+      `,
+        )
+        .get(sessionId) as SessionStats;
       return { ok: true, value: row };
     } catch (e) {
       return { ok: false, error: e as Error };

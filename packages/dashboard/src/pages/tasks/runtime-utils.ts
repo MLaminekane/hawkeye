@@ -79,7 +79,10 @@ export function getTaskAgentLabel(agent: string): string {
   return trimmed;
 }
 
-export function getTaskDurationMs(task: Pick<TaskData, 'startedAt' | 'completedAt' | 'status'>, now = Date.now()): number | null {
+export function getTaskDurationMs(
+  task: Pick<TaskData, 'startedAt' | 'completedAt' | 'status'>,
+  now = Date.now(),
+): number | null {
   if (!task.startedAt) return null;
   const started = new Date(task.startedAt).getTime();
   if (Number.isNaN(started)) return null;
@@ -90,7 +93,10 @@ export function getTaskDurationMs(task: Pick<TaskData, 'startedAt' | 'completedA
   return Math.max(0, finished - started);
 }
 
-export function formatTaskDuration(task: Pick<TaskData, 'startedAt' | 'completedAt' | 'status'>, now = Date.now()): string | null {
+export function formatTaskDuration(
+  task: Pick<TaskData, 'startedAt' | 'completedAt' | 'status'>,
+  now = Date.now(),
+): string | null {
   const durationMs = getTaskDurationMs(task, now);
   if (durationMs === null) return null;
 
@@ -114,7 +120,11 @@ export function getTaskFailureSuggestion(task: Pick<TaskData, 'error' | 'output'
     return 'Switch runtime or top up credits before retrying.';
   }
 
-  if (haystack.includes('rate-limit') || haystack.includes('rate limit') || haystack.includes("hit your limit")) {
+  if (
+    haystack.includes('rate-limit') ||
+    haystack.includes('rate limit') ||
+    haystack.includes('hit your limit')
+  ) {
     return 'Retry later or switch to another runtime to avoid the current rate limit.';
   }
 
@@ -126,7 +136,11 @@ export function getTaskFailureSuggestion(task: Pick<TaskData, 'error' | 'output'
     return 'Tighten the brief or reduce extra context before retrying.';
   }
 
-  if (haystack.includes('connection refused') || haystack.includes('econnrefused') || haystack.includes('ollama')) {
+  if (
+    haystack.includes('connection refused') ||
+    haystack.includes('econnrefused') ||
+    haystack.includes('ollama')
+  ) {
     return 'Check that the local runtime is online, then retry the task.';
   }
 
@@ -151,7 +165,9 @@ export function describeDaemonStatus(status: DaemonStatusData | null): {
   }
 
   const runtime = status.agent ?? 'daemon';
-  const currentTask = status.currentTaskId ? `Running ${status.currentTaskId.slice(0, 8)}` : 'Watching queue';
+  const currentTask = status.currentTaskId
+    ? `Running ${status.currentTaskId.slice(0, 8)}`
+    : 'Watching queue';
   return {
     tone: 'good',
     value: 'running',

@@ -21,7 +21,7 @@ export interface AgentPersona {
   timeout?: number;
   /** Max cost in USD (optional budget cap) */
   maxCostUsd?: number;
-  /** Model override for this agent (e.g. "claude-sonnet-4-6") */
+  /** Model override for this agent (e.g. "claude-sonnet-5-6") */
   model?: string;
   /** Color for dashboard display (hex) */
   color?: string;
@@ -75,8 +75,10 @@ export interface SwarmTask {
 
 // ─── Runtime State ────────────────────────────────────────────
 
-export type SwarmStatus = 'pending' | 'running' | 'merging' | 'testing' | 'completed' | 'failed' | 'cancelled';
-export type SwarmAgentStatus = 'waiting' | 'blocked' | 'running' | 'completed' | 'failed' | 'merged';
+export type SwarmStatus =
+  'pending' | 'running' | 'merging' | 'testing' | 'completed' | 'failed' | 'cancelled';
+export type SwarmAgentStatus =
+  'waiting' | 'blocked' | 'running' | 'completed' | 'failed' | 'merged';
 
 export interface SwarmAgent {
   name: string;

@@ -46,7 +46,9 @@ export const revertCommand = new Command('revert')
       console.log(chalk.dim('         hawkeye revert --event <event-id>\n'));
       console.log('  Recent sessions:');
       for (const s of sessions.value) {
-        console.log(`    ${chalk.dim(s.id.slice(0, 8))}  ${s.objective.slice(0, 50)}  ${chalk.dim(`${s.total_actions}a`)}`);
+        console.log(
+          `    ${chalk.dim(s.id.slice(0, 8))}  ${s.objective.slice(0, 50)}  ${chalk.dim(`${s.total_actions}a`)}`,
+        );
       }
       console.log('');
       storage.close();
@@ -74,7 +76,12 @@ export const revertCommand = new Command('revert')
     for (const ev of evts.value) {
       const data = JSON.parse(ev.data);
       if (data.path) {
-        fileEvents.push({ id: ev.id, path: data.path, action: data.action || 'write', seq: ev.sequence });
+        fileEvents.push({
+          id: ev.id,
+          path: data.path,
+          action: data.action || 'write',
+          seq: ev.sequence,
+        });
       }
     }
 
@@ -109,9 +116,13 @@ export const revertCommand = new Command('revert')
       console.log('');
       for (let i = 0; i < fileEvents.length; i++) {
         const fe = fileEvents[i];
-        console.log(`  ${chalk.hex('#ff5f1f').bold(`${i + 1})`)} ${chalk.dim(`#${fe.seq}`)} ${shortenPath(fe.path)}`);
+        console.log(
+          `  ${chalk.hex('#ff5f1f').bold(`${i + 1})`)} ${chalk.dim(`#${fe.seq}`)} ${shortenPath(fe.path)}`,
+        );
       }
-      console.log(chalk.dim(`\n  Use --event <id> to revert a specific change, or --all to revert all.`));
+      console.log(
+        chalk.dim(`\n  Use --event <id> to revert a specific change, or --all to revert all.`),
+      );
     }
 
     storage.close();
@@ -148,7 +159,9 @@ function revertEvent(
         writeFileSync(filePath, current.replace(contentAfter, contentBefore), 'utf-8');
         return { ok: true, path: filePath, method: 'reverse-edit' };
       }
-    } catch { /* fall through to git */ }
+    } catch {
+      /* fall through to git */
+    }
   }
 
   // Strategy 2: git checkout

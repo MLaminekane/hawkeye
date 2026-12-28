@@ -10,9 +10,23 @@ import {
   ResponsiveContainer,
   ReferenceArea,
 } from 'recharts';
-import { api, hawkeyeWs, type SessionData, type EventData, type DriftSnapshot, type RcaResult } from '../../api';
+import {
+  api,
+  hawkeyeWs,
+  type SessionData,
+  type EventData,
+  type DriftSnapshot,
+  type RcaResult,
+} from '../../api';
 import { TimelineBar } from '../../components/TimelineBar';
-import { CostBreakdown, EventBadge, EventRow, FilesChanged, MetaPill, MiniStat } from './components';
+import {
+  CostBreakdown,
+  EventBadge,
+  EventRow,
+  FilesChanged,
+  MetaPill,
+  MiniStat,
+} from './components';
 import {
   formatFullTimestamp,
   formatRelativeTimestamp,
@@ -36,13 +50,20 @@ export function SessionDetailPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [pdfLoading, setPdfLoading] = useState(false);
-  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(
+    null,
+  );
   const [breakpoints, setBreakpoints] = useState<Set<number>>(new Set());
   const [forkLoading, setForkLoading] = useState(false);
   const [rcaResult, setRcaResult] = useState<RcaResult | null>(null);
   const [rcaLoading, setRcaLoading] = useState(false);
   const [incidentLoading, setIncidentLoading] = useState(false);
-  const [ciReport, setCiReport] = useState<{ markdown: string; risk: string; passed: boolean; flags: string[] } | null>(null);
+  const [ciReport, setCiReport] = useState<{
+    markdown: string;
+    risk: string;
+    passed: boolean;
+    flags: string[];
+  } | null>(null);
   const [ciReportLoading, setCiReportLoading] = useState(false);
   const playTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navigate = useNavigate();
@@ -50,16 +71,14 @@ export function SessionDetailPage() {
   useEffect(() => {
     if (!id) return;
     // Initial fetch
-    Promise.all([
-      api.getSession(id),
-      api.getEvents(id),
-      api.getDriftSnapshots(id),
-    ]).then(([s, e, d]) => {
-      setSession(s);
-      setEvents(e);
-      setDriftSnapshots(d);
-      setLoading(false);
-    }).catch(() => setLoading(false));
+    Promise.all([api.getSession(id), api.getEvents(id), api.getDriftSnapshots(id)])
+      .then(([s, e, d]) => {
+        setSession(s);
+        setEvents(e);
+        setDriftSnapshots(d);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
 
     // Real-time via WebSocket
     const unsub = hawkeyeWs.subscribe((msg) => {
@@ -72,12 +91,20 @@ export function SessionDetailPage() {
       if (msg.type === 'drift_update' && msg.sessionId === id) {
         setDriftSnapshots((prev) => [
           ...prev,
-          { id: `ws-${Date.now()}`, score: msg.score, flag: msg.flag, reason: msg.reason, created_at: new Date().toISOString() },
+          {
+            id: `ws-${Date.now()}`,
+            score: msg.score,
+            flag: msg.flag,
+            reason: msg.reason,
+            created_at: new Date().toISOString(),
+          },
         ]);
       }
     });
 
-    return () => { unsub(); };
+    return () => {
+      unsub();
+    };
   }, [id]);
 
   useEffect(() => {
@@ -193,20 +220,23 @@ export function SessionDetailPage() {
   }, []);
 
   // Fork session from a specific event (uses event.sequence for precision)
-  const handleForkFromHere = useCallback(async (index: number) => {
-    if (!session || forkLoading || !events[index]) return;
-    setForkLoading(true);
-    try {
-      const result = await api.forkSession(session.id, events[index].sequence);
-      if (result.ok && result.forkedSessionId) {
-        navigate(`/session/${result.forkedSessionId}`);
+  const handleForkFromHere = useCallback(
+    async (index: number) => {
+      if (!session || forkLoading || !events[index]) return;
+      setForkLoading(true);
+      try {
+        const result = await api.forkSession(session.id, events[index].sequence);
+        if (result.ok && result.forkedSessionId) {
+          navigate(`/session/${result.forkedSessionId}`);
+        }
+      } catch {
+        // silent
+      } finally {
+        setForkLoading(false);
       }
-    } catch {
-      // silent
-    } finally {
-      setForkLoading(false);
-    }
-  }, [session, forkLoading, navigate, events]);
+    },
+    [session, forkLoading, navigate, events],
+  );
 
   const handleAnalyze = useCallback(async () => {
     if (!session || rcaLoading) return;
@@ -264,7 +294,9 @@ export function SessionDetailPage() {
 
   // Compute event type counts (from visible events in replay mode)
   const typeCounts: Record<string, number> = {};
-  visibleEvents.forEach((e) => { typeCounts[e.type] = (typeCounts[e.type] || 0) + 1; });
+  visibleEvents.forEach((e) => {
+    typeCounts[e.type] = (typeCounts[e.type] || 0) + 1;
+  });
 
   // Compute total cost from visible events
   const totalCost = visibleEvents.reduce((sum, e) => sum + (e.cost_usd || 0), 0);
@@ -273,17 +305,26 @@ export function SessionDetailPage() {
   const criticalDrifts = driftSnapshots.filter((d) => d.flag === 'critical');
   const llmCallCount = typeCounts['llm_call'] || 0;
   const fileChangeCount = (typeCounts['file_write'] || 0) + (typeCounts['file_delete'] || 0);
-  const blockedCount = (typeCounts['guardrail_trigger'] || 0) + (typeCounts['guardrail_block'] || 0);
-  const liveDriftScore = driftSnapshots.length > 0
-    ? driftSnapshots[driftSnapshots.length - 1].score
-    : session.final_drift_score;
-  const latestEventTime = visibleEvents.length > 0 ? visibleEvents[visibleEvents.length - 1].timestamp : null;
+  const blockedCount =
+    (typeCounts['guardrail_trigger'] || 0) + (typeCounts['guardrail_block'] || 0);
+  const liveDriftScore =
+    driftSnapshots.length > 0
+      ? driftSnapshots[driftSnapshots.length - 1].score
+      : session.final_drift_score;
+  const latestEventTime =
+    visibleEvents.length > 0 ? visibleEvents[visibleEvents.length - 1].timestamp : null;
 
   // Export as JSON
   const handleExportJSON = () => {
     const data = {
       session,
-      events: events.map((e) => { try { return { ...e, data: JSON.parse(e.data) }; } catch { return { ...e, data: {} }; } }),
+      events: events.map((e) => {
+        try {
+          return { ...e, data: JSON.parse(e.data) };
+        } catch {
+          return { ...e, data: {} };
+        }
+      }),
       driftSnapshots,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -320,7 +361,10 @@ export function SessionDetailPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to="/" className="inline-flex items-center gap-1 font-mono text-xs text-hawk-text3 hover:text-hawk-orange transition-colors">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1 font-mono text-xs text-hawk-text3 hover:text-hawk-orange transition-colors"
+        >
           ← Sessions
         </Link>
         <span className="rounded-full border border-hawk-border-subtle bg-hawk-surface/60 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
@@ -338,7 +382,9 @@ export function SessionDetailPage() {
         <div className="relative grid gap-4 xl:grid-cols-[1.06fr_0.94fr]">
           <div className="space-y-4">
             <div className="inline-flex items-center gap-2 rounded-full border border-hawk-border-subtle bg-hawk-bg/55 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">
-              <span className={`inline-block h-2 w-2 rounded-full ${isRecording ? 'bg-hawk-orange' : session.status === 'completed' ? 'bg-hawk-green' : 'bg-hawk-red'}`} />
+              <span
+                className={`inline-block h-2 w-2 rounded-full ${isRecording ? 'bg-hawk-orange' : session.status === 'completed' ? 'bg-hawk-green' : 'bg-hawk-red'}`}
+              />
               Session Detail
             </div>
 
@@ -346,7 +392,11 @@ export function SessionDetailPage() {
               <MetaPill
                 tone={isRecording ? 'live' : session.status === 'completed' ? 'good' : 'danger'}
               >
-                {isRecording ? 'Recording' : session.status === 'completed' ? 'Completed' : 'Aborted'}
+                {isRecording
+                  ? 'Recording'
+                  : session.status === 'completed'
+                    ? 'Completed'
+                    : 'Aborted'}
               </MetaPill>
               <MetaPill>{session.agent || 'unknown agent'}</MetaPill>
               {session.developer && <MetaPill tone="accent">{session.developer}</MetaPill>}
@@ -362,7 +412,9 @@ export function SessionDetailPage() {
                 {isRecording
                   ? `Live session started ${formatRelativeTimestamp(session.started_at)} and still collecting events.`
                   : `Session ${session.status} after ${duration}. Started ${formatRelativeTimestamp(session.started_at)}.`}
-                {latestEventTime ? ` Last event arrived ${formatRelativeTimestamp(latestEventTime)}.` : ''}
+                {latestEventTime
+                  ? ` Last event arrived ${formatRelativeTimestamp(latestEventTime)}.`
+                  : ''}
               </p>
             </div>
 
@@ -430,19 +482,30 @@ export function SessionDetailPage() {
             </div>
 
             {feedback && (
-              <div className={`rounded-[14px] border px-3 py-2 font-mono text-[11px] ${
-                feedback.tone === 'error'
-                  ? 'border-red-400/20 bg-red-400/8 text-red-400'
-                  : 'border-hawk-green/20 bg-hawk-green/8 text-hawk-green'
-              }`}>
+              <div
+                className={`rounded-[14px] border px-3 py-2 font-mono text-[11px] ${
+                  feedback.tone === 'error'
+                    ? 'border-red-400/20 bg-red-400/8 text-red-400'
+                    : 'border-hawk-green/20 bg-hawk-green/8 text-hawk-green'
+                }`}
+              >
                 {feedback.message}
               </div>
             )}
 
             <div className="grid grid-cols-2 gap-2.5">
-              <MiniStat label="Duration" value={duration} meta={isRecording ? 'Still running' : 'Run length'} />
+              <MiniStat
+                label="Duration"
+                value={duration}
+                meta={isRecording ? 'Still running' : 'Run length'}
+              />
               <MiniStat label="Actions" value={String(events.length)} meta="Captured events" />
-              <MiniStat label="Cost" value={`$${(totalCost || session.total_cost_usd).toFixed(4)}`} meta="Tracked spend" toneClass="text-hawk-amber" />
+              <MiniStat
+                label="Cost"
+                value={`$${(totalCost || session.total_cost_usd).toFixed(4)}`}
+                meta="Tracked spend"
+                toneClass="text-hawk-amber"
+              />
               <MiniStat
                 label="Drift"
                 value={liveDriftScore != null ? `${liveDriftScore}/100` : '--'}
@@ -454,7 +517,9 @@ export function SessionDetailPage() {
             <div className="flex flex-wrap gap-2">
               <MetaPill>LLM calls {llmCallCount}</MetaPill>
               <MetaPill>Files changed {fileChangeCount}</MetaPill>
-              <MetaPill tone={blockedCount > 0 ? 'danger' : 'muted'}>Blocked {blockedCount}</MetaPill>
+              <MetaPill tone={blockedCount > 0 ? 'danger' : 'muted'}>
+                Blocked {blockedCount}
+              </MetaPill>
               <MetaPill>Commands {typeCounts['command'] || 0}</MetaPill>
             </div>
           </div>
@@ -467,9 +532,12 @@ export function SessionDetailPage() {
           <div className="border-b border-hawk-border-subtle bg-hawk-bg/35 px-4 py-3">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="font-display text-base font-semibold text-hawk-text">Time Travel Debugger</h2>
+                <h2 className="font-display text-base font-semibold text-hawk-text">
+                  Time Travel Debugger
+                </h2>
                 <p className="text-xs text-hawk-text2">
-                  Step through the session chronologically, pause on breakpoints, and fork from an exact moment.
+                  Step through the session chronologically, pause on breakpoints, and fork from an
+                  exact moment.
                 </p>
               </div>
               <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
@@ -496,7 +564,10 @@ export function SessionDetailPage() {
                 <>
                   {/* Step Back */}
                   <button
-                    onClick={() => { setIsPlaying(false); setReplayIndex((i) => Math.max(i - 1, 0)); }}
+                    onClick={() => {
+                      setIsPlaying(false);
+                      setReplayIndex((i) => Math.max(i - 1, 0));
+                    }}
                     className="rounded-lg bg-hawk-surface2 px-2 py-1.5 font-mono text-xs text-hawk-text hover:bg-hawk-surface3 transition-colors border border-hawk-border"
                     title="Step back (←)"
                   >
@@ -517,7 +588,10 @@ export function SessionDetailPage() {
 
                   {/* Step Forward */}
                   <button
-                    onClick={() => { setIsPlaying(false); setReplayIndex((i) => Math.min(i + 1, events.length)); }}
+                    onClick={() => {
+                      setIsPlaying(false);
+                      setReplayIndex((i) => Math.min(i + 1, events.length));
+                    }}
                     className="rounded-lg bg-hawk-surface2 px-2 py-1.5 font-mono text-xs text-hawk-text hover:bg-hawk-surface3 transition-colors border border-hawk-border"
                     title="Step forward (→)"
                   >
@@ -530,8 +604,10 @@ export function SessionDetailPage() {
                       <button
                         key={s}
                         onClick={() => setPlaybackSpeed(s)}
-                        className={`rounded px-1.5 py-0.5 transition-colors ${
-                          playbackSpeed === s ? 'bg-hawk-orange/20 text-hawk-orange' : 'hover:bg-hawk-surface3'
+                        className={`rounded-sm px-1.5 py-0.5 transition-colors ${
+                          playbackSpeed === s
+                            ? 'bg-hawk-orange/20 text-hawk-orange'
+                            : 'hover:bg-hawk-surface3'
                         }`}
                       >
                         {s}x
@@ -542,7 +618,7 @@ export function SessionDetailPage() {
                   {/* Breakpoint count */}
                   {breakpoints.size > 0 && (
                     <span className="font-mono text-[10px] text-hawk-red flex items-center gap-1">
-                      <span className="inline-block w-1.5 h-1.5 bg-hawk-red rounded-sm rotate-45" />
+                      <span className="inline-block w-1.5 h-1.5 bg-hawk-red rounded-xs rotate-45" />
                       {breakpoints.size} breakpoint{breakpoints.size > 1 ? 's' : ''}
                     </span>
                   )}
@@ -552,7 +628,7 @@ export function SessionDetailPage() {
                     <button
                       onClick={() => handleForkFromHere(replayIndex - 1)}
                       disabled={forkLoading}
-                    className="ml-auto rounded-[16px] border border-hawk-border bg-hawk-surface2 px-3 py-1.5 font-mono text-xs text-hawk-text3 hover:text-hawk-orange hover:border-hawk-orange/30 transition-colors disabled:opacity-50"
+                      className="ml-auto rounded-[16px] border border-hawk-border bg-hawk-surface2 px-3 py-1.5 font-mono text-xs text-hawk-text3 hover:text-hawk-orange hover:border-hawk-orange/30 transition-colors disabled:opacity-50"
                       title="Fork session from this point"
                     >
                       {forkLoading ? 'Forking...' : 'Fork from here'}
@@ -562,7 +638,9 @@ export function SessionDetailPage() {
                   {/* Current time */}
                   {replayIndex > 0 && replayIndex <= events.length && (
                     <span className="font-mono text-[10px] text-hawk-text3 shrink-0">
-                      {new Date(events[Math.min(replayIndex - 1, events.length - 1)].timestamp).toLocaleTimeString()}
+                      {new Date(
+                        events[Math.min(replayIndex - 1, events.length - 1)].timestamp,
+                      ).toLocaleTimeString()}
                     </span>
                   )}
                 </>
@@ -576,14 +654,22 @@ export function SessionDetailPage() {
                   events={events}
                   currentIndex={replayIndex > 0 ? replayIndex - 1 : 0}
                   breakpoints={breakpoints}
-                  onSeek={(i) => { setReplayIndex(i + 1); setIsPlaying(false); }}
+                  onSeek={(i) => {
+                    setReplayIndex(i + 1);
+                    setIsPlaying(false);
+                  }}
                   onToggleBreakpoint={handleToggleBreakpoint}
                   onReplayFromHere={handleReplayFromHere}
                   onForkFromHere={handleForkFromHere}
                 />
                 <div className="flex items-center justify-between mt-1.5 font-mono text-[9px] text-hawk-text3">
-                  <span>← / → step &nbsp; Space play/pause &nbsp; B toggle breakpoint &nbsp; Right-click for menu</span>
-                  <span>{replayIndex} / {events.length}</span>
+                  <span>
+                    ← / → step &nbsp; Space play/pause &nbsp; B toggle breakpoint &nbsp; Right-click
+                    for menu
+                  </span>
+                  <span>
+                    {replayIndex} / {events.length}
+                  </span>
                 </div>
               </div>
             )}
@@ -600,7 +686,9 @@ export function SessionDetailPage() {
               <h3 className="font-display font-semibold text-hawk-red mb-1">
                 DriftDetect — Critical Divergence
               </h3>
-              <p className="text-sm text-hawk-text2">{criticalDrifts[criticalDrifts.length - 1].reason}</p>
+              <p className="text-sm text-hawk-text2">
+                {criticalDrifts[criticalDrifts.length - 1].reason}
+              </p>
             </div>
           </div>
         </div>
@@ -611,29 +699,48 @@ export function SessionDetailPage() {
         <div className="mb-6 overflow-hidden rounded-[20px] border border-hawk-border-subtle bg-hawk-surface/72">
           <div className="flex items-center justify-between border-b border-hawk-border-subtle bg-hawk-bg/35 px-4 py-3">
             <div className="flex items-center gap-2">
-              <h2 className="font-display text-base font-semibold text-hawk-text">Root Cause Analysis</h2>
-              <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
-                rcaResult.outcome === 'success' ? 'bg-hawk-green/15 text-hawk-green' :
-                rcaResult.outcome === 'failure' ? 'bg-hawk-red/15 text-hawk-red' :
-                rcaResult.outcome === 'partial' ? 'bg-hawk-amber/15 text-hawk-amber' :
-                'bg-hawk-text3/15 text-hawk-text3'
-              }`}>
+              <h2 className="font-display text-base font-semibold text-hawk-text">
+                Root Cause Analysis
+              </h2>
+              <span
+                className={`rounded-sm px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                  rcaResult.outcome === 'success'
+                    ? 'bg-hawk-green/15 text-hawk-green'
+                    : rcaResult.outcome === 'failure'
+                      ? 'bg-hawk-red/15 text-hawk-red'
+                      : rcaResult.outcome === 'partial'
+                        ? 'bg-hawk-amber/15 text-hawk-amber'
+                        : 'bg-hawk-text3/15 text-hawk-text3'
+                }`}
+              >
                 {rcaResult.outcome}
               </span>
-              <span className={`font-mono text-[10px] ${
-                rcaResult.confidence === 'high' ? 'text-hawk-green' :
-                rcaResult.confidence === 'medium' ? 'text-hawk-amber' : 'text-hawk-red'
-              }`}>
+              <span
+                className={`font-mono text-[10px] ${
+                  rcaResult.confidence === 'high'
+                    ? 'text-hawk-green'
+                    : rcaResult.confidence === 'medium'
+                      ? 'text-hawk-amber'
+                      : 'text-hawk-red'
+                }`}
+              >
                 {rcaResult.confidence} confidence
               </span>
             </div>
-            <button onClick={() => setRcaResult(null)} className="text-hawk-text3 hover:text-hawk-text text-xs">✕</button>
+            <button
+              onClick={() => setRcaResult(null)}
+              className="text-hawk-text3 hover:text-hawk-text text-xs"
+            >
+              ✕
+            </button>
           </div>
 
           <div className="px-4 py-4 space-y-4">
             {/* Summary */}
             <div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">Summary</div>
+              <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">
+                Summary
+              </div>
               <p className="text-sm text-hawk-text2 font-mono">{rcaResult.summary}</p>
             </div>
 
@@ -641,12 +748,18 @@ export function SessionDetailPage() {
             {rcaResult.primaryError && (
               <div>
                 <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">
-                  Primary Error <span className="text-hawk-text3">— event #{rcaResult.primaryError.sequence}</span>
+                  Primary Error{' '}
+                  <span className="text-hawk-text3">
+                    — event #{rcaResult.primaryError.sequence}
+                  </span>
                 </div>
-                <div className="rounded bg-hawk-red/5 border border-hawk-red/20 px-3 py-2">
-                  <span className="text-sm text-hawk-red font-mono">{rcaResult.primaryError.description}</span>
+                <div className="rounded-sm bg-hawk-red/5 border border-hawk-red/20 px-3 py-2">
+                  <span className="text-sm text-hawk-red font-mono">
+                    {rcaResult.primaryError.description}
+                  </span>
                   <div className="text-[10px] text-hawk-text3 mt-1">
-                    {new Date(rcaResult.primaryError.timestamp).toLocaleTimeString()} — {rcaResult.primaryError.type}
+                    {new Date(rcaResult.primaryError.timestamp).toLocaleTimeString()} —{' '}
+                    {rcaResult.primaryError.type}
                   </div>
                 </div>
               </div>
@@ -655,18 +768,30 @@ export function SessionDetailPage() {
             {/* Causal Chain */}
             {rcaResult.causalChain.length > 0 && (
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">Causal Chain</div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">
+                  Causal Chain
+                </div>
                 <div className="space-y-1">
                   {rcaResult.causalChain.map((step, i) => (
                     <div key={i} className="flex items-start gap-2 font-mono text-xs">
-                      <span className={`shrink-0 mt-0.5 w-2 h-2 rounded-full ${
-                        step.relevance === 'root_cause' ? 'bg-hawk-red' :
-                        step.relevance === 'contributing' ? 'bg-hawk-amber' :
-                        step.relevance === 'effect' ? 'bg-hawk-text3' : 'bg-blue-400'
-                      }`} />
+                      <span
+                        className={`shrink-0 mt-0.5 w-2 h-2 rounded-full ${
+                          step.relevance === 'root_cause'
+                            ? 'bg-hawk-red'
+                            : step.relevance === 'contributing'
+                              ? 'bg-hawk-amber'
+                              : step.relevance === 'effect'
+                                ? 'bg-hawk-text3'
+                                : 'bg-blue-400'
+                        }`}
+                      />
                       <span className="text-hawk-text3 shrink-0 w-8">#{step.sequence}</span>
                       <span className="text-hawk-text">{step.description}</span>
-                      {step.explanation && <span className="text-hawk-text3 ml-auto shrink-0">— {step.explanation}</span>}
+                      {step.explanation && (
+                        <span className="text-hawk-text3 ml-auto shrink-0">
+                          — {step.explanation}
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -676,7 +801,9 @@ export function SessionDetailPage() {
             {/* Error Patterns */}
             {rcaResult.errorPatterns.length > 0 && (
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">Error Patterns</div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">
+                  Error Patterns
+                </div>
                 <div className="space-y-1">
                   {rcaResult.errorPatterns.slice(0, 5).map((pat, i) => (
                     <div key={i} className="flex items-center gap-2 font-mono text-xs">
@@ -691,15 +818,31 @@ export function SessionDetailPage() {
             {/* Drift Analysis */}
             {rcaResult.driftAnalysis && (
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">Drift Analysis</div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">
+                  Drift Analysis
+                </div>
                 <div className="font-mono text-xs text-hawk-text2">
-                  Trend: <span className={
-                    rcaResult.driftAnalysis.trend === 'declining' ? 'text-hawk-red' :
-                    rcaResult.driftAnalysis.trend === 'volatile' ? 'text-hawk-amber' : 'text-hawk-green'
-                  }>{rcaResult.driftAnalysis.trend}</span>
-                  {' · '}Score: {rcaResult.driftAnalysis.lowestScore} – {rcaResult.driftAnalysis.highestScore}
+                  Trend:{' '}
+                  <span
+                    className={
+                      rcaResult.driftAnalysis.trend === 'declining'
+                        ? 'text-hawk-red'
+                        : rcaResult.driftAnalysis.trend === 'volatile'
+                          ? 'text-hawk-amber'
+                          : 'text-hawk-green'
+                    }
+                  >
+                    {rcaResult.driftAnalysis.trend}
+                  </span>
+                  {' · '}Score: {rcaResult.driftAnalysis.lowestScore} –{' '}
+                  {rcaResult.driftAnalysis.highestScore}
                   {rcaResult.driftAnalysis.inflectionPoint && (
-                    <span className="text-hawk-text3"> · Inflection at #{rcaResult.driftAnalysis.inflectionPoint.sequence} ({rcaResult.driftAnalysis.inflectionPoint.scoreBefore} → {rcaResult.driftAnalysis.inflectionPoint.scoreAfter})</span>
+                    <span className="text-hawk-text3">
+                      {' '}
+                      · Inflection at #{rcaResult.driftAnalysis.inflectionPoint.sequence} (
+                      {rcaResult.driftAnalysis.inflectionPoint.scoreBefore} →{' '}
+                      {rcaResult.driftAnalysis.inflectionPoint.scoreAfter})
+                    </span>
                   )}
                 </div>
               </div>
@@ -708,10 +851,14 @@ export function SessionDetailPage() {
             {/* Suggestions */}
             {rcaResult.suggestions.length > 0 && (
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">Suggestions</div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">
+                  Suggestions
+                </div>
                 <ol className="list-decimal list-inside space-y-1">
                   {rcaResult.suggestions.map((s, i) => (
-                    <li key={i} className="text-sm text-hawk-text2 font-mono">{s}</li>
+                    <li key={i} className="text-sm text-hawk-text2 font-mono">
+                      {s}
+                    </li>
                   ))}
                 </ol>
               </div>
@@ -726,17 +873,26 @@ export function SessionDetailPage() {
           <div className="flex items-center justify-between border-b border-hawk-border-subtle bg-hawk-bg/35 px-4 py-3">
             <div className="flex items-center gap-2">
               <h2 className="font-display text-base font-semibold text-hawk-text">CI Report</h2>
-              <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
-                ciReport.passed ? 'bg-hawk-green/15 text-hawk-green' : 'bg-hawk-red/15 text-hawk-red'
-              }`}>
+              <span
+                className={`rounded-sm px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                  ciReport.passed
+                    ? 'bg-hawk-green/15 text-hawk-green'
+                    : 'bg-hawk-red/15 text-hawk-red'
+                }`}
+              >
                 {ciReport.passed ? 'passed' : 'failed'}
               </span>
-              <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
-                ciReport.risk === 'critical' ? 'bg-hawk-red/15 text-hawk-red' :
-                ciReport.risk === 'high' ? 'bg-hawk-amber/15 text-hawk-amber' :
-                ciReport.risk === 'medium' ? 'bg-blue-500/15 text-blue-400' :
-                'bg-hawk-green/15 text-hawk-green'
-              }`}>
+              <span
+                className={`rounded-sm px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                  ciReport.risk === 'critical'
+                    ? 'bg-hawk-red/15 text-hawk-red'
+                    : ciReport.risk === 'high'
+                      ? 'bg-hawk-amber/15 text-hawk-amber'
+                      : ciReport.risk === 'medium'
+                        ? 'bg-blue-500/15 text-blue-400'
+                        : 'bg-hawk-green/15 text-hawk-green'
+                }`}
+              >
                 {ciReport.risk} risk
               </span>
             </div>
@@ -744,15 +900,24 @@ export function SessionDetailPage() {
               <button
                 onClick={() => {
                   navigator.clipboard.writeText(ciReport.markdown).then(
-                    () => { /* copied */ },
-                    () => { /* fallback: user can select text manually */ },
+                    () => {
+                      /* copied */
+                    },
+                    () => {
+                      /* fallback: user can select text manually */
+                    },
                   );
                 }}
                 className="rounded-[12px] border border-hawk-border-subtle bg-hawk-bg/55 px-2 py-1 font-mono text-[10px] text-hawk-text3 hover:text-hawk-orange hover:border-hawk-orange/30 transition-colors"
               >
                 Copy Markdown
               </button>
-              <button onClick={() => setCiReport(null)} className="text-hawk-text3 hover:text-hawk-text text-xs">✕</button>
+              <button
+                onClick={() => setCiReport(null)}
+                className="text-hawk-text3 hover:text-hawk-text text-xs"
+              >
+                ✕
+              </button>
             </div>
           </div>
 
@@ -760,10 +925,15 @@ export function SessionDetailPage() {
             {/* Flags */}
             {ciReport.flags.length > 0 && (
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">Flags</div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">
+                  Flags
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {ciReport.flags.map((flag) => (
-                    <span key={flag} className="rounded-full bg-hawk-amber/15 border border-hawk-amber/30 px-2 py-0.5 font-mono text-[10px] text-hawk-amber">
+                    <span
+                      key={flag}
+                      className="rounded-full bg-hawk-amber/15 border border-hawk-amber/30 px-2 py-0.5 font-mono text-[10px] text-hawk-amber"
+                    >
                       {flag}
                     </span>
                   ))}
@@ -773,8 +943,12 @@ export function SessionDetailPage() {
 
             {/* Markdown Preview */}
             <div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">Report Preview</div>
-              <pre className="max-h-[400px] overflow-auto rounded-lg bg-hawk-bg/60 border border-hawk-border-subtle p-3 font-mono text-xs text-hawk-text2 whitespace-pre-wrap">{ciReport.markdown}</pre>
+              <div className="font-mono text-[10px] uppercase tracking-wider text-hawk-orange mb-1">
+                Report Preview
+              </div>
+              <pre className="max-h-[400px] overflow-auto rounded-lg bg-hawk-bg/60 border border-hawk-border-subtle p-3 font-mono text-xs text-hawk-text2 whitespace-pre-wrap">
+                {ciReport.markdown}
+              </pre>
             </div>
           </div>
         </div>
@@ -790,13 +964,26 @@ export function SessionDetailPage() {
               <XAxis dataKey="idx" tick={{ fontSize: 10, fill: '#5A5A6E' }} />
               <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#5A5A6E' }} />
               <Tooltip
-                contentStyle={{ background: '#111117', border: '1px solid #242430', borderRadius: 8, fontSize: 12, fontFamily: 'monospace' }}
+                contentStyle={{
+                  background: '#111117',
+                  border: '1px solid #242430',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontFamily: 'monospace',
+                }}
                 formatter={(value: number) => [`${value}/100`, 'Score']}
               />
               <ReferenceArea y1={0} y2={40} fill="#ef4444" fillOpacity={0.06} />
               <ReferenceArea y1={40} y2={70} fill="#f0a830" fillOpacity={0.06} />
               <ReferenceArea y1={70} y2={100} fill="#22c55e" fillOpacity={0.06} />
-              <Line type="monotone" dataKey="score" stroke="#ff5f1f" strokeWidth={2} dot={{ fill: '#ff5f1f', r: 3 }} activeDot={{ r: 5 }} />
+              <Line
+                type="monotone"
+                dataKey="score"
+                stroke="#ff5f1f"
+                strokeWidth={2}
+                dot={{ fill: '#ff5f1f', r: 3 }}
+                activeDot={{ r: 5 }}
+              />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -808,7 +995,10 @@ export function SessionDetailPage() {
           {/* Cost Breakdown */}
           <CostBreakdown events={visibleEvents} />
           {/* Files Changed */}
-          <FilesChanged events={visibleEvents} onToggle={(id) => setExpandedEvent(expandedEvent === id ? null : id)} />
+          <FilesChanged
+            events={visibleEvents}
+            onToggle={(id) => setExpandedEvent(expandedEvent === id ? null : id)}
+          />
         </div>
       )}
 
@@ -834,7 +1024,7 @@ export function SessionDetailPage() {
               placeholder="Search events..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="flex-1 rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text placeholder-hawk-text3 outline-none focus:border-hawk-orange/50 transition-colors"
+              className="flex-1 rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text placeholder-hawk-text3 outline-hidden focus:border-hawk-orange/50 transition-colors"
             />
             {/* Type filter badges */}
             <div className="flex items-center gap-1 overflow-x-auto scrollbar-hide">
@@ -842,7 +1032,7 @@ export function SessionDetailPage() {
                 <button
                   key={type}
                   onClick={() => setTypeFilter(typeFilter === type ? null : type)}
-                  className={`flex items-center gap-1 rounded px-1.5 py-1 transition-all ${
+                  className={`flex items-center gap-1 rounded-sm px-1.5 py-1 transition-all ${
                     typeFilter === type ? 'ring-1 ring-hawk-orange' : 'opacity-60 hover:opacity-100'
                   }`}
                 >
@@ -858,7 +1048,9 @@ export function SessionDetailPage() {
         {filteredEvents.length === 0 ? (
           <div className="px-5 py-8 text-center text-hawk-text3 text-sm">
             {events.length === 0
-              ? (isRecording ? 'Waiting for events...' : 'No events recorded.')
+              ? isRecording
+                ? 'Waiting for events...'
+                : 'No events recorded.'
               : 'No events match your filter.'}
           </div>
         ) : (

@@ -203,7 +203,11 @@ export function validatePolicy(policy: PolicyFile): PolicyValidationError[] {
   const errors: PolicyValidationError[] = [];
 
   if (policy.version !== '1') {
-    errors.push({ rule: '(root)', field: 'version', message: `Unsupported version "${policy.version}", expected "1"` });
+    errors.push({
+      rule: '(root)',
+      field: 'version',
+      message: `Unsupported version "${policy.version}", expected "1"`,
+    });
   }
 
   if (!policy.name || typeof policy.name !== 'string') {
@@ -228,11 +232,19 @@ export function validatePolicy(policy: PolicyFile): PolicyValidationError[] {
     names.add(rule.name);
 
     if (!VALID_TYPES.has(rule.type)) {
-      errors.push({ rule: ruleId, field: 'type', message: `Invalid type "${rule.type}". Valid: ${[...VALID_TYPES].join(', ')}` });
+      errors.push({
+        rule: ruleId,
+        field: 'type',
+        message: `Invalid type "${rule.type}". Valid: ${[...VALID_TYPES].join(', ')}`,
+      });
     }
 
     if (!VALID_ACTIONS.has(rule.action)) {
-      errors.push({ rule: ruleId, field: 'action', message: `Invalid action "${rule.action}". Valid: warn, block` });
+      errors.push({
+        rule: ruleId,
+        field: 'action',
+        message: `Invalid action "${rule.action}". Valid: warn, block`,
+      });
     }
 
     if (!rule.config || typeof rule.config !== 'object') {
@@ -243,49 +255,82 @@ export function validatePolicy(policy: PolicyFile): PolicyValidationError[] {
     // Type-specific validation
     if (rule.type === 'file_protect') {
       if (!Array.isArray(rule.config.paths) || rule.config.paths.length === 0) {
-        errors.push({ rule: ruleId, field: 'config.paths', message: 'file_protect requires a non-empty paths array' });
+        errors.push({
+          rule: ruleId,
+          field: 'config.paths',
+          message: 'file_protect requires a non-empty paths array',
+        });
       }
     }
 
     if (rule.type === 'command_block') {
       if (!Array.isArray(rule.config.patterns) || rule.config.patterns.length === 0) {
-        errors.push({ rule: ruleId, field: 'config.patterns', message: 'command_block requires a non-empty patterns array' });
+        errors.push({
+          rule: ruleId,
+          field: 'config.patterns',
+          message: 'command_block requires a non-empty patterns array',
+        });
       }
     }
 
     if (rule.type === 'cost_limit') {
       if (typeof rule.config.maxUsdPerSession !== 'number' || rule.config.maxUsdPerSession <= 0) {
-        errors.push({ rule: ruleId, field: 'config.maxUsdPerSession', message: 'cost_limit requires a positive maxUsdPerSession' });
+        errors.push({
+          rule: ruleId,
+          field: 'config.maxUsdPerSession',
+          message: 'cost_limit requires a positive maxUsdPerSession',
+        });
       }
     }
 
     if (rule.type === 'directory_scope') {
       const has = Array.isArray(rule.config.allowedDirs) || Array.isArray(rule.config.blockedDirs);
       if (!has) {
-        errors.push({ rule: ruleId, field: 'config', message: 'directory_scope requires allowedDirs or blockedDirs' });
+        errors.push({
+          rule: ruleId,
+          field: 'config',
+          message: 'directory_scope requires allowedDirs or blockedDirs',
+        });
       }
     }
 
     if (rule.type === 'network_lock') {
-      const has = Array.isArray(rule.config.allowedHosts) || Array.isArray(rule.config.blockedHosts);
+      const has =
+        Array.isArray(rule.config.allowedHosts) || Array.isArray(rule.config.blockedHosts);
       if (!has) {
-        errors.push({ rule: ruleId, field: 'config', message: 'network_lock requires allowedHosts or blockedHosts' });
+        errors.push({
+          rule: ruleId,
+          field: 'config',
+          message: 'network_lock requires allowedHosts or blockedHosts',
+        });
       }
     }
 
     if (rule.type === 'review_gate') {
       if (!Array.isArray(rule.config.patterns) || rule.config.patterns.length === 0) {
-        errors.push({ rule: ruleId, field: 'config.patterns', message: 'review_gate requires a non-empty patterns array' });
+        errors.push({
+          rule: ruleId,
+          field: 'config.patterns',
+          message: 'review_gate requires a non-empty patterns array',
+        });
       }
     }
 
     if (rule.type === 'impact_threshold') {
       const validLevels = new Set(['low', 'medium', 'high', 'critical']);
       if (rule.config.blockAbove && !validLevels.has(rule.config.blockAbove as string)) {
-        errors.push({ rule: ruleId, field: 'config.blockAbove', message: `Invalid level. Valid: ${[...validLevels].join(', ')}` });
+        errors.push({
+          rule: ruleId,
+          field: 'config.blockAbove',
+          message: `Invalid level. Valid: ${[...validLevels].join(', ')}`,
+        });
       }
       if (rule.config.warnAbove && !validLevels.has(rule.config.warnAbove as string)) {
-        errors.push({ rule: ruleId, field: 'config.warnAbove', message: `Invalid level. Valid: ${[...validLevels].join(', ')}` });
+        errors.push({
+          rule: ruleId,
+          field: 'config.warnAbove',
+          message: `Invalid level. Valid: ${[...validLevels].join(', ')}`,
+        });
       }
     }
   }

@@ -118,10 +118,7 @@ export function scoreConflict(conflict: FileConflict): number {
  * Suggest a merge order that minimizes conflicts.
  * Agents with fewer conflicts should merge first.
  */
-export function suggestMergeOrder(
-  agents: SwarmAgent[],
-  conflicts: FileConflict[],
-): string[] {
+export function suggestMergeOrder(agents: SwarmAgent[], conflicts: FileConflict[]): string[] {
   const conflictCount = new Map<string, number>();
 
   for (const agent of agents) {

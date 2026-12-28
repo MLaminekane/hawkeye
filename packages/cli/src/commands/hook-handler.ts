@@ -14,52 +14,113 @@
 import { Command } from 'commander';
 import { join, extname } from 'node:path';
 import { execSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, unlinkSync, openSync, readSync, fstatSync, closeSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  statSync,
+  unlinkSync,
+  openSync,
+  readSync,
+  fstatSync,
+  closeSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
-import { Storage, scoreHeuristic, slidingDriftScore, scanContent, evaluateAndCorrect, buildCorrectionHint, getDefaultAutocorrectConfig, isInstallCommand, detectPackageManager, runAudit, postCommandEgressScan, loadIocDatabase, matchDomain, scanPackages, parseInstallCommand } from '@mklamine/hawkeye-core';
-import type { TraceEvent, EventType, DriftFlag, AutocorrectConfig, AutocorrectContext, CorrectionRecord, VulnSeverity } from '@mklamine/hawkeye-core';
+import {
+  Storage,
+  scoreHeuristic,
+  slidingDriftScore,
+  scanContent,
+  evaluateAndCorrect,
+  buildCorrectionHint,
+  getDefaultAutocorrectConfig,
+  isInstallCommand,
+  detectPackageManager,
+  runAudit,
+  postCommandEgressScan,
+  loadIocDatabase,
+  matchDomain,
+  scanPackages,
+  parseInstallCommand,
+} from '@mklamine/hawkeye-core';
+import type {
+  TraceEvent,
+  EventType,
+  DriftFlag,
+  AutocorrectConfig,
+  AutocorrectContext,
+  CorrectionRecord,
+  VulnSeverity,
+} from '@mklamine/hawkeye-core';
 import { getDeveloperName } from '../config.js';
-import { analyzeImpact, formatImpactPreview, shouldBlockAction, shouldWarnAction } from '../impact.js';
+import {
+  analyzeImpact,
+  formatImpactPreview,
+  shouldBlockAction,
+  shouldWarnAction,
+} from '../impact.js';
 import type { ImpactPreview } from '../impact.js';
 import { loadPolicy, policyToGuardrailConfig } from '../policy.js';
 
 // ── Cost estimation ──
-// Claude Code primarily uses Claude models. Default to sonnet pricing.
-const DEFAULT_MODEL = 'claude-sonnet-4-6';
+// Used when neither the hook payload nor the transcript names a model.
+const DEFAULT_MODEL = DEFAULT_CLAUDE_MODEL;
 
 function getGitBranch(): string | undefined {
   try {
-    return execSync('git rev-parse --abbrev-ref HEAD', {
-      encoding: 'utf-8',
-      timeout: 3000,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }).trim() || undefined;
+    return (
+      execSync('git rev-parse --abbrev-ref HEAD', {
+        encoding: 'utf-8',
+        timeout: 3000,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      }).trim() || undefined
+    );
   } catch {
     return undefined;
   }
 }
-const COST_PER_1M: Record<string, { input: number; output: number }> = {
-  'claude-sonnet-4-6': { input: 3, output: 15 },
-  'claude-opus-4-6': { input: 5, output: 25 },
-  'claude-haiku-4-5': { input: 1, output: 5 },
-};
-
 function estimateTokens(text: string): number {
   // ~4 chars per token for English/code
   return Math.ceil((text?.length || 0) / 4);
 }
 
-function estimateLlmCost(
+interface MessageTokens {
+  input: number;
+  output: number;
+  cacheCreate?: number;
+  cacheRead?: number;
+}
+
+let costRegistry: LlmCostRegistry | undefined;
+
+function getCostRegistry(): LlmCostRegistry {
+  if (!costRegistry) {
+    try {
+      costRegistry = loadLlmCostRegistry();
+    } catch {
+      // An unreadable custom registry must not stop the hook from recording.
+      costRegistry = DEFAULT_LLM_COST_REGISTRY;
+    }
+  }
+  return costRegistry;
+}
+
+/** Cost of one API response, cache rates included. Unknown models use the default's rates. */
+export function estimateMessageCost(
   model: string,
-  inputTokens: number,
-  outputTokens: number,
+  { input, output, cacheCreate = 0, cacheRead = 0 }: MessageTokens,
 ): number {
-  const costs =
-    COST_PER_1M[model] ||
-    Object.entries(COST_PER_1M).find(([k]) => model.startsWith(k))?.[1] ||
-    COST_PER_1M[DEFAULT_MODEL];
-  return (inputTokens * costs.input + outputTokens * costs.output) / 1_000_000;
+  const registry = getCostRegistry();
+  return estimateCostBreakdown({
+    model: resolveModelPricing(model, registry) ? model : DEFAULT_MODEL,
+    inputTokens: input + cacheCreate + cacheRead,
+    outputTokens: output,
+    cacheCreationInputTokens: cacheCreate,
+    cacheReadInputTokens: cacheRead,
+    registry,
+  }).totalUsd;
 }
 
 // ── Claude Code JSONL reader — real token usage ──
@@ -69,6 +130,7 @@ interface ClaudeCodeUsageResult {
   outputTokens: number;
   cacheCreateTokens: number;
   cacheReadTokens: number;
+  costUsd: number;
   model: string;
   messageId: string | null;
   newOffset: number;
@@ -84,15 +146,22 @@ interface ClaudeCodeUsageResult {
  * the last read plus the latest assistant message ID (to deduplicate
  * multi-tool responses from a single API call).
  */
-function readClaudeCodeUsage(
+export function readClaudeCodeUsage(
   claudeSessionId: string,
   fromOffset: number,
+  transcriptPath?: string,
 ): ClaudeCodeUsageResult | null {
-  const cwd = process.cwd();
+  // Hooks receive the transcript path; rebuild it only when it is missing.
   // Claude Code encodes the project path by replacing / with -
-  const encodedCwd = cwd.replace(/\//g, '-');
-  const projectDir = join(homedir(), '.claude', 'projects', encodedCwd);
-  const jsonlPath = join(projectDir, `${claudeSessionId}.jsonl`);
+  const jsonlPath =
+    transcriptPath ||
+    join(
+      homedir(),
+      '.claude',
+      'projects',
+      process.cwd().replace(/\//g, '-'),
+      `${claudeSessionId}.jsonl`,
+    );
 
   if (!existsSync(jsonlPath)) return null;
 
@@ -149,7 +218,10 @@ function readClaudeCodeUsage(
     let totalOutput = 0;
     let totalCacheCreate = 0;
     let totalCacheRead = 0;
+    let costUsd = 0;
     for (const v of byMsgId.values()) {
+      // Price each response on its own: models can differ, and long-context rates are per request.
+      costUsd += estimateMessageCost(v.model, v);
       totalInput += v.input;
       totalOutput += v.output;
       totalCacheCreate += v.cacheCreate;
@@ -161,6 +233,7 @@ function readClaudeCodeUsage(
       outputTokens: totalOutput,
       cacheCreateTokens: totalCacheCreate,
       cacheReadTokens: totalCacheRead,
+      costUsd,
       model,
       messageId: lastMsgId,
       newOffset: stats.size,
@@ -168,33 +241,6 @@ function readClaudeCodeUsage(
   } catch {
     return null;
   }
-}
-
-/**
- * Compute accurate cost including Anthropic cache pricing:
- * - Regular input tokens: full input rate
- * - Cache write tokens: 1.25x input rate
- * - Cache read tokens: 0.1x input rate
- * - Output tokens: full output rate
- */
-function computeRealCost(
-  model: string,
-  inputTokens: number,
-  outputTokens: number,
-  cacheCreateTokens: number,
-  cacheReadTokens: number,
-): number {
-  const costs =
-    COST_PER_1M[model] ||
-    Object.entries(COST_PER_1M).find(([k]) => model.startsWith(k))?.[1] ||
-    COST_PER_1M[DEFAULT_MODEL];
-  return (
-    (inputTokens * costs.input +
-      cacheCreateTokens * costs.input * 1.25 +
-      cacheReadTokens * costs.input * 0.1 +
-      outputTokens * costs.output) /
-    1_000_000
-  );
 }
 
 // ── File utilities ──
@@ -282,12 +328,33 @@ interface GuardrailConfig {
 
 function loadGuardrailConfig(): GuardrailConfig {
   const defaults: GuardrailConfig = {
-    protectedFiles: ['.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', 'id_rsa', 'id_ed25519', '*.credentials', '*.secret'],
+    protectedFiles: [
+      '.env',
+      '.env.*',
+      '*.pem',
+      '*.key',
+      '*.p12',
+      '*.pfx',
+      'id_rsa',
+      'id_ed25519',
+      '*.credentials',
+      '*.secret',
+    ],
     dangerousCommands: [
-      'rm -rf /', 'rm -rf ~', 'rm -rf .', 'sudo rm',
-      'DROP TABLE', 'DROP DATABASE', 'TRUNCATE TABLE',
-      'curl * | bash', 'curl * | sh', 'wget * | bash', 'wget * | sh',
-      'chmod 777', 'mkfs*', 'dd if=*of=/dev/*',
+      'rm -rf /',
+      'rm -rf ~',
+      'rm -rf .',
+      'sudo rm',
+      'DROP TABLE',
+      'DROP DATABASE',
+      'TRUNCATE TABLE',
+      'curl * | bash',
+      'curl * | sh',
+      'wget * | bash',
+      'wget * | sh',
+      'chmod 777',
+      'mkfs*',
+      'dd if=*of=/dev/*',
       '> /dev/sda',
     ],
     blockedDirs: ['/etc', '/usr', '/var', '/sys', '/boot', '~/.ssh', '~/.gnupg', '~/.aws'],
@@ -319,7 +386,10 @@ function loadGuardrailConfig(): GuardrailConfig {
         }
         if (rule.type === 'command_block' && rule.config?.patterns?.length) {
           for (const p of rule.config.patterns) {
-            try { new RegExp(p); cmdPatterns.push(p); } catch {
+            try {
+              new RegExp(p);
+              cmdPatterns.push(p);
+            } catch {
               process.stderr.write(`hawkeye: invalid command_block regex skipped: ${p}\n`);
             }
           }
@@ -329,7 +399,10 @@ function loadGuardrailConfig(): GuardrailConfig {
         }
         if (rule.type === 'review_gate' && rule.config?.patterns?.length) {
           for (const p of rule.config.patterns) {
-            try { new RegExp(p); reviewPatterns.push(p); } catch {
+            try {
+              new RegExp(p);
+              reviewPatterns.push(p);
+            } catch {
               process.stderr.write(`hawkeye: invalid review_gate regex skipped: ${p}\n`);
             }
           }
@@ -346,7 +419,12 @@ function loadGuardrailConfig(): GuardrailConfig {
           defaults.contentGuardrails.piiFilter = {
             enabled: true,
             action: rule.action || 'warn',
-            categories: (rule.config.categories as string[]) || ['ssn', 'credit_card', 'api_key', 'private_key'],
+            categories: (rule.config.categories as string[]) || [
+              'ssn',
+              'credit_card',
+              'api_key',
+              'private_key',
+            ],
             scope: (rule.config.scope as string) || 'both',
           };
         }
@@ -362,7 +440,12 @@ function loadGuardrailConfig(): GuardrailConfig {
             enabled: true,
             action: rule.action || 'block',
             blockSeverity: (rule.config.blockSeverity as VulnSeverity) || 'critical',
-            packageManagers: (rule.config.packageManagers as string[]) || ['npm', 'pnpm', 'yarn', 'bun'],
+            packageManagers: (rule.config.packageManagers as string[]) || [
+              'npm',
+              'pnpm',
+              'yarn',
+              'bun',
+            ],
           };
         }
         if (rule.type === 'egress_monitor' && rule.config) {
@@ -507,7 +590,9 @@ function loadSessions(): Record<string, HookSession> {
     } catch {
       if (attempt === 0) {
         const wait = Date.now() + 50;
-        while (Date.now() < wait) { /* spin */ }
+        while (Date.now() < wait) {
+          /* spin */
+        }
       }
     }
   }
@@ -529,7 +614,9 @@ function saveSessions(sessions: Record<string, HookSession>): void {
     } catch {
       if (Date.now() > deadline) {
         // Stale lock — force remove and retry once
-        try { unlinkSync(lockFile); } catch {}
+        try {
+          unlinkSync(lockFile);
+        } catch {}
         try {
           writeFileSync(lockFile, String(process.pid), { flag: 'wx' });
           break;
@@ -540,14 +627,18 @@ function saveSessions(sessions: Record<string, HookSession>): void {
       }
       // Busy wait 10ms
       const wait = Date.now() + 10;
-      while (Date.now() < wait) { /* spin */ }
+      while (Date.now() < wait) {
+        /* spin */
+      }
     }
   }
 
   try {
     writeFileSync(file, JSON.stringify(sessions, null, 2));
   } finally {
-    try { unlinkSync(lockFile); } catch {}
+    try {
+      unlinkSync(lockFile);
+    } catch {}
   }
 }
 
@@ -679,10 +770,7 @@ function updateSessionTracking(
 // ── Guardrail checks ──
 
 function matchesGlob(filePath: string, pattern: string): boolean {
-  const regex = pattern
-    .replace(/\./g, '\\.')
-    .replace(/\*/g, '.*')
-    .replace(/\?/g, '.');
+  const regex = pattern.replace(/\./g, '\\.').replace(/\*/g, '.*').replace(/\?/g, '.');
   return new RegExp(`(^|/)${regex}$`).test(filePath);
 }
 
@@ -728,9 +816,7 @@ function checkDangerousCommand(
 
   for (const pattern of config.dangerousCommands) {
     // Convert wildcard pattern to regex: * → .* , escape regex-special chars
-    const escaped = pattern
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-      .replace(/\*/g, '.*');
+    const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
     if (new RegExp(escaped, 'i').test(cmd)) {
       return `Command matches dangerous pattern: "${pattern}"`;
     }
@@ -752,7 +838,11 @@ function checkDirectoryScope(
     const home = process.env.HOME || '/root';
     for (const dir of config.blockedDirs) {
       const expanded = dir.replace('~', home);
-      if (cmd.includes(expanded) || cmd.includes(dir) || cmd.includes(expanded.replace(home, '~'))) {
+      if (
+        cmd.includes(expanded) ||
+        cmd.includes(dir) ||
+        cmd.includes(expanded.replace(home, '~'))
+      ) {
         return `Command accesses blocked directory: ${dir}`;
       }
     }
@@ -1054,11 +1144,18 @@ function checkContentGuardrails(
 
 const EXFILTRATION_PATTERNS: Array<{ name: string; pattern: RegExp }> = [
   // curl/wget POST with data flag sending to external host
-  { name: 'curl_post_data', pattern: /\bcurl\b.*(?:-d\b|--data\b|--data-raw\b|--data-binary\b|--upload-file\b).*(?:https?:\/\/)/i },
+  {
+    name: 'curl_post_data',
+    pattern:
+      /\bcurl\b.*(?:-d\b|--data\b|--data-raw\b|--data-binary\b|--upload-file\b).*(?:https?:\/\/)/i,
+  },
   // curl with file upload (@file or < file)
   { name: 'curl_file_upload', pattern: /\bcurl\b.*(?:@\S+|<\s*\S+).*(?:https?:\/\/)/i },
   // piping file content to curl/wget
-  { name: 'pipe_to_curl', pattern: /\b(?:cat|base64|tar|gzip|zip)\b.*\|.*\b(?:curl|wget|nc|ncat)\b/i },
+  {
+    name: 'pipe_to_curl',
+    pattern: /\b(?:cat|base64|tar|gzip|zip)\b.*\|.*\b(?:curl|wget|nc|ncat)\b/i,
+  },
   // base64 encoding then sending (common exfil technique)
   { name: 'base64_exfil', pattern: /\bbase64\b.*\|.*\b(?:curl|wget|nc)\b/i },
   // tar/zip then send
@@ -1070,7 +1167,11 @@ const EXFILTRATION_PATTERNS: Array<{ name: string; pattern: RegExp }> = [
   // posting environment variables (often contain secrets)
   { name: 'env_exfil', pattern: /\b(?:env|printenv|set)\b.*\|.*\b(?:curl|wget|nc)\b/i },
   // reading source files and encoding them
-  { name: 'source_encode', pattern: /\b(?:cat|head|tail)\b.*\.(?:ts|js|py|go|rs|java|rb|php|env|key|pem)\b.*\|.*\b(?:base64|xxd|od)\b/i },
+  {
+    name: 'source_encode',
+    pattern:
+      /\b(?:cat|head|tail)\b.*\.(?:ts|js|py|go|rs|java|rb|php|env|key|pem)\b.*\|.*\b(?:base64|xxd|od)\b/i,
+  },
 ];
 
 function detectExfiltration(command: string): string | null {
@@ -1081,7 +1182,10 @@ function detectExfiltration(command: string): string | null {
   }
 
   // Detect reading sensitive files and sending to external URLs in same command
-  const readsSensitiveFile = /\b(?:cat|less|head|tail|xxd)\b.*(?:\.env|\.key|\.pem|id_rsa|credentials|\.secret|\.aws)/i.test(command);
+  const readsSensitiveFile =
+    /\b(?:cat|less|head|tail|xxd)\b.*(?:\.env|\.key|\.pem|id_rsa|credentials|\.secret|\.aws)/i.test(
+      command,
+    );
   const sendsExternal = /\b(?:curl|wget|nc|ncat|scp|rsync)\b/i.test(command);
   if (readsSensitiveFile && sendsExternal) {
     return 'Potential secret exfiltration: command reads sensitive files and uses a network tool';
@@ -1092,30 +1196,33 @@ function detectExfiltration(command: string): string | null {
 
 // ── Git push content inspection ──
 
-function checkGitPushContent(
-  toolName: string,
-  toolInput: Record<string, unknown>,
-): string | null {
+function checkGitPushContent(toolName: string, toolInput: Record<string, unknown>): string | null {
   if (toolName !== 'Bash') return null;
   const cmd = String(toolInput.command || '');
   if (!/\bgit\s+push\b/.test(cmd)) return null;
 
   try {
     // Get the diff of unpushed commits
-    const diff = execSync('git diff @{push}..HEAD --stat --diff-filter=ACMR 2>/dev/null || git diff origin/HEAD..HEAD --stat --diff-filter=ACMR 2>/dev/null || echo ""', {
-      encoding: 'utf-8',
-      timeout: 5000,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }).trim();
+    const diff = execSync(
+      'git diff @{push}..HEAD --stat --diff-filter=ACMR 2>/dev/null || git diff origin/HEAD..HEAD --stat --diff-filter=ACMR 2>/dev/null || echo ""',
+      {
+        encoding: 'utf-8',
+        timeout: 5000,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      },
+    ).trim();
 
     if (!diff) return null;
 
     // Get actual diff content for inspection (limit to 50KB)
-    const diffContent = execSync('git diff @{push}..HEAD --diff-filter=ACMR 2>/dev/null || git diff origin/HEAD..HEAD --diff-filter=ACMR 2>/dev/null || echo ""', {
-      encoding: 'utf-8',
-      timeout: 10000,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }).slice(0, 50000);
+    const diffContent = execSync(
+      'git diff @{push}..HEAD --diff-filter=ACMR 2>/dev/null || git diff origin/HEAD..HEAD --diff-filter=ACMR 2>/dev/null || echo ""',
+      {
+        encoding: 'utf-8',
+        timeout: 10000,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      },
+    ).slice(0, 50000);
 
     if (!diffContent) return null;
 
@@ -1125,14 +1232,19 @@ function checkGitPushContent(
     const secretPatterns: Array<{ name: string; pattern: RegExp }> = [
       { name: 'AWS key', pattern: /AKIA[A-Z0-9]{16}/ },
       { name: 'private key', pattern: /-----BEGIN (?:RSA |EC |DSA )?PRIVATE KEY-----/ },
-      { name: 'API key (generic)', pattern: /(?:api[_-]?key|apikey|secret[_-]?key)\s*[:=]\s*['"][a-zA-Z0-9_\-]{20,}['"]/i },
+      {
+        name: 'API key (generic)',
+        pattern: /(?:api[_-]?key|apikey|secret[_-]?key)\s*[:=]\s*['"][a-zA-Z0-9_\-]{20,}['"]/i,
+      },
       { name: 'GitHub token', pattern: /ghp_[a-zA-Z0-9]{36}/ },
       { name: 'Slack token', pattern: /xox[bprs]-[a-zA-Z0-9-]+/ },
       { name: 'JWT', pattern: /eyJ[a-zA-Z0-9_-]+\.eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/ },
     ];
 
     // Only check added lines (lines starting with +)
-    const addedLines = diffContent.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++'));
+    const addedLines = diffContent
+      .split('\n')
+      .filter((l) => l.startsWith('+') && !l.startsWith('+++'));
     const addedContent = addedLines.join('\n');
 
     for (const { name, pattern } of secretPatterns) {
@@ -1143,12 +1255,30 @@ function checkGitPushContent(
 
     // Check for suspicious code patterns in added lines
     const suspiciousPatterns: Array<{ name: string; pattern: RegExp }> = [
-      { name: 'eval/exec injection', pattern: /\beval\s*\(\s*(?:atob|Buffer\.from|decodeURIComponent)\b/i },
-      { name: 'obfuscated code', pattern: /\\x[0-9a-f]{2}\\x[0-9a-f]{2}\\x[0-9a-f]{2}\\x[0-9a-f]{2}/i },
-      { name: 'hardcoded C2-style IP', pattern: /['"]https?:\/\/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?::\d+)?\/[a-z]/i },
-      { name: 'reverse shell', pattern: /\b(?:nc|ncat|bash)\b.*(?:-e\s*\/bin\/(?:sh|bash)|\/dev\/tcp\/)/i },
-      { name: 'environment variable theft', pattern: /process\.env\b.*(?:fetch|axios|http|request)\b/i },
-      { name: 'suspicious postinstall', pattern: /"(?:pre|post)install"\s*:\s*".*(?:curl|wget|node\s+-e|eval)/i },
+      {
+        name: 'eval/exec injection',
+        pattern: /\beval\s*\(\s*(?:atob|Buffer\.from|decodeURIComponent)\b/i,
+      },
+      {
+        name: 'obfuscated code',
+        pattern: /\\x[0-9a-f]{2}\\x[0-9a-f]{2}\\x[0-9a-f]{2}\\x[0-9a-f]{2}/i,
+      },
+      {
+        name: 'hardcoded C2-style IP',
+        pattern: /['"]https?:\/\/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?::\d+)?\/[a-z]/i,
+      },
+      {
+        name: 'reverse shell',
+        pattern: /\b(?:nc|ncat|bash)\b.*(?:-e\s*\/bin\/(?:sh|bash)|\/dev\/tcp\/)/i,
+      },
+      {
+        name: 'environment variable theft',
+        pattern: /process\.env\b.*(?:fetch|axios|http|request)\b/i,
+      },
+      {
+        name: 'suspicious postinstall',
+        pattern: /"(?:pre|post)install"\s*:\s*".*(?:curl|wget|node\s+-e|eval)/i,
+      },
     ];
 
     for (const { name, pattern } of suspiciousPatterns) {
@@ -1188,7 +1318,11 @@ function detectGitCommand(command: string): { type: EventType; operation: string
   return null;
 }
 
-function parseGitOutput(operation: string, command: string, output: string): Record<string, unknown> {
+function parseGitOutput(
+  operation: string,
+  command: string,
+  output: string,
+): Record<string, unknown> {
   const data: Record<string, unknown> = { operation };
 
   if (operation === 'commit') {
@@ -1199,7 +1333,9 @@ function parseGitOutput(operation: string, command: string, output: string): Rec
     const msgMatch = command.match(/-m\s+["']([^"']+)["']/);
     if (msgMatch) data.message = msgMatch[1];
     // Extract stats: "3 files changed, 10 insertions(+), 5 deletions(-)"
-    const statsMatch = output.match(/(\d+)\s+files?\s+changed(?:,\s+(\d+)\s+insertions?)?(?:.*?(\d+)\s+deletions?)?/);
+    const statsMatch = output.match(
+      /(\d+)\s+files?\s+changed(?:,\s+(\d+)\s+insertions?)?(?:.*?(\d+)\s+deletions?)?/,
+    );
     if (statsMatch) {
       data.filesChanged = parseInt(statsMatch[1]) || 0;
       data.linesAdded = parseInt(statsMatch[2]) || 0;
@@ -1207,8 +1343,9 @@ function parseGitOutput(operation: string, command: string, output: string): Rec
     }
   } else if (operation === 'checkout') {
     // Extract branch from "Switched to branch 'foo'" or from command
-    const branchMatch = output.match(/Switched to (?:a new )?branch '([^']+)'/) ||
-                        command.match(/(?:checkout|switch)\s+(?:-[bB]\s+)?(\S+)/);
+    const branchMatch =
+      output.match(/Switched to (?:a new )?branch '([^']+)'/) ||
+      command.match(/(?:checkout|switch)\s+(?:-[bB]\s+)?(\S+)/);
     if (branchMatch) data.branch = branchMatch[1];
   } else if (operation === 'push') {
     const remoteMatch = command.match(/push\s+(\S+)(?:\s+(\S+))?/);
@@ -1276,9 +1413,7 @@ function buildEventData(
         // Heuristic: if output contains error indicators without explicit exit code
         if (
           exitCode === undefined &&
-          /\b(?:error|failed|ENOENT|Permission denied|command not found)\b/i.test(
-            toolOutput,
-          )
+          /\b(?:error|failed|ENOENT|Permission denied|command not found)\b/i.test(toolOutput)
         ) {
           exitCode = 1;
         }
@@ -1403,7 +1538,10 @@ function runDriftCheck(
 
 // ── Autocorrect helpers ──
 
-function computeErrorPatterns(storage: Storage, sessionId: string): Array<{ pattern: string; count: number }> {
+function computeErrorPatterns(
+  storage: Storage,
+  sessionId: string,
+): Array<{ pattern: string; count: number }> {
   try {
     const evts = storage.getEvents(sessionId, { limit: 100 });
     if (!evts.ok) return [];
@@ -1416,11 +1554,15 @@ function computeErrorPatterns(storage: Storage, sessionId: string): Array<{ patt
           .replace(/\d+/g, 'N')
           .replace(/'[^']*'/g, "'...'")
           .replace(/"[^"]*"/g, '"..."')
-          .trim().slice(0, 80).toLowerCase();
+          .trim()
+          .slice(0, 80)
+          .toLowerCase();
         map.set(msg, (map.get(msg) || 0) + 1);
       } catch {}
     }
-    return [...map.entries()].map(([pattern, count]) => ({ pattern, count })).sort((a, b) => b.count - a.count);
+    return [...map.entries()]
+      .map(([pattern, count]) => ({ pattern, count }))
+      .sort((a, b) => b.count - a.count);
   } catch {
     return [];
   }
@@ -1474,11 +1616,7 @@ async function readStdin(): Promise<string> {
 
 export const hookHandlerCommand = new Command('hook-handler')
   .description('Internal: Claude Code hook handler')
-  .option(
-    '--event <type>',
-    'Hook event type (PreToolUse, PostToolUse, Stop)',
-    'PostToolUse',
-  )
+  .option('--event <type>', 'Hook event type (PreToolUse, PostToolUse, Stop)', 'PostToolUse')
   .action(async (options) => {
     try {
       const input = await readStdin();
@@ -1491,7 +1629,9 @@ export const hookHandlerCommand = new Command('hook-handler')
       try {
         hookData = JSON.parse(input);
       } catch (parseErr) {
-        process.stderr.write(`hawkeye hook-handler: invalid JSON from stdin: ${String(parseErr)}\n`);
+        process.stderr.write(
+          `hawkeye hook-handler: invalid JSON from stdin: ${String(parseErr)}\n`,
+        );
         process.exit(0);
       }
       const claudeSessionId = hookData.session_id || 'unknown';
@@ -1511,10 +1651,7 @@ export const hookHandlerCommand = new Command('hook-handler')
         if (eventType === 'PreToolUse') {
           // ── Guardrail evaluation ──
           const toolName = hookData.tool_name || '';
-          const toolInput = (hookData.tool_input || {}) as Record<
-            string,
-            unknown
-          >;
+          const toolInput = (hookData.tool_input || {}) as Record<string, unknown>;
           const config = loadGuardrailConfig();
 
           const violations: string[] = [];
@@ -1562,11 +1699,7 @@ export const hookHandlerCommand = new Command('hook-handler')
             savePendingReviews(pending);
 
             // Record the review gate event
-            const session = getOrCreateSession(
-              claudeSessionId,
-              storage,
-              hookData.objective,
-            );
+            const session = getOrCreateSession(claudeSessionId, storage, hookData.objective);
             const seq = storage.getNextSequence(session.hawkeyeSessionId);
             const eventId = randomUUID();
 
@@ -1587,17 +1720,13 @@ export const hookHandlerCommand = new Command('hook-handler')
               costUsd: 0,
             });
 
-            storage.insertGuardrailViolation(
-              session.hawkeyeSessionId,
-              eventId,
-              {
-                ruleName: 'review_gate',
-                severity: 'block',
-                description: reviewCheck.message,
-                actionTaken: 'pending_review',
-                matchedPattern: reviewCheck.matchedPattern,
-              },
-            );
+            storage.insertGuardrailViolation(session.hawkeyeSessionId, eventId, {
+              ruleName: 'review_gate',
+              severity: 'block',
+              description: reviewCheck.message,
+              actionTaken: 'pending_review',
+              matchedPattern: reviewCheck.matchedPattern,
+            });
 
             // Output block reason and guidance to stderr
             process.stderr.write(
@@ -1620,11 +1749,7 @@ export const hookHandlerCommand = new Command('hook-handler')
 
           if (violations.length > 0) {
             // Record the guardrail block event
-            const session = getOrCreateSession(
-              claudeSessionId,
-              storage,
-              hookData.objective,
-            );
+            const session = getOrCreateSession(claudeSessionId, storage, hookData.objective);
             const seq = storage.getNextSequence(session.hawkeyeSessionId);
             const eventId = randomUUID();
 
@@ -1645,16 +1770,12 @@ export const hookHandlerCommand = new Command('hook-handler')
             });
 
             for (const desc of violations) {
-              storage.insertGuardrailViolation(
-                session.hawkeyeSessionId,
-                eventId,
-                {
-                  ruleName: 'hook_guardrail',
-                  severity: 'block',
-                  description: desc,
-                  actionTaken: 'blocked',
-                },
-              );
+              storage.insertGuardrailViolation(session.hawkeyeSessionId, eventId, {
+                ruleName: 'hook_guardrail',
+                severity: 'block',
+                description: desc,
+                actionTaken: 'blocked',
+              });
             }
 
             // Webhook notification for guardrail block
@@ -1687,13 +1808,19 @@ export const hookHandlerCommand = new Command('hook-handler')
             // Write impact data to a temp file so the dashboard can pick it up via WebSocket
             try {
               const impactFile = join(getHawkDir(), 'last-impact.json');
-              writeFileSync(impactFile, JSON.stringify({
-                timestamp: new Date().toISOString(),
-                sessionId: claudeSessionId,
-                toolName,
-                toolInput: { command: toolInput.command, file_path: toolInput.file_path || toolInput.path },
-                impact,
-              }));
+              writeFileSync(
+                impactFile,
+                JSON.stringify({
+                  timestamp: new Date().toISOString(),
+                  sessionId: claudeSessionId,
+                  toolName,
+                  toolInput: {
+                    command: toolInput.command,
+                    file_path: toolInput.file_path || toolInput.path,
+                  },
+                  impact,
+                }),
+              );
             } catch {}
 
             // Determine block threshold from policy (default: block critical)
@@ -1758,10 +1885,12 @@ export const hookHandlerCommand = new Command('hook-handler')
                 });
               }
 
-              process.stdout.write(JSON.stringify({
-                decision: 'block',
-                reason: `Hawkeye Impact Preview: ${impact.risk.toUpperCase()} risk — ${impact.summary}. ${impact.details.join('. ')}`,
-              }));
+              process.stdout.write(
+                JSON.stringify({
+                  decision: 'block',
+                  reason: `Hawkeye Impact Preview: ${impact.risk.toUpperCase()} risk — ${impact.summary}. ${impact.details.join('. ')}`,
+                }),
+              );
               storage.close();
               process.exit(2);
             }
@@ -1773,10 +1902,7 @@ export const hookHandlerCommand = new Command('hook-handler')
         } else if (eventType === 'PostToolUse') {
           // ── Record the completed action with full data ──
           const toolName = hookData.tool_name || '';
-          const toolInput = (hookData.tool_input || {}) as Record<
-            string,
-            unknown
-          >;
+          const toolInput = (hookData.tool_input || {}) as Record<string, unknown>;
           const toolOutput =
             typeof hookData.tool_output === 'string'
               ? hookData.tool_output
@@ -1784,11 +1910,7 @@ export const hookHandlerCommand = new Command('hook-handler')
                 ? JSON.stringify(hookData.tool_output)
                 : undefined;
 
-          const session = getOrCreateSession(
-            claudeSessionId,
-            storage,
-            hookData.objective,
-          );
+          const session = getOrCreateSession(claudeSessionId, storage, hookData.objective);
           const seq = storage.getNextSequence(session.hawkeyeSessionId);
           const type = mapToolToEventType(toolName, toolInput);
           const data = buildEventData(toolName, toolInput, toolOutput, type);
@@ -1797,10 +1919,7 @@ export const hookHandlerCommand = new Command('hook-handler')
           // ── LLM token & cost tracking ──
           // Read real token usage from Claude Code's JSONL conversation files.
           // Falls back to heuristic estimation if JSONL is unavailable.
-          const jsonlUsage = readClaudeCodeUsage(
-            claudeSessionId,
-            session.lastJsonlOffset || 0,
-          );
+          const jsonlUsage = readClaudeCodeUsage(claudeSessionId, session.lastJsonlOffset || 0);
 
           let inputTokens: number;
           let outputTokens: number;
@@ -1824,13 +1943,7 @@ export const hookHandlerCommand = new Command('hook-handler')
               outputTokens = jsonlUsage.outputTokens;
               cacheCreateTokens = jsonlUsage.cacheCreateTokens;
               cacheReadTokens = jsonlUsage.cacheReadTokens;
-              costUsd = computeRealCost(
-                jsonlUsage.model,
-                inputTokens,
-                outputTokens,
-                cacheCreateTokens,
-                cacheReadTokens,
-              );
+              costUsd = jsonlUsage.costUsd;
             }
             model = jsonlUsage.model;
             usageSource = 'real';
@@ -1844,25 +1957,24 @@ export const hookHandlerCommand = new Command('hook-handler')
             // Fallback: estimate from tool input/output sizes
             const inputText = JSON.stringify(toolInput);
             const outputText = toolOutput || '';
-            inputTokens =
-              hookData.input_tokens || estimateTokens(inputText) + 500;
-            outputTokens =
-              hookData.output_tokens || estimateTokens(outputText) + 50;
+            inputTokens = hookData.input_tokens || estimateTokens(inputText) + 500;
+            outputTokens = hookData.output_tokens || estimateTokens(outputText) + 50;
             model = hookData.model || session.model || DEFAULT_MODEL;
-            costUsd = estimateLlmCost(model, inputTokens, outputTokens);
+            costUsd = estimateMessageCost(model, { input: inputTokens, output: outputTokens });
             usageSource = 'estimated';
           }
 
-          // Insert the tool action event
+          // Insert the tool action event. The llm_call event below carries the cost:
+          // totals sum every event, so billing both would double them.
           storage.insertEvent({
             id: eventId,
             sessionId: session.hawkeyeSessionId,
             timestamp: new Date(),
             sequence: seq,
             type,
-            data: data as unknown as TraceEvent['data'],
+            data: { ...data, attributedCostUsd: costUsd } as unknown as TraceEvent['data'],
             durationMs: hookData.duration_ms || 0,
-            costUsd,
+            costUsd: 0,
           });
 
           // Insert an llm_call event to track token usage
@@ -1894,9 +2006,14 @@ export const hookHandlerCommand = new Command('hook-handler')
           // If a command failed (non-zero exit code), emit a separate error event
           if (type === 'command' && data.exitCode && data.exitCode !== 0) {
             const errSeq = storage.getNextSequence(session.hawkeyeSessionId);
-            const stderr = typeof data.stdout === 'string'
-              ? data.stdout.split('\n').filter((l: string) => /error|fail|denied|not found/i.test(l)).join('\n').slice(0, 2048)
-              : '';
+            const stderr =
+              typeof data.stdout === 'string'
+                ? data.stdout
+                    .split('\n')
+                    .filter((l: string) => /error|fail|denied|not found/i.test(l))
+                    .join('\n')
+                    .slice(0, 2048)
+                : '';
             storage.insertEvent({
               id: randomUUID(),
               sessionId: session.hawkeyeSessionId,
@@ -1917,27 +2034,18 @@ export const hookHandlerCommand = new Command('hook-handler')
 
           // ── Content guardrail scanning (PII + prompt injection) ──
           const guardConfig = loadGuardrailConfig();
-          const contentScan = checkContentGuardrails(
-            toolName,
-            toolInput,
-            toolOutput,
-            guardConfig,
-          );
+          const contentScan = checkContentGuardrails(toolName, toolInput, toolOutput, guardConfig);
 
           if (contentScan.piiWarnings.length > 0) {
             const piiAction = guardConfig.contentGuardrails.piiFilter?.action || 'warn';
             for (const warning of contentScan.piiWarnings) {
               process.stderr.write(`[hawkeye] PII filter (${piiAction}): ${warning}\n`);
-              storage.insertGuardrailViolation(
-                session.hawkeyeSessionId,
-                eventId,
-                {
-                  ruleName: 'pii_filter',
-                  severity: piiAction as 'warn' | 'block',
-                  description: warning,
-                  actionTaken: piiAction === 'block' ? 'blocked' : 'logged',
-                },
-              );
+              storage.insertGuardrailViolation(session.hawkeyeSessionId, eventId, {
+                ruleName: 'pii_filter',
+                severity: piiAction as 'warn' | 'block',
+                description: warning,
+                actionTaken: piiAction === 'block' ? 'blocked' : 'logged',
+              });
             }
           }
 
@@ -1945,16 +2053,12 @@ export const hookHandlerCommand = new Command('hook-handler')
             const shieldAction = guardConfig.contentGuardrails.promptShield?.action || 'warn';
             for (const warning of contentScan.injectionWarnings) {
               process.stderr.write(`[hawkeye] Prompt shield (${shieldAction}): ${warning}\n`);
-              storage.insertGuardrailViolation(
-                session.hawkeyeSessionId,
-                eventId,
-                {
-                  ruleName: 'prompt_shield',
-                  severity: shieldAction as 'warn' | 'block',
-                  description: warning,
-                  actionTaken: shieldAction === 'block' ? 'blocked' : 'logged',
-                },
-              );
+              storage.insertGuardrailViolation(session.hawkeyeSessionId, eventId, {
+                ruleName: 'prompt_shield',
+                severity: shieldAction as 'warn' | 'block',
+                description: warning,
+                actionTaken: shieldAction === 'block' ? 'blocked' : 'logged',
+              });
             }
           }
 
@@ -1962,16 +2066,12 @@ export const hookHandlerCommand = new Command('hook-handler')
           if (contentScan.exfiltrationWarnings.length > 0) {
             for (const warning of contentScan.exfiltrationWarnings) {
               process.stderr.write(`[hawkeye] Exfiltration alert: ${warning}\n`);
-              storage.insertGuardrailViolation(
-                session.hawkeyeSessionId,
-                eventId,
-                {
-                  ruleName: 'exfiltration_detect',
-                  severity: 'block',
-                  description: warning,
-                  actionTaken: 'logged',
-                },
-              );
+              storage.insertGuardrailViolation(session.hawkeyeSessionId, eventId, {
+                ruleName: 'exfiltration_detect',
+                severity: 'block',
+                description: warning,
+                actionTaken: 'logged',
+              });
             }
             // Webhook notification
             if (guardConfig.webhooks.length > 0) {
@@ -1988,9 +2088,15 @@ export const hookHandlerCommand = new Command('hook-handler')
           if (toolName === 'Bash') {
             const cmd = String(toolInput.command || '');
             // Only scan after commands that might spawn network-active processes
-            if (/\b(npm|pnpm|yarn|bun|curl|wget|pip|cargo|go get|docker)\b/.test(cmd) && guardConfig.egressMonitor) {
+            if (
+              /\b(npm|pnpm|yarn|bun|curl|wget|pip|cargo|go get|docker)\b/.test(cmd) &&
+              guardConfig.egressMonitor
+            ) {
               try {
-                const egressScan = postCommandEgressScan(undefined, guardConfig.egressMonitor.allowedHosts);
+                const egressScan = postCommandEgressScan(
+                  undefined,
+                  guardConfig.egressMonitor.allowedHosts,
+                );
 
                 // Cross-reference suspicious connections with IOC domain database
                 const iocDb = loadIocDatabase();
@@ -2006,14 +2112,18 @@ export const hookHandlerCommand = new Command('hook-handler')
 
                 if (egressScan.suspicious.length > 0) {
                   const egressAction = guardConfig.egressMonitor.action || 'warn';
-                  process.stderr.write(`[hawkeye] Egress monitor (${egressAction}): ${egressScan.summary}\n`);
+                  process.stderr.write(
+                    `[hawkeye] Egress monitor (${egressAction}): ${egressScan.summary}\n`,
+                  );
                   const egressSeq = storage.getNextSequence(session.hawkeyeSessionId);
                   storage.insertEvent({
                     id: randomUUID(),
                     sessionId: session.hawkeyeSessionId,
                     timestamp: new Date(),
                     sequence: egressSeq,
-                    type: (egressAction === 'block' ? 'guardrail_block' : 'guardrail_trigger') as EventType,
+                    type: (egressAction === 'block'
+                      ? 'guardrail_block'
+                      : 'guardrail_trigger') as EventType,
                     data: {
                       ruleName: 'egress_monitor',
                       severity: egressAction,
@@ -2028,16 +2138,12 @@ export const hookHandlerCommand = new Command('hook-handler')
                     durationMs: 0,
                     costUsd: 0,
                   });
-                  storage.insertGuardrailViolation(
-                    session.hawkeyeSessionId,
-                    eventId,
-                    {
-                      ruleName: 'egress_monitor',
-                      severity: egressAction as 'warn' | 'block',
-                      description: egressScan.summary,
-                      actionTaken: egressAction === 'block' ? 'blocked' : 'logged',
-                    },
-                  );
+                  storage.insertGuardrailViolation(session.hawkeyeSessionId, eventId, {
+                    ruleName: 'egress_monitor',
+                    severity: egressAction as 'warn' | 'block',
+                    description: egressScan.summary,
+                    actionTaken: egressAction === 'block' ? 'blocked' : 'logged',
+                  });
                   // Webhook notification for suspicious egress
                   if (guardConfig.webhooks.length > 0) {
                     fireWebhooks(guardConfig.webhooks, 'guardrail_block', {
@@ -2045,7 +2151,9 @@ export const hookHandlerCommand = new Command('hook-handler')
                       violations: [egressScan.summary],
                       tool: toolName,
                       command: cmd.slice(0, 200),
-                      suspiciousConnections: egressScan.suspicious.map((c) => `${c.process}(${c.pid})→${c.remoteHost}:${c.remotePort}`),
+                      suspiciousConnections: egressScan.suspicious.map(
+                        (c) => `${c.process}(${c.pid})→${c.remoteHost}:${c.remotePort}`,
+                      ),
                     });
                   }
                 }
@@ -2099,7 +2207,9 @@ export const hookHandlerCommand = new Command('hook-handler')
                 sessionId: session.hawkeyeSessionId,
                 workingDir: process.cwd(),
                 objective: session.objective,
-                driftScore: drift?.score ?? (session.driftScores.length > 0 ? slidingDriftScore(session.driftScores) : null),
+                driftScore:
+                  drift?.score ??
+                  (session.driftScores.length > 0 ? slidingDriftScore(session.driftScores) : null),
                 driftFlag: drift?.flag ?? 'ok',
                 driftTrend,
                 totalCost: session.totalCostUsd + costUsd,
@@ -2196,10 +2306,7 @@ export const hookHandlerCommand = new Command('hook-handler')
                 : null;
 
             if (currentDrift !== null) {
-              storage.updateFinalDriftScore(
-                hookSession.hawkeyeSessionId,
-                currentDrift,
-              );
+              storage.updateFinalDriftScore(hookSession.hawkeyeSessionId, currentDrift);
             }
 
             // Update last activity timestamp

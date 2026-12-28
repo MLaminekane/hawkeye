@@ -95,19 +95,28 @@ interface ParsedEvent {
 
 function parseEvent(e: RcaEvent): ParsedEvent {
   let parsed: Record<string, unknown> = {};
-  try { parsed = JSON.parse(e.data); } catch { /* ignore */ }
+  try {
+    parsed = JSON.parse(e.data);
+  } catch {
+    /* ignore */
+  }
 
   const files: string[] = [];
   if (parsed.path) files.push(shortenPath(String(parsed.path)));
   if (parsed.file_path) files.push(shortenPath(String(parsed.file_path)));
   if (parsed.oldPath) files.push(shortenPath(String(parsed.oldPath)));
 
-  const isError = e.type === 'error' || (e.type === 'command' && parsed.exitCode != null && parsed.exitCode !== 0);
+  const isError =
+    e.type === 'error' ||
+    (e.type === 'command' && parsed.exitCode != null && parsed.exitCode !== 0);
   const isGuardrail = e.type === 'guardrail_trigger' || e.type === 'guardrail_block';
 
   let errorMessage: string | null = null;
   if (isError) {
-    errorMessage = String(parsed.message || parsed.stderr || parsed.description || '').slice(0, 200);
+    errorMessage = String(parsed.message || parsed.stderr || parsed.description || '').slice(
+      0,
+      200,
+    );
   }
   if (isGuardrail) {
     errorMessage = String(parsed.description || parsed.ruleName || 'Guardrail triggered');
@@ -162,7 +171,9 @@ export function analyzeRootCause(
   // Phase 1: Find all failure events
   const errors = parsed.filter((p) => p.isError);
   const guardrails = parsed.filter((p) => p.isGuardrail);
-  const allFailures = [...errors, ...guardrails].sort((a, b) => a.event.sequence - b.event.sequence);
+  const allFailures = [...errors, ...guardrails].sort(
+    (a, b) => a.event.sequence - b.event.sequence,
+  );
 
   // Phase 2: Detect error patterns
   const errorPatterns = detectErrorPatterns(errors);
@@ -171,9 +182,7 @@ export function analyzeRootCause(
   const primaryError = findPrimaryError(errors, guardrails, errorPatterns);
 
   // Phase 4: Build causal chain
-  const causalChain = primaryError
-    ? buildCausalChain(primaryError, parsed)
-    : [];
+  const causalChain = primaryError ? buildCausalChain(primaryError, parsed) : [];
 
   // Phase 5: Analyze drift
   const driftAnalysis = analyzeDrift(parsed, driftSnapshots);
@@ -183,14 +192,28 @@ export function analyzeRootCause(
 
   // Phase 7: Generate suggestions
   const suggestions = generateSuggestions(
-    session, primaryError, causalChain, errorPatterns, driftAnalysis, errors, guardrails, parsed,
+    session,
+    primaryError,
+    causalChain,
+    errorPatterns,
+    driftAnalysis,
+    errors,
+    guardrails,
+    parsed,
   );
 
   // Phase 8: Determine confidence
   const confidence = determineConfidence(allFailures, causalChain, driftAnalysis);
 
   // Phase 9: Build summary
-  const summary = buildSummary(session, outcome, primaryError, errorPatterns, driftAnalysis, parsed);
+  const summary = buildSummary(
+    session,
+    outcome,
+    primaryError,
+    errorPatterns,
+    driftAnalysis,
+    parsed,
+  );
 
   return {
     summary,
@@ -302,7 +325,8 @@ function buildCausalChain(primary: ParsedEvent, allEvents: ParsedEvent[]): Causa
 
     if (ev.event.type === 'file_write' || ev.event.type === 'file_delete') {
       const overlap = ev.files.some(
-        (f) => primaryFiles.has(f) || [...primaryFiles].some((pf) => f.includes(pf) || pf.includes(f)),
+        (f) =>
+          primaryFiles.has(f) || [...primaryFiles].some((pf) => f.includes(pf) || pf.includes(f)),
       );
       if (overlap) {
         const isFirst = !chain.some((c) => c.relevance === 'root_cause');
@@ -357,12 +381,15 @@ function buildCausalChain(primary: ParsedEvent, allEvents: ParsedEvent[]): Causa
   }
 
   // 3. Find drift inflection event if relevant
-  const driftEvents = allEvents.filter((e) => e.event.drift_score != null && e.event.sequence <= primarySeq);
+  const driftEvents = allEvents.filter(
+    (e) => e.event.drift_score != null && e.event.sequence <= primarySeq,
+  );
   if (driftEvents.length >= 2) {
     let biggestDrop = 0;
     let dropEvent: ParsedEvent | null = null;
     for (let i = 1; i < driftEvents.length; i++) {
-      const drop = (driftEvents[i - 1].event.drift_score || 100) - (driftEvents[i].event.drift_score || 100);
+      const drop =
+        (driftEvents[i - 1].event.drift_score || 100) - (driftEvents[i].event.drift_score || 100);
       if (drop > biggestDrop && !seen.has(driftEvents[i].event.sequence)) {
         biggestDrop = drop;
         dropEvent = driftEvents[i];
@@ -403,10 +430,7 @@ function buildCausalChain(primary: ParsedEvent, allEvents: ParsedEvent[]): Causa
 
 // ─── Phase 5: Drift analysis ───
 
-function analyzeDrift(
-  parsed: ParsedEvent[],
-  snapshots: RcaDriftSnapshot[],
-): DriftAnalysis | null {
+function analyzeDrift(parsed: ParsedEvent[], snapshots: RcaDriftSnapshot[]): DriftAnalysis | null {
   // Use event-level drift scores if snapshots are sparse
   const scores: Array<{ sequence: number; score: number }> = [];
   for (const p of parsed) {
@@ -469,7 +493,9 @@ function determineOutcome(
   if (session.status === 'aborted') return 'failure';
 
   const hasErrors = errors.length > 0;
-  const hasBlocks = guardrails.some((g) => String(g.parsed.severity || g.parsed.action) === 'block');
+  const hasBlocks = guardrails.some(
+    (g) => String(g.parsed.severity || g.parsed.action) === 'block',
+  );
   const criticalDrift = drift && drift.lowestScore < 40;
 
   if (!hasErrors && !hasBlocks && !criticalDrift) return 'success';
@@ -499,17 +525,27 @@ function generateSuggestions(
     if (pat.count >= 3) {
       const base = pat.pattern.split(' ')[0] || '';
       if (/^(tsc|typescript|ts-node)$/i.test(base)) {
-        suggestions.push(`TypeScript compilation failed ${pat.count} times — fix type errors before making more changes. Consider running tsc incrementally after each file edit.`);
+        suggestions.push(
+          `TypeScript compilation failed ${pat.count} times — fix type errors before making more changes. Consider running tsc incrementally after each file edit.`,
+        );
       } else if (/^(npm|pnpm|yarn)$/i.test(base)) {
-        suggestions.push(`Package manager failed ${pat.count} times — check dependencies and lockfile consistency.`);
+        suggestions.push(
+          `Package manager failed ${pat.count} times — check dependencies and lockfile consistency.`,
+        );
       } else if (/^(cargo|rustc)$/i.test(base)) {
-        suggestions.push(`Rust compilation failed ${pat.count} times — fix borrow checker / type errors before continuing.`);
+        suggestions.push(
+          `Rust compilation failed ${pat.count} times — fix borrow checker / type errors before continuing.`,
+        );
       } else if (/^(go|gobuild)$/i.test(base)) {
         suggestions.push(`Go build failed ${pat.count} times — resolve compilation errors.`);
       } else if (/test/i.test(base)) {
-        suggestions.push(`Tests failed ${pat.count} times — review test assertions and the code under test.`);
+        suggestions.push(
+          `Tests failed ${pat.count} times — review test assertions and the code under test.`,
+        );
       } else {
-        suggestions.push(`"${pat.pattern}" occurred ${pat.count} times — investigate why this keeps failing.`);
+        suggestions.push(
+          `"${pat.pattern}" occurred ${pat.count} times — investigate why this keeps failing.`,
+        );
       }
     }
   }
@@ -518,13 +554,19 @@ function generateSuggestions(
   if (primary) {
     const msg = (primary.errorMessage || '').toLowerCase();
     if (msg.includes('permission') || msg.includes('eacces')) {
-      suggestions.push('Permission denied — check file/directory permissions or run with appropriate privileges.');
+      suggestions.push(
+        'Permission denied — check file/directory permissions or run with appropriate privileges.',
+      );
     }
     if (msg.includes('not found') || msg.includes('enoent') || msg.includes('no such file')) {
-      suggestions.push('File or command not found — verify paths and that required tools are installed.');
+      suggestions.push(
+        'File or command not found — verify paths and that required tools are installed.',
+      );
     }
     if (msg.includes('timeout') || msg.includes('etimedout')) {
-      suggestions.push('Operation timed out — check network connectivity or increase timeout limits.');
+      suggestions.push(
+        'Operation timed out — check network connectivity or increase timeout limits.',
+      );
     }
     if (msg.includes('out of memory') || msg.includes('enomem') || msg.includes('heap')) {
       suggestions.push('Memory exhaustion — reduce workload or increase memory limits.');
@@ -542,31 +584,41 @@ function generateSuggestions(
       );
     }
     if (drift.trend === 'volatile') {
-      suggestions.push('Drift score was volatile — agent alternated between on-task and off-task work. Consider breaking the task into smaller sub-objectives.');
+      suggestions.push(
+        'Drift score was volatile — agent alternated between on-task and off-task work. Consider breaking the task into smaller sub-objectives.',
+      );
     }
   }
 
   // Guardrail suggestions
   if (guardrails.length > 0) {
     const ruleNames = [...new Set(guardrails.map((g) => String(g.parsed.ruleName || 'unknown')))];
-    suggestions.push(`Guardrail${guardrails.length > 1 ? 's' : ''} triggered ${guardrails.length} time${guardrails.length > 1 ? 's' : ''} (${ruleNames.join(', ')}) — review if these rules need adjustment or if the agent should take a different approach.`);
+    suggestions.push(
+      `Guardrail${guardrails.length > 1 ? 's' : ''} triggered ${guardrails.length} time${guardrails.length > 1 ? 's' : ''} (${ruleNames.join(', ')}) — review if these rules need adjustment or if the agent should take a different approach.`,
+    );
   }
 
   // Cost suggestion
   if (session.total_cost_usd > 1.0) {
-    suggestions.push(`Session cost $${session.total_cost_usd.toFixed(2)} — consider using a smaller model for iterative debugging, or adding cost limits.`);
+    suggestions.push(
+      `Session cost $${session.total_cost_usd.toFixed(2)} — consider using a smaller model for iterative debugging, or adding cost limits.`,
+    );
   }
 
   // Retry suggestion
   if (errors.length >= 5 && chain.length > 0) {
-    suggestions.push('Agent made multiple unsuccessful attempts — it should have stepped back and tried a different approach after 2-3 failures.');
+    suggestions.push(
+      'Agent made multiple unsuccessful attempts — it should have stepped back and tried a different approach after 2-3 failures.',
+    );
   }
 
   // High action count with few file changes
   const fileWrites = allEvents.filter((e) => e.event.type === 'file_write').length;
   const llmCalls = allEvents.filter((e) => e.event.type === 'llm_call').length;
   if (llmCalls > 20 && fileWrites < 3) {
-    suggestions.push(`${llmCalls} LLM calls but only ${fileWrites} file changes — agent may be stuck in a reasoning loop. Consider a more action-oriented approach.`);
+    suggestions.push(
+      `${llmCalls} LLM calls but only ${fileWrites} file changes — agent may be stuck in a reasoning loop. Consider a more action-oriented approach.`,
+    );
   }
 
   // Deduplicate
@@ -599,13 +651,14 @@ function buildSummary(
   const parts: string[] = [];
 
   // Outcome
-  const outcomeStr = outcome === 'success'
-    ? 'Session completed successfully'
-    : outcome === 'failure'
-      ? 'Session failed'
-      : outcome === 'partial'
-        ? 'Session completed with issues'
-        : 'Session outcome unclear';
+  const outcomeStr =
+    outcome === 'success'
+      ? 'Session completed successfully'
+      : outcome === 'failure'
+        ? 'Session failed'
+        : outcome === 'partial'
+          ? 'Session completed with issues'
+          : 'Session outcome unclear';
   parts.push(outcomeStr);
 
   // Agent and action count
@@ -678,14 +731,18 @@ export function buildRcaPrompt(
     .join('\n');
 
   // Error details
-  const errorDetail = heuristicResult.errorPatterns
-    .map((p) => `  - "${p.pattern}" (${p.count}x, at events ${p.sequences.join(', ')})`)
-    .join('\n') || '  None';
+  const errorDetail =
+    heuristicResult.errorPatterns
+      .map((p) => `  - "${p.pattern}" (${p.count}x, at events ${p.sequences.join(', ')})`)
+      .join('\n') || '  None';
 
   // Causal chain
-  const chain = heuristicResult.causalChain
-    .map((c) => `  #${c.sequence} [${c.relevance}] ${c.type}: ${c.description} — ${c.explanation}`)
-    .join('\n') || '  Not determined';
+  const chain =
+    heuristicResult.causalChain
+      .map(
+        (c) => `  #${c.sequence} [${c.relevance}] ${c.type}: ${c.description} — ${c.explanation}`,
+      )
+      .join('\n') || '  Not determined';
 
   // Drift
   const driftInfo = heuristicResult.driftAnalysis

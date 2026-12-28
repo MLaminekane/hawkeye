@@ -1,10 +1,5 @@
 import chalk from 'chalk';
-import {
-  loadConfig,
-  normalizeLmStudioUrl,
-  PROVIDER_MODELS,
-  type HawkeyeConfig,
-} from './config.js';
+import { loadConfig, normalizeLmStudioUrl, PROVIDER_MODELS, type HawkeyeConfig } from './config.js';
 import { AGENTS } from './interactive-constants.js';
 import { o } from './interactive-display.js';
 import { ensureClineProfile, injectConfiguredApiKeys } from './commands/daemon.js';
@@ -44,7 +39,10 @@ export function getActiveLocalProvider(config: HawkeyeConfig): LocalProvider {
   return config.drift.provider === 'lmstudio' ? 'lmstudio' : 'ollama';
 }
 
-function hasConfiguredKey(config: HawkeyeConfig, provider: 'deepseek' | 'anthropic' | 'openai'): boolean {
+function hasConfiguredKey(
+  config: HawkeyeConfig,
+  provider: 'deepseek' | 'anthropic' | 'openai',
+): boolean {
   const envMap: Record<typeof provider, string> = {
     deepseek: 'DEEPSEEK_API_KEY',
     anthropic: 'ANTHROPIC_API_KEY',
@@ -353,22 +351,22 @@ export async function pickClineLaunch(
   }
 }
 
-export async function pickAiderModel(
-  cwd: string,
-  ask: PromptFn,
-): Promise<AiderModelChoice | null> {
+export async function pickAiderModel(cwd: string, ask: PromptFn): Promise<AiderModelChoice | null> {
   const config = loadConfig(cwd);
   console.log('');
   console.log(chalk.dim('  Pick a model for Aider:'));
   console.log('');
 
   const models = [
-    { label: 'DeepSeek Chat', value: 'deepseek/deepseek-chat', provider: 'DeepSeek' },
-    { label: 'DeepSeek Reasoner', value: 'deepseek/deepseek-reasoner', provider: 'DeepSeek' },
-    { label: 'Claude Sonnet', value: 'anthropic/claude-sonnet-4-6', provider: 'Anthropic' },
-    { label: 'Claude Opus', value: 'anthropic/claude-opus-4-6', provider: 'Anthropic' },
-    { label: 'GPT-4o', value: 'openai/gpt-4o', provider: 'OpenAI' },
-    { label: 'GPT-4.1', value: 'openai/gpt-4.1', provider: 'OpenAI' },
+    ...(
+      [
+        ['deepseek', 'DeepSeek'],
+        ['anthropic', 'Anthropic'],
+        ['openai', 'OpenAI'],
+      ] as const
+    ).flatMap(([id, provider]) =>
+      PROVIDER_MODELS[id].map((model) => ({ label: model, value: `${id}/${model}`, provider })),
+    ),
     { label: 'Local', value: '__local__', provider: 'LM Studio / Ollama' },
     { label: 'Custom', value: '', provider: '' },
   ];

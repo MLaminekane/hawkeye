@@ -22,14 +22,19 @@ interface OtlpSpan {
   kind: number;
   startTimeUnixNano: string;
   endTimeUnixNano: string;
-  attributes: Array<{ key: string; value: { stringValue?: string; intValue?: string; doubleValue?: number } }>;
+  attributes: Array<{
+    key: string;
+    value: { stringValue?: string; intValue?: string; doubleValue?: number };
+  }>;
   status: { code: number; message?: string };
 }
 
 function hexId(length: number): string {
   const bytes = new Uint8Array(length);
   for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 function toNano(iso: string): string {
@@ -90,9 +95,7 @@ export const otelExportCommand = new Command('otel-export')
 
     // Root span = the session
     const sessionStart = toNano(session.started_at);
-    const sessionEnd = session.ended_at
-      ? toNano(session.ended_at)
-      : String(Date.now() * 1_000_000);
+    const sessionEnd = session.ended_at ? toNano(session.ended_at) : String(Date.now() * 1_000_000);
 
     const rootSpan: OtlpSpan = {
       traceId,
@@ -152,33 +155,51 @@ export const otelExportCommand = new Command('otel-export')
       // Type-specific attributes
       if (event.type === 'command') {
         spanAttrs.push(attr('process.command', String(eventData.command || '')));
-      } else if (event.type === 'file_write' || event.type === 'file_read' || event.type === 'file_delete') {
+      } else if (
+        event.type === 'file_write' ||
+        event.type === 'file_read' ||
+        event.type === 'file_delete'
+      ) {
         spanAttrs.push(attr('file.path', String(eventData.path || '')));
         spanAttrs.push(attr('file.action', String(eventData.action || '')));
       } else if (event.type === 'llm_call') {
         spanAttrs.push(attr('gen_ai.system', String(eventData.provider || '')));
         spanAttrs.push(attr('gen_ai.request.model', String(eventData.model || '')));
-        if (eventData.promptTokens) spanAttrs.push(attr('gen_ai.usage.prompt_tokens', Number(eventData.promptTokens)));
-        if (eventData.completionTokens) spanAttrs.push(attr('gen_ai.usage.completion_tokens', Number(eventData.completionTokens)));
+        if (eventData.promptTokens)
+          spanAttrs.push(attr('gen_ai.usage.prompt_tokens', Number(eventData.promptTokens)));
+        if (eventData.completionTokens)
+          spanAttrs.push(
+            attr('gen_ai.usage.completion_tokens', Number(eventData.completionTokens)),
+          );
       } else if (event.type === 'api_call') {
         spanAttrs.push(attr('http.url', String(eventData.url || '')));
         spanAttrs.push(attr('http.method', String(eventData.method || '')));
       } else if (event.type === 'guardrail_trigger' || event.type === 'guardrail_block') {
         spanAttrs.push(attr('hawkeye.guardrail.triggered', 'true'));
-        if (eventData.ruleName) spanAttrs.push(attr('hawkeye.guardrail.rule', String(eventData.ruleName)));
+        if (eventData.ruleName)
+          spanAttrs.push(attr('hawkeye.guardrail.rule', String(eventData.ruleName)));
       } else if (event.type.startsWith('git_')) {
-        spanAttrs.push(attr('vcs.operation', String(eventData.operation || event.type.replace('git_', ''))));
+        spanAttrs.push(
+          attr('vcs.operation', String(eventData.operation || event.type.replace('git_', ''))),
+        );
         if (eventData.branch) spanAttrs.push(attr('vcs.branch', String(eventData.branch)));
-        if (eventData.targetBranch) spanAttrs.push(attr('vcs.target_branch', String(eventData.targetBranch)));
-        if (eventData.commitHash) spanAttrs.push(attr('vcs.commit.id', String(eventData.commitHash)));
-        if (eventData.message) spanAttrs.push(attr('vcs.commit.message', String(eventData.message)));
-        if (eventData.filesChanged) spanAttrs.push(attr('vcs.files_changed', Number(eventData.filesChanged)));
-        if (eventData.linesAdded) spanAttrs.push(attr('vcs.lines_added', Number(eventData.linesAdded)));
-        if (eventData.linesRemoved) spanAttrs.push(attr('vcs.lines_removed', Number(eventData.linesRemoved)));
+        if (eventData.targetBranch)
+          spanAttrs.push(attr('vcs.target_branch', String(eventData.targetBranch)));
+        if (eventData.commitHash)
+          spanAttrs.push(attr('vcs.commit.id', String(eventData.commitHash)));
+        if (eventData.message)
+          spanAttrs.push(attr('vcs.commit.message', String(eventData.message)));
+        if (eventData.filesChanged)
+          spanAttrs.push(attr('vcs.files_changed', Number(eventData.filesChanged)));
+        if (eventData.linesAdded)
+          spanAttrs.push(attr('vcs.lines_added', Number(eventData.linesAdded)));
+        if (eventData.linesRemoved)
+          spanAttrs.push(attr('vcs.lines_removed', Number(eventData.linesRemoved)));
       } else if (event.type === 'error') {
         spanAttrs.push(attr('exception.message', String(eventData.message || '')));
         if (eventData.code) spanAttrs.push(attr('exception.type', String(eventData.code)));
-        if (eventData.source) spanAttrs.push(attr('hawkeye.error.source', String(eventData.source)));
+        if (eventData.source)
+          spanAttrs.push(attr('hawkeye.error.source', String(eventData.source)));
       }
 
       return {
@@ -191,7 +212,12 @@ export const otelExportCommand = new Command('otel-export')
         endTimeUnixNano: endNano,
         attributes: spanAttrs,
         status: {
-          code: event.type === 'guardrail_trigger' || event.type === 'guardrail_block' || event.type === 'error' ? 2 : 1,
+          code:
+            event.type === 'guardrail_trigger' ||
+            event.type === 'guardrail_block' ||
+            event.type === 'error'
+              ? 2
+              : 1,
         },
       };
     });
@@ -253,7 +279,11 @@ export const otelExportCommand = new Command('otel-export')
           body: JSON.stringify(otlpPayload),
         });
         if (response.ok) {
-          console.log(chalk.green(`  Exported ${events.length + driftSpans.length + 1} spans to ${options.endpoint}`));
+          console.log(
+            chalk.green(
+              `  Exported ${events.length + driftSpans.length + 1} spans to ${options.endpoint}`,
+            ),
+          );
         } else {
           console.error(chalk.red(`  OTLP push failed: ${response.status} ${response.statusText}`));
           const body = await response.text();
@@ -269,7 +299,11 @@ export const otelExportCommand = new Command('otel-export')
     const json = JSON.stringify(otlpPayload, null, 2);
     if (options.output) {
       writeFileSync(options.output, json);
-      console.log(chalk.green(`  Exported ${events.length + driftSpans.length + 1} spans to ${options.output}`));
+      console.log(
+        chalk.green(
+          `  Exported ${events.length + driftSpans.length + 1} spans to ${options.output}`,
+        ),
+      );
       console.log(chalk.dim('  Compatible with: Grafana Tempo, Jaeger, Datadog, Honeycomb'));
     } else {
       process.stdout.write(json + '\n');
@@ -281,11 +315,17 @@ function getSpanName(type: string, data: Record<string, unknown>): string {
     case 'command':
       return `cmd: ${String(data.command || '').slice(0, 80)}`;
     case 'file_write':
-      return `write: ${String(data.path || '').split('/').pop()}`;
+      return `write: ${String(data.path || '')
+        .split('/')
+        .pop()}`;
     case 'file_read':
-      return `read: ${String(data.path || '').split('/').pop()}`;
+      return `read: ${String(data.path || '')
+        .split('/')
+        .pop()}`;
     case 'file_delete':
-      return `delete: ${String(data.path || '').split('/').pop()}`;
+      return `delete: ${String(data.path || '')
+        .split('/')
+        .pop()}`;
     case 'llm_call':
       return `llm: ${data.provider}/${data.model}`;
     case 'api_call':

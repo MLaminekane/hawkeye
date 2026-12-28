@@ -36,16 +36,15 @@ import { startInteractive } from './interactive.js';
 import { checkForUpdate } from './update-check.js';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
-const packageJson = JSON.parse(readFileSync(join(currentDir, '..', 'package.json'), 'utf8')) as { version?: string };
+const packageJson = JSON.parse(readFileSync(join(currentDir, '..', 'package.json'), 'utf8')) as {
+  version?: string;
+};
 const cliVersion = packageJson.version ?? '0.3.0';
 
 const program = new Command();
 const compareCommands = (left: Command, right: Command) => left.name().localeCompare(right.name());
 
-program
-  .name('hawkeye')
-  .description('The flight recorder for AI agents')
-  .version(cliVersion);
+program.name('hawkeye').description('The flight recorder for AI agents').version(cliVersion);
 
 [
   analyzeCommand,
@@ -84,7 +83,11 @@ const knownCommands = program.commands.flatMap((c) => [c.name(), ...c.aliases()]
 const userArgs = process.argv.slice(2);
 const hasSubcommand =
   userArgs.length > 0 &&
-  (knownCommands.includes(userArgs[0]) || userArgs[0] === '--help' || userArgs[0] === '-h' || userArgs[0] === '--version' || userArgs[0] === '-V');
+  (knownCommands.includes(userArgs[0]) ||
+    userArgs[0] === '--help' ||
+    userArgs[0] === '-h' ||
+    userArgs[0] === '--version' ||
+    userArgs[0] === '-V');
 
 if (hasSubcommand) {
   program.parse();

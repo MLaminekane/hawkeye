@@ -1,6 +1,11 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { formatAmbiguousSessionMessage, openTraceStorage, resolveSession, traceDbExists } from './storage-helpers.js';
+import {
+  formatAmbiguousSessionMessage,
+  openTraceStorage,
+  resolveSession,
+  traceDbExists,
+} from './storage-helpers.js';
 
 const o = chalk.hex('#ff5f1f');
 
@@ -58,10 +63,13 @@ export const inspectCommand = new Command('inspect')
     const endDate = s.ended_at ? new Date(s.ended_at) : new Date();
     const durationMs = endDate.getTime() - startDate.getTime();
     const statusIcon =
-      s.status === 'completed' ? chalk.green('✓ completed') :
-      s.status === 'recording' ? chalk.yellow('● recording') :
-      s.status === 'paused' ? chalk.blue('⏸ paused') :
-      chalk.red('✗ aborted');
+      s.status === 'completed'
+        ? chalk.green('✓ completed')
+        : s.status === 'recording'
+          ? chalk.yellow('● recording')
+          : s.status === 'paused'
+            ? chalk.blue('⏸ paused')
+            : chalk.red('✗ aborted');
 
     console.log('');
     console.log(o('┌─ Hawkeye Session Inspect ───────────────────────────────'));
@@ -69,8 +77,13 @@ export const inspectCommand = new Command('inspect')
     console.log(o('│ ') + chalk.bold(s.objective));
     console.log(o('│'));
     console.log(o('│ ') + `ID: ${chalk.cyan(s.id)}  Status: ${statusIcon}`);
-    console.log(o('│ ') + `Agent: ${s.agent || chalk.dim('unknown')}  Model: ${s.model || chalk.dim('unknown')}`);
-    console.log(o('│ ') + `Duration: ${formatDuration(durationMs)}  Started: ${startDate.toLocaleString()}`);
+    console.log(
+      o('│ ') +
+        `Agent: ${s.agent || chalk.dim('unknown')}  Model: ${s.model || chalk.dim('unknown')}`,
+    );
+    console.log(
+      o('│ ') + `Duration: ${formatDuration(durationMs)}  Started: ${startDate.toLocaleString()}`,
+    );
     console.log(o('│ ') + `Directory: ${chalk.dim(s.working_dir)}`);
     if (s.git_branch) {
       console.log(o('│ ') + `Branch: ${chalk.dim(s.git_branch)}`);
@@ -88,9 +101,9 @@ export const inspectCommand = new Command('inspect')
     console.log(o('│ ') + chalk.dim('─'.repeat(50)));
     console.log(
       o('│ ') +
-      `Actions: ${chalk.white(String(events.length))}  ` +
-      `Cost: ${chalk.yellow('$' + totalCost.toFixed(4))}  ` +
-      `Drift: ${formatDriftScore(s.final_drift_score)}`
+        `Actions: ${chalk.white(String(events.length))}  ` +
+        `Cost: ${chalk.yellow('$' + totalCost.toFixed(4))}  ` +
+        `Drift: ${formatDriftScore(s.final_drift_score)}`,
     );
 
     const typeStr = Object.entries(typeCounts)
@@ -105,16 +118,19 @@ export const inspectCommand = new Command('inspect')
 
     // ─── File Changes + Cost per File ───
     if (showAll || options.files) {
-      const fileEvents = parsed.filter((e) => e.type === 'file_write' || e.type === 'file_delete' || e.type === 'file_rename');
+      const fileEvents = parsed.filter(
+        (e) => e.type === 'file_write' || e.type === 'file_delete' || e.type === 'file_rename',
+      );
       const fileMap: Record<string, { action: string; cost: number; count: number }> = {};
       for (const e of fileEvents) {
         const path = String(e.parsed.path || '');
-        const action = e.type === 'file_delete' ? 'deleted' : e.type === 'file_rename' ? 'renamed' : 'modified';
+        const action =
+          e.type === 'file_delete' ? 'deleted' : e.type === 'file_rename' ? 'renamed' : 'modified';
         if (!fileMap[path]) {
           fileMap[path] = { action, cost: 0, count: 0 };
         }
         fileMap[path].count++;
-        fileMap[path].cost += e.cost_usd || 0;
+        fileMap[path].cost += e.cost_usd || Number(e.parsed.attributedCostUsd) || 0;
         fileMap[path].action = action;
       }
 
@@ -126,7 +142,12 @@ export const inspectCommand = new Command('inspect')
         console.log(o('│ ') + chalk.dim('  No file changes recorded'));
       } else {
         for (const [path, info] of sortedFiles) {
-          const icon = info.action === 'deleted' ? chalk.red('−') : info.action === 'renamed' ? chalk.blue('→') : chalk.green('+');
+          const icon =
+            info.action === 'deleted'
+              ? chalk.red('−')
+              : info.action === 'renamed'
+                ? chalk.blue('→')
+                : chalk.green('+');
           const edits = info.count > 1 ? chalk.dim(` (${info.count} edits)`) : '';
           const cost = info.cost > 0 ? chalk.yellow(` $${info.cost.toFixed(4)}`) : '';
           console.log(o('│ ') + `  ${icon} ${path}${cost}${edits}`);
@@ -157,7 +178,10 @@ export const inspectCommand = new Command('inspect')
 
         for (const [model, data] of Object.entries(byModel)) {
           console.log(o('│ ') + `  ${chalk.magenta('⚡')} ${model}`);
-          console.log(o('│ ') + `    ${data.calls} calls  ${data.tokens.toLocaleString()} tokens  ${chalk.yellow('$' + data.cost.toFixed(4))}`);
+          console.log(
+            o('│ ') +
+              `    ${data.calls} calls  ${data.tokens.toLocaleString()} tokens  ${chalk.yellow('$' + data.cost.toFixed(4))}`,
+          );
         }
       }
       console.log(o('│'));
@@ -233,23 +257,40 @@ function renderDriftBar(score: number): string {
 
 function getTypeIcon(type: string): string {
   switch (type) {
-    case 'command': return chalk.blue('$');
-    case 'file_write': return chalk.green('✎');
-    case 'file_delete': return chalk.red('✗');
-    case 'file_read': return chalk.dim('◉');
-    case 'file_rename': return chalk.blue('→');
-    case 'llm_call': return chalk.magenta('⚡');
-    case 'api_call': return chalk.cyan('→');
-    case 'git_commit': return chalk.green('●');
-    case 'git_checkout': return chalk.blue('⎇');
-    case 'git_push': return chalk.cyan('↑');
-    case 'git_pull': return chalk.cyan('↓');
-    case 'git_merge': return chalk.magenta('⑂');
-    case 'guardrail_trigger': return chalk.red('⛔');
-    case 'guardrail_block': return chalk.red('⛔');
-    case 'drift_alert': return chalk.yellow('⚠');
-    case 'error': return chalk.red('!');
-    default: return chalk.dim('·');
+    case 'command':
+      return chalk.blue('$');
+    case 'file_write':
+      return chalk.green('✎');
+    case 'file_delete':
+      return chalk.red('✗');
+    case 'file_read':
+      return chalk.dim('◉');
+    case 'file_rename':
+      return chalk.blue('→');
+    case 'llm_call':
+      return chalk.magenta('⚡');
+    case 'api_call':
+      return chalk.cyan('→');
+    case 'git_commit':
+      return chalk.green('●');
+    case 'git_checkout':
+      return chalk.blue('⎇');
+    case 'git_push':
+      return chalk.cyan('↑');
+    case 'git_pull':
+      return chalk.cyan('↓');
+    case 'git_merge':
+      return chalk.magenta('⑂');
+    case 'guardrail_trigger':
+      return chalk.red('⛔');
+    case 'guardrail_block':
+      return chalk.red('⛔');
+    case 'drift_alert':
+      return chalk.yellow('⚠');
+    case 'error':
+      return chalk.red('!');
+    default:
+      return chalk.dim('·');
   }
 }
 
@@ -263,7 +304,7 @@ function getEventSummary(type: string, data: Record<string, unknown>): string {
     case 'file_rename':
       return String(data.path || '');
     case 'llm_call':
-      return `${data.provider}/${data.model} (${(data.totalTokens as number || 0).toLocaleString()} tok)`;
+      return `${data.provider}/${data.model} (${((data.totalTokens as number) || 0).toLocaleString()} tok)`;
     case 'api_call':
       return `${data.method || 'GET'} ${data.url || ''}`;
     case 'guardrail_trigger':

@@ -102,10 +102,12 @@ export function getEventInfo(
   switch (type) {
     case 'command': {
       const cmd = `${parsed.command || ''} ${((parsed.args as string[]) || []).join(' ')}`.trim();
-      const exit = parsed.exitCode != null && parsed.exitCode !== 0 ? ` → exit ${parsed.exitCode}` : '';
-      const detail = parsed.stdout || parsed.stderr
-        ? `${parsed.stdout ? String(parsed.stdout).slice(0, 1000) : ''}${parsed.stderr ? '\n' + String(parsed.stderr).slice(0, 1000) : ''}`.trim()
-        : undefined;
+      const exit =
+        parsed.exitCode != null && parsed.exitCode !== 0 ? ` → exit ${parsed.exitCode}` : '';
+      const detail =
+        parsed.stdout || parsed.stderr
+          ? `${parsed.stdout ? String(parsed.stdout).slice(0, 1000) : ''}${parsed.stderr ? '\n' + String(parsed.stderr).slice(0, 1000) : ''}`.trim()
+          : undefined;
       return { summary: cmd + exit, detail };
     }
     case 'file_write': {
@@ -141,12 +143,18 @@ export function getEventInfo(
     case 'guardrail_block': {
       const desc = String(parsed.description || parsed.blockedAction || 'Guardrail triggered');
       const rule = parsed.ruleName ? `[${parsed.ruleName}] ` : '';
-      return { summary: `${rule}${desc}`, detail: parsed.blockedAction ? String(parsed.blockedAction) : undefined };
+      return {
+        summary: `${rule}${desc}`,
+        detail: parsed.blockedAction ? String(parsed.blockedAction) : undefined,
+      };
     }
     case 'drift_alert': {
       const score = parsed.score != null ? `Score: ${parsed.score}` : '';
       const reason = String(parsed.reason || '');
-      return { summary: `${score} — ${reason}`, detail: parsed.suggestion ? String(parsed.suggestion) : undefined };
+      return {
+        summary: `${score} — ${reason}`,
+        detail: parsed.suggestion ? String(parsed.suggestion) : undefined,
+      };
     }
     case 'decision': {
       const desc = String(parsed.description || '');
@@ -160,11 +168,15 @@ export function getEventInfo(
       return { summary: desc, detail: parsed.reasoning ? String(parsed.reasoning) : undefined };
     }
     case 'file_rename':
-      return { summary: `Renamed ${shortenPath(String(parsed.oldPath || ''))} → ${shortenPath(String(parsed.path || ''))}` };
+      return {
+        summary: `Renamed ${shortenPath(String(parsed.oldPath || ''))} → ${shortenPath(String(parsed.path || ''))}`,
+      };
     case 'git_commit': {
       const hash = parsed.commitHash ? String(parsed.commitHash).slice(0, 7) : '';
       const msg = String(parsed.message || '');
-      const stats = parsed.filesChanged ? ` (${parsed.filesChanged} files, +${parsed.linesAdded || 0} -${parsed.linesRemoved || 0})` : '';
+      const stats = parsed.filesChanged
+        ? ` (${parsed.filesChanged} files, +${parsed.linesAdded || 0} -${parsed.linesRemoved || 0})`
+        : '';
       return { summary: `commit ${hash} ${msg}`.trim(), detail: stats || undefined };
     }
     case 'git_checkout':

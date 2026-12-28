@@ -17,10 +17,10 @@ const DEFAULT_IGNORED = [
   '**/*.db-wal',
   '**/*.db-shm',
   // Agent internal files — not real user actions
-  '**/.aider*',           // Aider chat history, input history, tags cache
-  '**/.cursor/**',        // Cursor internal state
-  '**/.claude/**',        // Claude Code internal state
-  '**/.codex/**',         // Codex internal state
+  '**/.aider*', // Aider chat history, input history, tags cache
+  '**/.cursor/**', // Cursor internal state
+  '**/.claude/**', // Claude Code internal state
+  '**/.codex/**', // Codex internal state
 ];
 
 export type FileCallback = (event: FileEvent) => void;
@@ -53,7 +53,10 @@ function computeHash(content: string | undefined): string | undefined {
   return createHash('sha256').update(content).digest('hex');
 }
 
-function computeLineDiff(before: string | undefined, after: string | undefined): { linesAdded: number; linesRemoved: number; diff: string } {
+function computeLineDiff(
+  before: string | undefined,
+  after: string | undefined,
+): { linesAdded: number; linesRemoved: number; diff: string } {
   const beforeLines = before ? before.split('\n') : [];
   const afterLines = after ? after.split('\n') : [];
   const beforeSet = new Set(beforeLines);
@@ -93,11 +96,13 @@ function computeUnifiedDiff(beforeLines: string[], afterLines: string[]): string
 
   // Generate diff lines
   const lines: string[] = [];
-  let i = 0, j = 0;
+  let i = 0,
+    j = 0;
   while (i < m || j < n) {
     if (i < m && j < n && beforeLines[i] === afterLines[j]) {
       lines.push(` ${beforeLines[i]}`);
-      i++; j++;
+      i++;
+      j++;
     } else if (j < n && (i >= m || dp[i][j + 1] >= dp[i + 1][j])) {
       lines.push(`+${afterLines[j]}`);
       j++;
@@ -142,14 +147,23 @@ export function createFilesystemInterceptor(
       const ignored = [...DEFAULT_IGNORED, ...(opts.extraIgnored ?? [])];
 
       const blockedSegments = [
-        '.hawkeye', 'node_modules', '.git', '.turbo', 'dist',
-        '.cursor', '.claude', '.codex',
+        '.hawkeye',
+        'node_modules',
+        '.git',
+        '.turbo',
+        'dist',
+        '.cursor',
+        '.claude',
+        '.codex',
         ...(opts.extraBlockedSegments ?? []),
       ];
       // File prefixes to ignore (e.g. .aider.chat.history.md)
       const blockedPrefixes = ['.aider'];
       const blockedExtensions = [
-        '.db', '.db-journal', '.db-wal', '.db-shm',
+        '.db',
+        '.db-journal',
+        '.db-wal',
+        '.db-shm',
         ...(opts.extraBlockedExtensions ?? []),
       ];
 

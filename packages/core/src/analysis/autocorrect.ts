@@ -17,11 +17,7 @@ import { execFileSync } from 'node:child_process';
 // ─── Types ───
 
 export type CorrectionType =
-  | 'rollback_file'
-  | 'pause_session'
-  | 'inject_hint'
-  | 'block_pattern'
-  | 'notify';
+  'rollback_file' | 'pause_session' | 'inject_hint' | 'block_pattern' | 'notify';
 
 export interface ExecutableCorrection {
   type: CorrectionType;
@@ -182,7 +178,10 @@ export function planCorrections(
   const corrections: ExecutableCorrection[] = [];
 
   // 1. Rollback problematic files (drift-related)
-  if (config.actions.rollbackFiles && (trigger === 'drift_critical' || trigger === 'drift_warning')) {
+  if (
+    config.actions.rollbackFiles &&
+    (trigger === 'drift_critical' || trigger === 'drift_warning')
+  ) {
     // Find files modified recently that may have caused drift
     // Prioritize: non-test files, files with errors, recently modified
     const suspiciousFiles = ctx.filesChanged
@@ -203,7 +202,9 @@ export function planCorrections(
 
   // 2. Block failing command patterns
   if (config.actions.blockPattern && trigger === 'error_repeat') {
-    for (const ep of ctx.errorPatterns.filter((p) => p.count >= (config.triggers.errorRepeat || 3))) {
+    for (const ep of ctx.errorPatterns.filter(
+      (p) => p.count >= (config.triggers.errorRepeat || 3),
+    )) {
       // Extract command pattern from error
       const cmdMatch = ep.pattern.match(/command failed.*?:\s*(.+)/i);
       if (cmdMatch) {
@@ -248,7 +249,8 @@ export function planCorrections(
       type: 'pause_session',
       target: ctx.sessionId,
       description: 'Pause session to prevent further damage',
-      reasoning: 'Drift is critical — freezing session until human reviews or agent self-corrects via MCP.',
+      reasoning:
+        'Drift is critical — freezing session until human reviews or agent self-corrects via MCP.',
     });
   }
 
@@ -308,7 +310,12 @@ export function executeCorrection(
       }
 
       default:
-        return { ...correction, executed: false, result: 'skipped', error: 'unknown correction type' };
+        return {
+          ...correction,
+          executed: false,
+          result: 'skipped',
+          error: 'unknown correction type',
+        };
     }
   } catch (err) {
     return {
@@ -340,13 +347,16 @@ export function evaluateAndCorrect(
       executed.push(executeCorrection(correction, ctx.workingDir, config.dryRun));
     } else {
       // Mark as executed (caller handles the actual action)
-      executed.push({ ...correction, executed: !config.dryRun, result: config.dryRun ? 'skipped' : 'success' });
+      executed.push({
+        ...correction,
+        executed: !config.dryRun,
+        result: config.dryRun ? 'skipped' : 'success',
+      });
     }
   }
 
-  const costPct = ctx.costBudget && ctx.costBudget > 0
-    ? (ctx.totalCost / ctx.costBudget) * 100
-    : null;
+  const costPct =
+    ctx.costBudget && ctx.costBudget > 0 ? (ctx.totalCost / ctx.costBudget) * 100 : null;
 
   return {
     id: '', // caller assigns UUID

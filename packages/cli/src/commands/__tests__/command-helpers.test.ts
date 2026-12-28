@@ -4,8 +4,21 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Storage, type AgentSession } from '@mklamine/hawkeye-core';
 import { buildAgentInvocation, getAgentFullAccessArgs } from '../agent-command.js';
-import { extractCodexFinalResponse, gatherContext, injectConfiguredApiKeys, isLightweightPrompt, shouldContinueSession, shouldInjectTaskContext, type Task } from '../daemon.js';
-import { ensureHawkeyeDir, getTraceDbPath, openTraceStorage, resolveSession } from '../storage-helpers.js';
+import {
+  extractCodexFinalResponse,
+  gatherContext,
+  injectConfiguredApiKeys,
+  isLightweightPrompt,
+  shouldContinueSession,
+  shouldInjectTaskContext,
+  type Task,
+} from '../daemon.js';
+import {
+  ensureHawkeyeDir,
+  getTraceDbPath,
+  openTraceStorage,
+  resolveSession,
+} from '../storage-helpers.js';
 
 const tempDirs: string[] = [];
 
@@ -135,7 +148,10 @@ describe('daemon/swarm/serve agent invocation', () => {
   it('keeps daemon context building safe outside git repos and only continues Claude sessions', () => {
     const cwd = createTempProject();
     ensureHawkeyeDir(cwd);
-    writeFileSync(join(cwd, '.hawkeye', 'task-journal.md'), '# Hawkeye Task Journal\n\n## [OK] test\n');
+    writeFileSync(
+      join(cwd, '.hawkeye', 'task-journal.md'),
+      '# Hawkeye Task Journal\n\n## [OK] test\n',
+    );
 
     const now = new Date().toISOString();
     const recentTask: Task = {
@@ -219,10 +235,14 @@ describe('daemon/swarm/serve agent invocation', () => {
   it('removes ANTHROPIC_API_KEY for Claude Code subscription tasks', () => {
     const cwd = createTempProject();
 
-    const merged = injectConfiguredApiKeys({
-      ANTHROPIC_API_KEY: 'env-key',
-      OPENAI_API_KEY: 'openai-key',
-    }, cwd, 'claude');
+    const merged = injectConfiguredApiKeys(
+      {
+        ANTHROPIC_API_KEY: 'env-key',
+        OPENAI_API_KEY: 'openai-key',
+      },
+      cwd,
+      'claude',
+    );
 
     expect(merged.ANTHROPIC_API_KEY).toBeUndefined();
     expect(merged.OPENAI_API_KEY).toBe('openai-key');

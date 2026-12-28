@@ -7,6 +7,7 @@ Guidance for Claude Code when working in this repository.
 Hawkeye is an open-source observability and control layer for AI agents.
 
 Core product pillars:
+
 - session recording and replay
 - drift detection
 - guardrails / live firewall
@@ -21,11 +22,9 @@ The repo is large, but the architecture is straightforward once you split it by 
 - `packages/core`
   Node/TypeScript SDK: recorder, interceptors, drift engine, SQLite storage, RCA, memory diff, swarm types/config.
 - `packages/cli`
-  Main product runtime: CLI commands, daemon, `serve`, hooks, MCP server, desktop automation, reports.
+  Main product runtime: CLI commands, daemon, `serve`, hooks, MCP server, reports.
 - `packages/dashboard`
   React + Vite dashboard served by `hawkeye serve`.
-- `packages/vscode-extension`
-  Local VS Code bridge used by desktop automation.
 
 ## Most Important Files
 
@@ -39,15 +38,17 @@ The repo is large, but the architecture is straightforward once you split it by 
   Unified config loading/saving and provider model lists.
 - `packages/cli/src/interactive.ts`
   TUI entrypoint. Large file, but it is the home of slash commands and menus.
+- `packages/core/src/llm/models.ts` and `cost-registry.ts`
+  Single source of truth for model names, defaults and prices. Update both when models change.
 - `packages/core/src/storage/sqlite.ts`
   SQLite storage layer. If data looks wrong, start here.
 - `packages/core/src/types.ts`
   Shared types across packages.
-- `packages/dashboard/src/pages/TasksPage.tsx`
+- `packages/dashboard/src/pages/tasks/`
   Remote tasks UI.
-- `packages/dashboard/src/pages/SwarmPage.tsx`
+- `packages/dashboard/src/pages/swarm/`
   Live agents / control room UI.
-- `packages/dashboard/src/pages/SessionDetailPage.tsx`
+- `packages/dashboard/src/pages/session-detail/`
   Replay / timeline / analysis view.
 
 ## How The System Fits Together
@@ -134,6 +135,7 @@ Important module:
 - `packages/cli/src/config.ts`
 
 Config covers:
+
 - drift settings
 - guardrails
 - API keys
@@ -147,12 +149,14 @@ Saved API keys may be injected into child processes. Be careful not to let subsc
 Storage is SQLite via `better-sqlite3`.
 
 Main local state:
+
 - `.hawkeye/traces.db`
 - `.hawkeye/tasks.json`
 - `.hawkeye/agents.json`
 - `.hawkeye/task-journal.md`
 
 When debugging product behavior:
+
 - session data wrong -> inspect `sqlite.ts`
 - queued task behavior wrong -> inspect `daemon.ts`
 - live agent behavior wrong -> inspect `serve.ts`
@@ -162,6 +166,7 @@ When debugging product behavior:
 The dashboard uses React + Vite + Tailwind + Recharts.
 
 When editing dashboard pages:
+
 - keep components readable
 - move pure logic to helper modules when the page starts becoming too dense
 - avoid hardcoded dark-only visuals; the app has a light theme too
@@ -170,6 +175,7 @@ When editing dashboard pages:
 ## Security / Guardrails
 
 Guardrails can block:
+
 - file edits
 - commands
 - cost overruns
@@ -179,6 +185,7 @@ Guardrails can block:
 - actions requiring review
 
 If a change affects guardrails, review both:
+
 - hook-time enforcement
 - dashboard/API rendering of the resulting events
 
@@ -190,7 +197,7 @@ If a change affects guardrails, review both:
   Big file, easy to regress TUI behavior.
 - `sqlite.ts`
   Migration or schema mistakes can break many features at once.
-- `SwarmPage.tsx`, `TasksPage.tsx`, `SettingsPage.tsx`
+- `pages/swarm`, `pages/tasks`, `pages/settings`
   UX-heavy pages that can become hard to maintain if logic drifts back into the component.
 
 ## When In Doubt

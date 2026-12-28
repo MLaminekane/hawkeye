@@ -46,7 +46,10 @@ function detectSha(): string | null {
 
 function detectBranch(): string | null {
   try {
-    return execSync('git rev-parse --abbrev-ref HEAD', { encoding: 'utf-8', timeout: 5000 }).trim() || null;
+    return (
+      execSync('git rev-parse --abbrev-ref HEAD', { encoding: 'utf-8', timeout: 5000 }).trim() ||
+      null
+    );
   } catch {
     return null;
   }
@@ -56,7 +59,12 @@ function detectBranch(): string | null {
 
 const GITHUB_API = 'https://api.github.com';
 
-async function githubFetch(token: string, path: string, method: string, body?: unknown): Promise<Response> {
+async function githubFetch(
+  token: string,
+  path: string,
+  method: string,
+  body?: unknown,
+): Promise<Response> {
   return fetch(`${GITHUB_API}${path}`, {
     method,
     headers: {
@@ -102,15 +110,24 @@ async function upsertPrComment(
   markdown: string,
 ): Promise<void> {
   // Search for existing Hawkeye comment
-  const listRes = await githubFetch(token, `/repos/${repo}/issues/${pr}/comments?per_page=100`, 'GET');
+  const listRes = await githubFetch(
+    token,
+    `/repos/${repo}/issues/${pr}/comments?per_page=100`,
+    'GET',
+  );
   if (listRes.ok) {
     const comments = (await listRes.json()) as Array<{ id: number; body: string }>;
     const existing = comments.find((c) => c.body.includes('<!-- hawkeye-ci-report -->'));
     if (existing) {
       // Update existing comment
-      const updateRes = await githubFetch(token, `/repos/${repo}/issues/comments/${existing.id}`, 'PATCH', {
-        body: markdown,
-      });
+      const updateRes = await githubFetch(
+        token,
+        `/repos/${repo}/issues/comments/${existing.id}`,
+        'PATCH',
+        {
+          body: markdown,
+        },
+      );
       if (!updateRes.ok) {
         const text = await updateRes.text();
         throw new Error(`GitHub comment update failed (${updateRes.status}): ${text}`);
@@ -161,7 +178,10 @@ export const ciCommand = new Command('ci')
 
     // ── Open storage ─────────────────────────────────────────
     if (!traceDbExists()) {
-      console.error(o('✗'), 'No Hawkeye database found. Run hawkeye init or record a session first.');
+      console.error(
+        o('✗'),
+        'No Hawkeye database found. Run hawkeye init or record a session first.',
+      );
       process.exit(1);
     }
     const storage = openTraceStorage();
@@ -202,7 +222,18 @@ export const ciCommand = new Command('ci')
     const statsResult = storage.getSessionStats(session.id);
     const stats = statsResult.ok
       ? statsResult.value
-      : { total_events: 0, command_count: 0, file_count: 0, llm_count: 0, api_count: 0, git_count: 0, error_count: 0, guardrail_count: 0, total_cost_usd: 0, total_duration_ms: 0 };
+      : {
+          total_events: 0,
+          command_count: 0,
+          file_count: 0,
+          llm_count: 0,
+          api_count: 0,
+          git_count: 0,
+          error_count: 0,
+          guardrail_count: 0,
+          total_cost_usd: 0,
+          total_duration_ms: 0,
+        };
 
     const driftResult = storage.getDriftSnapshots(session.id);
     const driftSnapshots = driftResult.ok ? driftResult.value : [];
@@ -226,16 +257,22 @@ export const ciCommand = new Command('ci')
 
     // ── Output modes ─────────────────────────────────────────
     if (jsonMode) {
-      console.log(JSON.stringify({
-        session: { id: session.id, objective: session.objective, status: session.status },
-        risk: report.overallRisk,
-        passed: report.passed,
-        flags: report.flags,
-        sensitiveFiles: report.sensitiveFiles,
-        dangerousCommands: report.dangerousCommands,
-        failedCommands: report.failedCommands,
-        markdown: report.markdown,
-      }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            session: { id: session.id, objective: session.objective, status: session.status },
+            risk: report.overallRisk,
+            passed: report.passed,
+            flags: report.flags,
+            sensitiveFiles: report.sensitiveFiles,
+            dangerousCommands: report.dangerousCommands,
+            failedCommands: report.failedCommands,
+            markdown: report.markdown,
+          },
+          null,
+          2,
+        ),
+      );
       storage.close();
       process.exit(report.passed || !failOnCritical ? 0 : 1);
       return;
@@ -273,7 +310,10 @@ export const ciCommand = new Command('ci')
     }
 
     console.error(o('⬤'), `Repo: ${repo} | SHA: ${sha.slice(0, 7)}${pr ? ` | PR: #${pr}` : ''}`);
-    console.error(o('⬤'), `Risk: ${report.overallRisk.toUpperCase()} | Drift: ${session.final_drift_score ?? 'N/A'} | Cost: $${session.total_cost_usd.toFixed(2)}`);
+    console.error(
+      o('⬤'),
+      `Risk: ${report.overallRisk.toUpperCase()} | Drift: ${session.final_drift_score ?? 'N/A'} | Cost: $${session.total_cost_usd.toFixed(2)}`,
+    );
 
     // Post Check Run
     if (postCheck) {
@@ -281,9 +321,7 @@ export const ciCommand = new Command('ci')
         const title = report.passed
           ? `Session passed — ${report.overallRisk} risk`
           : `Session flagged — ${report.overallRisk} risk`;
-        const summary = report.flags.length > 0
-          ? report.flags.join('\n')
-          : 'No issues detected';
+        const summary = report.flags.length > 0 ? report.flags.join('\n') : 'No issues detected';
 
         await createCheckRun(token, repo, sha, report.passed, title, summary, report.markdown);
         console.error(o('✓'), `Check Run created: ${report.passed ? 'passed' : 'failed'}`);

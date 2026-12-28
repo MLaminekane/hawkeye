@@ -235,7 +235,9 @@ export const overnightCommand = new Command('overnight')
     console.log(chalk.dim('  Strict guardrails active. Auto-pause on critical drift.'));
     console.log(chalk.dim('  Submit tasks via dashboard or POST /api/tasks'));
     console.log('');
-    console.log(`  ${chalk.dim('Press')} ${o.bold('Ctrl+C')} ${chalk.dim('to stop and generate morning report.')}`);
+    console.log(
+      `  ${chalk.dim('Press')} ${o.bold('Ctrl+C')} ${chalk.dim('to stop and generate morning report.')}`,
+    );
     console.log('');
 
     // 9. Block on SIGINT/SIGTERM → generate report and clean up

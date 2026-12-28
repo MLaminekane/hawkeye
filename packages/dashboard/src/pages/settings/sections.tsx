@@ -1,5 +1,11 @@
 import type { McpServerEntry } from '../../api';
-import { GUARDRAIL_TYPES, WEBHOOK_EVENTS, describeRule, type GuardrailRule, type WebhookSetting } from './constants';
+import {
+  GUARDRAIL_TYPES,
+  WEBHOOK_EVENTS,
+  describeRule,
+  type GuardrailRule,
+  type WebhookSetting,
+} from './constants';
 import { Field, GuardrailConfigEditor, OverviewStat, StatusPill, Toggle } from './components';
 
 type LocalProviderMap = Record<string, { available: boolean; models: string[]; url: string }>;
@@ -79,7 +85,11 @@ export function SettingsHero({
                       : 'muted'
               }
             />
-            <StatusPill label="Drift" value={driftEnabled ? 'enabled' : 'disabled'} tone={driftEnabled ? 'good' : 'muted'} />
+            <StatusPill
+              label="Drift"
+              value={driftEnabled ? 'enabled' : 'disabled'}
+              tone={driftEnabled ? 'good' : 'muted'}
+            />
           </div>
 
           <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-bg/45 p-2.5">
@@ -110,10 +120,28 @@ export function SettingsHero({
 
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2.5">
-            <OverviewStat label="Guardrails" value={`${enabledRuleCount}/${rulesTotal}`} meta="Enabled rules" tone="accent" />
-            <OverviewStat label="Policies" value={String(enabledPolicyCount)} meta="Active policy rules" tone="good" />
-            <OverviewStat label="Webhooks" value={String(enabledWebhookCount)} meta="Live endpoints" />
-            <OverviewStat label="API keys" value={String(populatedApiKeyCount)} meta="Configured providers" />
+            <OverviewStat
+              label="Guardrails"
+              value={`${enabledRuleCount}/${rulesTotal}`}
+              meta="Enabled rules"
+              tone="accent"
+            />
+            <OverviewStat
+              label="Policies"
+              value={String(enabledPolicyCount)}
+              meta="Active policy rules"
+              tone="good"
+            />
+            <OverviewStat
+              label="Webhooks"
+              value={String(enabledWebhookCount)}
+              meta="Live endpoints"
+            />
+            <OverviewStat
+              label="API keys"
+              value={String(populatedApiKeyCount)}
+              meta="Configured providers"
+            />
           </div>
 
           <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-bg/45 p-2.5">
@@ -121,7 +149,10 @@ export function SettingsHero({
               Sync notes
             </div>
             <p className="mt-2 text-xs text-hawk-text2">
-              Changes autosave to <span className="font-mono text-hawk-orange">.hawkeye/config.json</span> and policy edits sync to <span className="font-mono text-hawk-orange">.hawkeye/policies.yml</span>.
+              Changes autosave to{' '}
+              <span className="font-mono text-hawk-orange">.hawkeye/config.json</span> and policy
+              edits sync to{' '}
+              <span className="font-mono text-hawk-orange">.hawkeye/policies.yml</span>.
             </p>
           </div>
         </div>
@@ -144,7 +175,7 @@ export function LoadErrorBanner({
       <span>{loadError}</span>
       <button
         onClick={onRetry}
-        className="rounded bg-hawk-amber/20 px-3 py-1 text-hawk-amber transition-colors hover:bg-hawk-amber/30"
+        className="rounded-sm bg-hawk-amber/20 px-3 py-1 text-hawk-amber transition-colors hover:bg-hawk-amber/30"
       >
         Retry
       </button>
@@ -186,7 +217,10 @@ export function DriftSection({
     <div className="overflow-hidden rounded-[20px] border border-hawk-border-subtle bg-hawk-surface/72">
       <div className="flex items-center justify-between border-b border-hawk-border-subtle bg-hawk-bg/35 px-4 py-3 sm:px-5">
         <h2 className="font-display text-base font-semibold text-hawk-text">DriftDetect</h2>
-        <Toggle enabled={driftConfig.enabled} onToggle={() => onDriftChange({ enabled: !driftConfig.enabled })} />
+        <Toggle
+          enabled={driftConfig.enabled}
+          onToggle={() => onDriftChange({ enabled: !driftConfig.enabled })}
+        />
       </div>
 
       {driftConfig.enabled && (
@@ -198,7 +232,7 @@ export function DriftSection({
             <select
               value={driftConfig.provider}
               onChange={(e) => onProviderChange(e.target.value)}
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
             >
               {Object.keys(providerModels).map((p) => (
                 <option
@@ -212,7 +246,11 @@ export function DriftSection({
                   }
                 >
                   {p}
-                  {(p === 'ollama' || p === 'lmstudio') && localProviders[p] && !localProviders[p].available ? ' (offline)' : ''}
+                  {(p === 'ollama' || p === 'lmstudio') &&
+                  localProviders[p] &&
+                  !localProviders[p].available
+                    ? ' (offline)'
+                    : ''}
                 </option>
               ))}
             </select>
@@ -226,7 +264,7 @@ export function DriftSection({
               <select
                 value={driftConfig.model}
                 onChange={(e) => onDriftChange({ model: e.target.value })}
-                className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+                className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
               >
                 {currentModels.map((m) => (
                   <option key={m} value={m}>
@@ -240,7 +278,7 @@ export function DriftSection({
                 value={driftConfig.model}
                 onChange={(e) => onDriftChange({ model: e.target.value })}
                 placeholder="Model name"
-                className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+                className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
               />
             )}
             {currentModels.length === 0 && localProviderState && (
@@ -304,19 +342,43 @@ export function DriftSection({
 
           {driftConfig.provider !== 'ollama' && driftConfig.provider !== 'lmstudio' && (
             <div className="col-span-2">
-              <div className="rounded border border-hawk-border-subtle bg-hawk-surface2/60 px-3 py-2 font-mono text-[10px] text-hawk-text3">
-                Requires {driftConfig.provider} API key — configure it in the <span className="text-hawk-orange">API Keys</span> section below
+              <div className="rounded-sm border border-hawk-border-subtle bg-hawk-surface2/60 px-3 py-2 font-mono text-[10px] text-hawk-text3">
+                Requires {driftConfig.provider} API key — configure it in the{' '}
+                <span className="text-hawk-orange">API Keys</span> section below
               </div>
             </div>
           )}
 
-          <Field label="Check every N actions" value={String(driftConfig.checkEvery)} onChange={(v) => onDriftChange({ checkEvery: parseInt(v) || 5 })} type="number" />
-          <Field label="Context window" value={String(driftConfig.contextWindow)} onChange={(v) => onDriftChange({ contextWindow: parseInt(v) || 10 })} type="number" />
-          <Field label="Warning threshold" value={String(driftConfig.warningThreshold)} onChange={(v) => onDriftChange({ warningThreshold: parseInt(v) || 60 })} type="number" />
-          <Field label="Critical threshold" value={String(driftConfig.criticalThreshold)} onChange={(v) => onDriftChange({ criticalThreshold: parseInt(v) || 30 })} type="number" />
+          <Field
+            label="Check every N actions"
+            value={String(driftConfig.checkEvery)}
+            onChange={(v) => onDriftChange({ checkEvery: parseInt(v) || 5 })}
+            type="number"
+          />
+          <Field
+            label="Context window"
+            value={String(driftConfig.contextWindow)}
+            onChange={(v) => onDriftChange({ contextWindow: parseInt(v) || 10 })}
+            type="number"
+          />
+          <Field
+            label="Warning threshold"
+            value={String(driftConfig.warningThreshold)}
+            onChange={(v) => onDriftChange({ warningThreshold: parseInt(v) || 60 })}
+            type="number"
+          />
+          <Field
+            label="Critical threshold"
+            value={String(driftConfig.criticalThreshold)}
+            onChange={(v) => onDriftChange({ criticalThreshold: parseInt(v) || 30 })}
+            type="number"
+          />
 
           <div className="col-span-2 flex items-center gap-3 border-t border-hawk-border-subtle pt-2">
-            <Toggle enabled={driftConfig.autoPause ?? false} onToggle={() => onDriftChange({ autoPause: !driftConfig.autoPause })} />
+            <Toggle
+              enabled={driftConfig.autoPause ?? false}
+              onToggle={() => onDriftChange({ autoPause: !driftConfig.autoPause })}
+            />
             <div>
               <span className="font-mono text-xs text-hawk-text">Auto-pause on critical drift</span>
               <p className="font-mono text-[10px] text-hawk-text3">
@@ -358,7 +420,7 @@ export function GuardrailsSection({
       <div className="flex items-center justify-between border-b border-hawk-border-subtle bg-hawk-bg/35 px-5 py-3">
         <h2 className="font-display text-base font-semibold text-hawk-text">Guardrails</h2>
         <div className="group relative">
-          <button className="rounded bg-hawk-surface3 px-2.5 py-1 font-mono text-[10px] text-hawk-text3 transition-colors hover:text-hawk-text">
+          <button className="rounded-sm bg-hawk-surface3 px-2.5 py-1 font-mono text-[10px] text-hawk-text3 transition-colors hover:text-hawk-text">
             + Add rule
           </button>
           <div className="invisible absolute right-0 top-full z-10 mt-1 w-48 rounded-lg border border-hawk-border-subtle bg-hawk-surface shadow-xl group-hover:visible">
@@ -383,8 +445,10 @@ export function GuardrailsSection({
 
               <div className="min-w-0 flex-1 cursor-pointer" onClick={() => onToggleExpanded(i)}>
                 <div className="mb-1 flex items-center gap-2">
-                  <span className="font-mono text-sm font-semibold text-hawk-text">{rule.name}</span>
-                  <span className="rounded bg-hawk-surface3 px-1.5 py-0.5 font-mono text-[10px] text-hawk-text3">
+                  <span className="font-mono text-sm font-semibold text-hawk-text">
+                    {rule.name}
+                  </span>
+                  <span className="rounded-sm bg-hawk-surface3 px-1.5 py-0.5 font-mono text-[10px] text-hawk-text3">
                     {rule.type}
                   </span>
                 </div>
@@ -393,8 +457,10 @@ export function GuardrailsSection({
 
               <button
                 onClick={() => onToggleAction(i)}
-                className={`shrink-0 rounded px-2 py-1 font-mono text-[10px] font-bold uppercase ${
-                  rule.action === 'block' ? 'bg-hawk-red/15 text-hawk-red' : 'bg-hawk-amber/15 text-hawk-amber'
+                className={`shrink-0 rounded-sm px-2 py-1 font-mono text-[10px] font-bold uppercase ${
+                  rule.action === 'block'
+                    ? 'bg-hawk-red/15 text-hawk-red'
+                    : 'bg-hawk-amber/15 text-hawk-amber'
                 }`}
               >
                 {rule.action}
@@ -402,7 +468,7 @@ export function GuardrailsSection({
 
               <button
                 onClick={() => onToggleExpanded(i)}
-                className="shrink-0 rounded px-1.5 py-1 font-mono text-[10px] text-hawk-text3 transition-colors hover:text-hawk-text"
+                className="shrink-0 rounded-sm px-1.5 py-1 font-mono text-[10px] text-hawk-text3 transition-colors hover:text-hawk-text"
               >
                 {editingGuardrail === i ? '▲' : '▼'}
               </button>
@@ -419,7 +485,7 @@ export function GuardrailsSection({
                       type="text"
                       value={rule.name}
                       onChange={(e) => onUpdateRuleName(i, e.target.value)}
-                      className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+                      className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
                     />
                   </div>
                   <div>
@@ -429,7 +495,7 @@ export function GuardrailsSection({
                     <select
                       value={rule.type}
                       onChange={(e) => onUpdateRuleType(i, e.target.value)}
-                      className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+                      className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
                     >
                       {GUARDRAIL_TYPES.map((t) => (
                         <option key={t.value} value={t.value}>
@@ -440,12 +506,15 @@ export function GuardrailsSection({
                   </div>
                 </div>
 
-                <GuardrailConfigEditor rule={rule} onChange={(config) => onUpdateRuleConfig(i, config)} />
+                <GuardrailConfigEditor
+                  rule={rule}
+                  onChange={(config) => onUpdateRuleConfig(i, config)}
+                />
 
                 <div className="flex justify-end pt-1">
                   <button
                     onClick={() => onRemoveRule(i)}
-                    className="rounded px-2.5 py-1 font-mono text-[10px] text-hawk-red transition-colors hover:bg-hawk-red/10"
+                    className="rounded-sm px-2.5 py-1 font-mono text-[10px] text-hawk-red transition-colors hover:bg-hawk-red/10"
                   >
                     Delete rule
                   </button>
@@ -480,7 +549,7 @@ export function WebhooksSection({
         <h2 className="font-display text-base font-semibold text-hawk-text">Webhooks</h2>
         <button
           onClick={onAddWebhook}
-          className="rounded bg-hawk-surface3 px-2.5 py-1 font-mono text-[10px] text-hawk-text3 transition-colors hover:text-hawk-text"
+          className="rounded-sm bg-hawk-surface3 px-2.5 py-1 font-mono text-[10px] text-hawk-text3 transition-colors hover:text-hawk-text"
         >
           + Add webhook
         </button>
@@ -490,7 +559,8 @@ export function WebhooksSection({
         <div className="px-5 py-6 text-center">
           <p className="font-mono text-xs text-hawk-text3">No webhooks configured</p>
           <p className="mt-1 font-mono text-[10px] text-hawk-text3/60">
-            Add a webhook to receive Slack/Discord notifications for session, swarm, drift, and autocorrect events
+            Add a webhook to receive Slack/Discord notifications for session, swarm, drift, and
+            autocorrect events
           </p>
         </div>
       ) : (
@@ -504,11 +574,11 @@ export function WebhooksSection({
                   value={wh.url}
                   onChange={(e) => onUpdateWebhookUrl(i, e.target.value)}
                   placeholder="https://hooks.slack.com/services/... or Discord webhook URL"
-                  className="flex-1 rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+                  className="flex-1 rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
                 />
                 <button
                   onClick={() => onRemoveWebhook(i)}
-                  className="shrink-0 rounded px-2 py-1 font-mono text-[10px] text-hawk-red transition-colors hover:bg-hawk-red/10"
+                  className="shrink-0 rounded-sm px-2 py-1 font-mono text-[10px] text-hawk-red transition-colors hover:bg-hawk-red/10"
                 >
                   Remove
                 </button>
@@ -520,7 +590,7 @@ export function WebhooksSection({
                     key={ev.value}
                     onClick={() => onToggleWebhookEvent(i, ev.value)}
                     title={ev.description}
-                    className={`rounded border px-2 py-0.5 font-mono text-[10px] transition-colors ${
+                    className={`rounded-sm border px-2 py-0.5 font-mono text-[10px] transition-colors ${
                       wh.events.includes(ev.value)
                         ? 'border-hawk-orange/30 bg-hawk-orange/15 text-hawk-orange'
                         : 'border-hawk-border-subtle bg-hawk-surface3 text-hawk-text3 hover:text-hawk-text'
@@ -561,7 +631,7 @@ export function ApiKeysSection({
               value={apiKeys[provider] || ''}
               onChange={(e) => onUpdateApiKey(provider, e.target.value)}
               placeholder={`${provider} API key`}
-              className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+              className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
             />
           </div>
         ))}
@@ -584,7 +654,12 @@ export function AutocorrectSection({
     enabled: boolean;
     dryRun: boolean;
     triggers: { driftCritical: boolean; errorRepeat: number; costThreshold: number };
-    actions: { rollbackFiles: boolean; pauseSession: boolean; injectHint: boolean; blockPattern: boolean };
+    actions: {
+      rollbackFiles: boolean;
+      pauseSession: boolean;
+      injectHint: boolean;
+      blockPattern: boolean;
+    };
   };
   onAutocorrectChange: (next: typeof autocorrect) => void;
 }) {
@@ -592,21 +667,31 @@ export function AutocorrectSection({
     <div className="overflow-hidden rounded-[20px] border border-hawk-border-subtle bg-hawk-surface/72">
       <div className="flex items-center justify-between border-b border-hawk-border-subtle bg-hawk-bg/35 px-4 py-3 sm:px-5">
         <h2 className="font-display text-base font-semibold text-hawk-text">Autocorrect</h2>
-        <Toggle enabled={autocorrect.enabled} onToggle={() => onAutocorrectChange({ ...autocorrect, enabled: !autocorrect.enabled })} />
+        <Toggle
+          enabled={autocorrect.enabled}
+          onToggle={() => onAutocorrectChange({ ...autocorrect, enabled: !autocorrect.enabled })}
+        />
       </div>
 
       {autocorrect.enabled && (
         <div className="space-y-4 p-3 sm:p-4">
           <div className="flex items-center gap-3 rounded-[14px] border border-hawk-border-subtle bg-hawk-bg/45 px-3 py-2.5">
-            <Toggle enabled={autocorrect.dryRun} onToggle={() => onAutocorrectChange({ ...autocorrect, dryRun: !autocorrect.dryRun })} />
+            <Toggle
+              enabled={autocorrect.dryRun}
+              onToggle={() => onAutocorrectChange({ ...autocorrect, dryRun: !autocorrect.dryRun })}
+            />
             <div>
               <span className="font-mono text-xs text-hawk-text">Dry run mode</span>
-              <p className="font-mono text-[10px] text-hawk-text3">Log corrections without executing them</p>
+              <p className="font-mono text-[10px] text-hawk-text3">
+                Log corrections without executing them
+              </p>
             </div>
           </div>
 
           <div>
-            <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-hawk-text3">Triggers</div>
+            <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-hawk-text3">
+              Triggers
+            </div>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <div className="flex items-center gap-3 rounded-[14px] border border-hawk-border-subtle bg-hawk-bg/45 px-3 py-2.5">
                 <Toggle
@@ -614,7 +699,10 @@ export function AutocorrectSection({
                   onToggle={() =>
                     onAutocorrectChange({
                       ...autocorrect,
-                      triggers: { ...autocorrect.triggers, driftCritical: !autocorrect.triggers.driftCritical },
+                      triggers: {
+                        ...autocorrect.triggers,
+                        driftCritical: !autocorrect.triggers.driftCritical,
+                      },
                     })
                   }
                 />
@@ -632,10 +720,13 @@ export function AutocorrectSection({
                   onChange={(e) =>
                     onAutocorrectChange({
                       ...autocorrect,
-                      triggers: { ...autocorrect.triggers, errorRepeat: parseInt(e.target.value) || 3 },
+                      triggers: {
+                        ...autocorrect.triggers,
+                        errorRepeat: parseInt(e.target.value) || 3,
+                      },
                     })
                   }
-                  className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+                  className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
                 />
               </div>
               <div className="rounded-[14px] border border-hawk-border-subtle bg-hawk-bg/45 px-3 py-2.5">
@@ -650,17 +741,22 @@ export function AutocorrectSection({
                   onChange={(e) =>
                     onAutocorrectChange({
                       ...autocorrect,
-                      triggers: { ...autocorrect.triggers, costThreshold: parseInt(e.target.value) || 85 },
+                      triggers: {
+                        ...autocorrect.triggers,
+                        costThreshold: parseInt(e.target.value) || 85,
+                      },
                     })
                   }
-                  className="w-full rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50"
+                  className="w-full rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50"
                 />
               </div>
             </div>
           </div>
 
           <div>
-            <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-hawk-text3">Correction actions</div>
+            <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-hawk-text3">
+              Correction actions
+            </div>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {(
                 [
@@ -670,7 +766,10 @@ export function AutocorrectSection({
                   ['blockPattern', 'Block pattern'],
                 ] as const
               ).map(([key, label]) => (
-                <div key={key} className="flex items-center gap-2.5 rounded-[14px] border border-hawk-border-subtle bg-hawk-bg/45 px-3 py-2.5">
+                <div
+                  key={key}
+                  className="flex items-center gap-2.5 rounded-[14px] border border-hawk-border-subtle bg-hawk-bg/45 px-3 py-2.5"
+                >
                   <Toggle
                     enabled={autocorrect.actions[key]}
                     onToggle={() =>
@@ -704,7 +803,12 @@ export function McpServersSection({
   mcpDraft: { name: string; package: string; envKey: string; envValue: string };
   mcpExpanded: boolean;
   onSetExpanded: (expanded: boolean) => void;
-  onDraftChange: (draft: { name: string; package: string; envKey: string; envValue: string }) => void;
+  onDraftChange: (draft: {
+    name: string;
+    package: string;
+    envKey: string;
+    envValue: string;
+  }) => void;
   onRemoveServer: (name: string) => void;
   onAddServer: () => void;
 }) {
@@ -712,16 +816,20 @@ export function McpServersSection({
     <div className="overflow-hidden rounded-[18px] border border-hawk-border-subtle bg-hawk-surface/72">
       <div className="flex items-center justify-between border-b border-hawk-border-subtle bg-hawk-surface2/40 px-5 py-3">
         <h2 className="font-display text-base font-semibold text-hawk-text">MCP Servers</h2>
-        <span className="font-mono text-xs text-hawk-text3">{Object.keys(mcpServers).length} configured</span>
+        <span className="font-mono text-xs text-hawk-text3">
+          {Object.keys(mcpServers).length} configured
+        </span>
       </div>
       <div className="divide-y divide-hawk-border-subtle">
         {Object.entries(mcpServers).map(([name, server]) => (
           <div key={name} className="flex items-center justify-between px-5 py-2.5">
             <div className="flex min-w-0 items-center gap-3">
               <span className="font-mono text-sm text-hawk-text">{name}</span>
-              <span className="truncate font-mono text-[10px] text-hawk-text3">{server.args?.join(' ') || server.command}</span>
+              <span className="truncate font-mono text-[10px] text-hawk-text3">
+                {server.args?.join(' ') || server.command}
+              </span>
               {server.env && Object.keys(server.env).length > 0 && (
-                <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-400">
+                <span className="rounded-sm bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-400">
                   {Object.keys(server.env).length} env
                 </span>
               )}
@@ -729,7 +837,7 @@ export function McpServersSection({
             {name !== 'hawkeye' && (
               <button
                 onClick={() => onRemoveServer(name)}
-                className="ml-2 rounded px-2 py-1 font-mono text-[10px] text-red-400 transition-colors hover:bg-red-500/10"
+                className="ml-2 rounded-sm px-2 py-1 font-mono text-[10px] text-red-400 transition-colors hover:bg-red-500/10"
               >
                 remove
               </button>
@@ -758,33 +866,33 @@ export function McpServersSection({
                 value={mcpDraft.name}
                 onChange={(e) => onDraftChange({ ...mcpDraft, name: e.target.value })}
                 placeholder="Server name (e.g. slack)"
-                className="rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+                className="rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
               />
               <input
                 value={mcpDraft.package}
                 onChange={(e) => onDraftChange({ ...mcpDraft, package: e.target.value })}
                 placeholder="npm package (e.g. @modelcontextprotocol/server-slack)"
-                className="rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+                className="rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
               />
               <input
                 value={mcpDraft.envKey}
                 onChange={(e) => onDraftChange({ ...mcpDraft, envKey: e.target.value })}
                 placeholder="Env var name (e.g. SLACK_BOT_TOKEN)"
-                className="rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+                className="rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
               />
               <input
                 value={mcpDraft.envValue}
                 onChange={(e) => onDraftChange({ ...mcpDraft, envValue: e.target.value })}
                 placeholder="Token / API key value"
                 type="password"
-                className="rounded bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-none focus:border-hawk-orange/50 placeholder:text-hawk-text3"
+                className="rounded-sm bg-hawk-surface2 border border-hawk-border px-3 py-1.5 font-mono text-xs text-hawk-text outline-hidden focus:border-hawk-orange/50 placeholder:text-hawk-text3"
               />
             </div>
             <div className="flex gap-2">
               <button
                 onClick={onAddServer}
                 disabled={!mcpDraft.name || !mcpDraft.package}
-                className="rounded bg-hawk-orange px-3 py-1.5 font-mono text-xs text-white transition-colors hover:bg-hawk-orange/80 disabled:opacity-40"
+                className="rounded-sm bg-hawk-orange px-3 py-1.5 font-mono text-xs text-white transition-colors hover:bg-hawk-orange/80 disabled:opacity-40"
               >
                 Add
               </button>
@@ -793,13 +901,14 @@ export function McpServersSection({
                   onSetExpanded(false);
                   onDraftChange({ name: '', package: '', envKey: '', envValue: '' });
                 }}
-                className="rounded px-3 py-1.5 font-mono text-xs text-hawk-text3 transition-colors hover:text-hawk-text"
+                className="rounded-sm px-3 py-1.5 font-mono text-xs text-hawk-text3 transition-colors hover:text-hawk-text"
               >
                 Cancel
               </button>
             </div>
             <p className="font-mono text-[9px] text-hawk-text3/60">
-              Added servers appear in <code className="text-hawk-text3">.mcp.json</code> — Claude Code picks them up automatically.
+              Added servers appear in <code className="text-hawk-text3">.mcp.json</code> — Claude
+              Code picks them up automatically.
             </p>
           </div>
         )}
@@ -812,7 +921,8 @@ export function ConfigHint() {
   return (
     <div className="rounded-[18px] border border-hawk-border-subtle bg-hawk-surface/72 p-3">
       <p className="font-mono text-xs text-hawk-text3">
-        Settings are saved to <code className="text-hawk-orange">.hawkeye/config.json</code> and applied on next recording session.
+        Settings are saved to <code className="text-hawk-orange">.hawkeye/config.json</code> and
+        applied on next recording session.
       </p>
     </div>
   );

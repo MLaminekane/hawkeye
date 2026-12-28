@@ -160,10 +160,7 @@ function getDiffStats(
   }
 }
 
-function runTests(
-  worktreePath: string,
-  testCmd: string,
-): { passed: boolean; output: string } {
+function runTests(worktreePath: string, testCmd: string): { passed: boolean; output: string } {
   try {
     const output = execSync(testCmd, {
       cwd: worktreePath,
@@ -250,9 +247,7 @@ function runAgent(
 // ─── Scoring ────────────────────────────────────────────────
 
 function scoreContestants(contestants: ArenaContestant[], hasTestCmd: boolean): void {
-  const completed = contestants.filter(
-    (c) => c.status === 'completed' && c.exitCode === 0,
-  );
+  const completed = contestants.filter((c) => c.status === 'completed' && c.exitCode === 0);
 
   for (const c of contestants) {
     if (c.status !== 'completed' || c.exitCode !== 0) {
@@ -284,7 +279,9 @@ function scoreContestants(contestants: ArenaContestant[], hasTestCmd: boolean): 
     }
 
     // Code efficiency (fewer total lines changed = more focused): up to 15 points
-    const lineTotals = completed.map((x) => (x.linesAdded || 0) + (x.linesRemoved || 0)).filter((t) => t > 0);
+    const lineTotals = completed
+      .map((x) => (x.linesAdded || 0) + (x.linesRemoved || 0))
+      .filter((t) => t > 0);
     const myTotal = (c.linesAdded || 0) + (c.linesRemoved || 0);
     if (lineTotals.length > 0 && myTotal > 0) {
       const minLines = Math.min(...lineTotals);
@@ -344,7 +341,9 @@ function printBanner(task: string, agents: string[], testCmd: string | null): nu
   console.log(chalk.dim(`  ${hr('═')}`));
   console.log(`  ${o.bold('⚔  HAWKEYE ARENA')}`);
   console.log(chalk.dim(`  ${hr('─')}`));
-  console.log(`  ${chalk.dim('Task:')}    ${chalk.white(task.length > 80 ? task.slice(0, 77) + '...' : task)}`);
+  console.log(
+    `  ${chalk.dim('Task:')}    ${chalk.white(task.length > 80 ? task.slice(0, 77) + '...' : task)}`,
+  );
   console.log(`  ${chalk.dim('Agents:')}  ${agents.map((a) => o.bold(a)).join(chalk.dim(' vs '))}`);
   if (testCmd) {
     console.log(`  ${chalk.dim('Test:')}    ${chalk.cyan(testCmd)}`);
@@ -387,16 +386,17 @@ function updateProgress(contestants: ArenaContestant[], lineCount: number): void
       const sec = Math.round((Date.now() - new Date(c.startedAt).getTime()) / 1000);
       detail = chalk.cyan(formatDuration(sec));
     } else if (c.status === 'completed') {
-      detail = c.exitCode === 0
-        ? chalk.green(formatDuration(c.durationSeconds || 0))
-        : chalk.red(`failed (exit ${c.exitCode})`);
+      detail =
+        c.exitCode === 0
+          ? chalk.green(formatDuration(c.durationSeconds || 0))
+          : chalk.red(`failed (exit ${c.exitCode})`);
       if (c.testsPassed !== undefined) {
-        detail += c.testsPassed
-          ? chalk.green('  tests ✓')
-          : chalk.red('  tests ✗');
+        detail += c.testsPassed ? chalk.green('  tests ✓') : chalk.red('  tests ✗');
       }
       if (c.filesChanged) {
-        detail += chalk.dim(`  ${c.filesChanged} files +${c.linesAdded || 0}/-${c.linesRemoved || 0}`);
+        detail += chalk.dim(
+          `  ${c.filesChanged} files +${c.linesAdded || 0}/-${c.linesRemoved || 0}`,
+        );
       }
     } else if (c.status === 'failed') {
       detail = chalk.red(`failed (exit ${c.exitCode ?? '?'})`);
@@ -468,7 +468,7 @@ function printLeaderboard(arena: ArenaResult): void {
   if (arena.winner) {
     console.log(`  🏆 ${o.bold('Winner:')} ${chalk.yellow.bold(arena.winner)}`);
   } else {
-    console.log(`  ${chalk.red('No winner — all agents failed or tests didn\'t pass.')}`);
+    console.log(`  ${chalk.red("No winner — all agents failed or tests didn't pass.")}`);
   }
 
   console.log(chalk.dim(`  ${hr('═')}`));
@@ -565,7 +565,8 @@ async function runArena(
       contestant.output = result.output.slice(0, 10000);
       contestant.status = result.exitCode === 0 ? 'completed' : 'failed';
       contestant.durationSeconds = Math.round(
-        (new Date(contestant.finishedAt).getTime() - new Date(contestant.startedAt!).getTime()) / 1000,
+        (new Date(contestant.finishedAt).getTime() - new Date(contestant.startedAt!).getTime()) /
+          1000,
       );
 
       // Get diff stats
@@ -669,7 +670,9 @@ function listArenas(cwd: string): void {
   console.log('');
 
   if (arenas.length === 0) {
-    console.log(chalk.dim('  No arenas yet. Run: hawkeye arena --task "..." --agents claude,aider'));
+    console.log(
+      chalk.dim('  No arenas yet. Run: hawkeye arena --task "..." --agents claude,aider'),
+    );
     console.log('');
     return;
   }
@@ -682,7 +685,9 @@ function listArenas(cwd: string): void {
     const agents = arena.contestants.map((c) => c.agent).join(', ');
     const date = new Date(arena.createdAt).toLocaleDateString();
 
-    console.log(`  ${o.bold(arena.id)}  ${chalk.white(arena.task.slice(0, 50))}${arena.task.length > 50 ? '...' : ''}`);
+    console.log(
+      `  ${o.bold(arena.id)}  ${chalk.white(arena.task.slice(0, 50))}${arena.task.length > 50 ? '...' : ''}`,
+    );
     console.log(`    ${chalk.dim(date)}  ${chalk.dim('agents:')} ${agents}  ${winner}`);
     console.log('');
   }
@@ -718,7 +723,10 @@ async function interactiveArena(cwd: string): Promise<void> {
 
   // Step 1: Task
   const task = await prompt(`  ${o('Task')} ${chalk.dim('(what should agents do?):')} `);
-  if (!task.trim()) { console.log(chalk.dim('  Cancelled.')); return; }
+  if (!task.trim()) {
+    console.log(chalk.dim('  Cancelled.'));
+    return;
+  }
 
   // Step 2: Agent selection
   console.log('');
@@ -733,16 +741,28 @@ async function interactiveArena(cwd: string): Promise<void> {
       installed = true;
     } catch {}
     const status = installed ? chalk.green('installed') : chalk.dim('not found');
-    console.log(`    ${o.bold(`${i + 1})`)} ${chalk.white(a.name)} ${chalk.dim('—')} ${a.desc} ${chalk.dim('[')}${status}${chalk.dim(']')}`);
+    console.log(
+      `    ${o.bold(`${i + 1})`)} ${chalk.white(a.name)} ${chalk.dim('—')} ${a.desc} ${chalk.dim('[')}${status}${chalk.dim(']')}`,
+    );
   }
-  console.log(`    ${o.bold(`${WIZARD_AGENTS.length + 1})`)} ${chalk.white('Custom')} ${chalk.dim('— enter a command manually')}`);
+  console.log(
+    `    ${o.bold(`${WIZARD_AGENTS.length + 1})`)} ${chalk.white('Custom')} ${chalk.dim('— enter a command manually')}`,
+  );
   console.log('');
 
-  const agentInput = await prompt(`  ${o('Agents')} ${chalk.dim('(numbers or names, comma-separated, e.g. 1,2):')} `);
-  if (!agentInput.trim()) { console.log(chalk.dim('  Cancelled.')); return; }
+  const agentInput = await prompt(
+    `  ${o('Agents')} ${chalk.dim('(numbers or names, comma-separated, e.g. 1,2):')} `,
+  );
+  if (!agentInput.trim()) {
+    console.log(chalk.dim('  Cancelled.'));
+    return;
+  }
 
   const selectedAgents: string[] = [];
-  for (const part of agentInput.split(',').map((s) => s.trim()).filter(Boolean)) {
+  for (const part of agentInput
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)) {
     const num = parseInt(part, 10);
     if (num >= 1 && num <= WIZARD_AGENTS.length) {
       selectedAgents.push(WIZARD_AGENTS[num - 1].name);
@@ -756,16 +776,22 @@ async function interactiveArena(cwd: string): Promise<void> {
   }
 
   if (selectedAgents.length < 2) {
-    console.log(`  ${chalk.red('Need at least 2 agents.')} Got: ${selectedAgents.join(', ') || 'none'}`);
+    console.log(
+      `  ${chalk.red('Need at least 2 agents.')} Got: ${selectedAgents.join(', ') || 'none'}`,
+    );
     return;
   }
 
   // Step 3: Test command
   console.log('');
-  const testCmd = await prompt(`  ${o('Test command')} ${chalk.dim('(optional, e.g. npm test — press Enter to skip):')} `);
+  const testCmd = await prompt(
+    `  ${o('Test command')} ${chalk.dim('(optional, e.g. npm test — press Enter to skip):')} `,
+  );
 
   // Step 4: Timeout
-  const timeoutStr = await prompt(`  ${o('Timeout')} ${chalk.dim('per agent in minutes (default 30):')} `);
+  const timeoutStr = await prompt(
+    `  ${o('Timeout')} ${chalk.dim('per agent in minutes (default 30):')} `,
+  );
   const timeoutMin = parseInt(timeoutStr, 10) || 30;
   const timeoutMs = timeoutMin * 60 * 1000;
 
@@ -773,14 +799,19 @@ async function interactiveArena(cwd: string): Promise<void> {
   console.log('');
   console.log(chalk.dim(`  ${hr('─')}`));
   console.log(`  ${chalk.dim('Task:')}    ${chalk.white(task.trim())}`);
-  console.log(`  ${chalk.dim('Agents:')}  ${selectedAgents.map((a) => o.bold(a)).join(chalk.dim(' vs '))}`);
+  console.log(
+    `  ${chalk.dim('Agents:')}  ${selectedAgents.map((a) => o.bold(a)).join(chalk.dim(' vs '))}`,
+  );
   if (testCmd.trim()) console.log(`  ${chalk.dim('Test:')}    ${chalk.cyan(testCmd.trim())}`);
   console.log(`  ${chalk.dim('Timeout:')} ${timeoutMin}min per agent`);
   console.log(chalk.dim(`  ${hr('─')}`));
   console.log('');
 
   const confirm = await prompt(`  ${o('Start arena?')} ${chalk.dim('(Y/n):')} `);
-  if (confirm.trim().toLowerCase() === 'n') { console.log(chalk.dim('  Cancelled.')); return; }
+  if (confirm.trim().toLowerCase() === 'n') {
+    console.log(chalk.dim('  Cancelled.'));
+    return;
+  }
 
   await runArena(task.trim(), selectedAgents, testCmd.trim() || null, timeoutMs, cwd);
 }
@@ -808,7 +839,9 @@ export const arenaCommand = new Command('arena')
       try {
         execSync('git rev-parse --is-inside-work-tree', { cwd, stdio: 'pipe' });
       } catch {
-        console.log(`  ${chalk.red('Not a git repository.')} Arena requires git for isolated worktrees.`);
+        console.log(
+          `  ${chalk.red('Not a git repository.')} Arena requires git for isolated worktrees.`,
+        );
         return;
       }
       await interactiveArena(cwd);
@@ -816,7 +849,9 @@ export const arenaCommand = new Command('arena')
     }
 
     if (!options.task) {
-      console.log(`  ${chalk.red('Missing --task.')} Usage: hawkeye arena --task "Build X" --agents claude,aider`);
+      console.log(
+        `  ${chalk.red('Missing --task.')} Usage: hawkeye arena --task "Build X" --agents claude,aider`,
+      );
       return;
     }
 
@@ -825,7 +860,10 @@ export const arenaCommand = new Command('arena')
       return;
     }
 
-    const agents = (options.agents as string).split(',').map((a: string) => a.trim()).filter(Boolean);
+    const agents = (options.agents as string)
+      .split(',')
+      .map((a: string) => a.trim())
+      .filter(Boolean);
     if (agents.length < 2) {
       console.log(`  ${chalk.red('Need at least 2 agents.')} Example: --agents claude,aider`);
       return;
@@ -835,15 +873,23 @@ export const arenaCommand = new Command('arena')
     try {
       execSync('git rev-parse --is-inside-work-tree', { cwd, stdio: 'pipe' });
     } catch {
-      console.log(`  ${chalk.red('Not a git repository.')} Arena requires git for isolated worktrees.`);
+      console.log(
+        `  ${chalk.red('Not a git repository.')} Arena requires git for isolated worktrees.`,
+      );
       return;
     }
 
     // Check for uncommitted changes warning
     try {
-      const status = execSync('git status --porcelain', { cwd, encoding: 'utf-8', timeout: 5000 }).trim();
+      const status = execSync('git status --porcelain', {
+        cwd,
+        encoding: 'utf-8',
+        timeout: 5000,
+      }).trim();
       if (status) {
-        console.log(`  ${chalk.yellow('⚠')} Uncommitted changes detected. Agents will start from the last commit.`);
+        console.log(
+          `  ${chalk.yellow('⚠')} Uncommitted changes detected. Agents will start from the last commit.`,
+        );
         console.log(chalk.dim('    Commit your changes first for a fair comparison.'));
         console.log('');
       }

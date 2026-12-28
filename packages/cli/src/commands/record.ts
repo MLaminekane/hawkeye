@@ -94,15 +94,9 @@ export const recordCommand = new Command('record')
       }
     }
 
-    // Auto-detect drift provider from model (e.g. "deepseek/deepseek-chat" → deepseek)
+    // Auto-detect drift provider from model (e.g. "deepseek/deepseek-flash" → deepseek)
     let driftProvider = config.drift.provider as
-      | 'ollama'
-      | 'anthropic'
-      | 'openai'
-      | 'lmstudio'
-      | 'deepseek'
-      | 'mistral'
-      | 'google';
+      'ollama' | 'anthropic' | 'openai' | 'lmstudio' | 'deepseek' | 'mistral' | 'google';
     let driftModel = config.drift.model;
     if (options.model && options.model.includes('/')) {
       const detectedProvider = options.model.split('/')[0].toLowerCase();

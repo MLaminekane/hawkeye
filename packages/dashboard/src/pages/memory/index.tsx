@@ -54,10 +54,7 @@ const CAT_META: Record<string, { label: string; tone: string; chip: string }> = 
   },
 };
 
-const HALLUCINATION_META: Record<
-  HallucinationItemData['type'],
-  { label: string; chip: string }
-> = {
+const HALLUCINATION_META: Record<HallucinationItemData['type'], { label: string; chip: string }> = {
   recurring_error: {
     label: 'Recurring Error',
     chip: 'border-red-500/20 bg-red-500/10 text-red-500 dark:text-red-300',
@@ -121,7 +118,11 @@ function sessionOptionLabel(session: SessionData): string {
 }
 
 function confidenceLabel(confidence: MemoryItemData['confidence']): string {
-  return confidence === 'high' ? 'High confidence' : confidence === 'medium' ? 'Medium confidence' : 'Low confidence';
+  return confidence === 'high'
+    ? 'High confidence'
+    : confidence === 'medium'
+      ? 'Medium confidence'
+      : 'Low confidence';
 }
 
 export function MemoryPage() {
@@ -135,7 +136,10 @@ export function MemoryPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    api.listSessions().then(setSessions).catch(() => {});
+    api
+      .listSessions()
+      .then(setSessions)
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -188,7 +192,10 @@ export function MemoryPage() {
     {
       id: 'hallucinations',
       label: 'Hallucinations',
-      count: tab === 'hallucinations' ? hallucinations.length : cumulative?.hallucinations.length ?? null,
+      count:
+        tab === 'hallucinations'
+          ? hallucinations.length
+          : (cumulative?.hallucinations.length ?? null),
     },
   ];
 
@@ -202,7 +209,9 @@ export function MemoryPage() {
     {
       label: 'Stored Memories',
       value: cumulative ? formatCount(cumulative.stats.totalItems) : '--',
-      hint: cumulative ? `${Object.keys(cumulative.stats.byCategory).length} active categories` : 'Load cumulative view',
+      hint: cumulative
+        ? `${Object.keys(cumulative.stats.byCategory).length} active categories`
+        : 'Load cumulative view',
       toneClass: 'text-hawk-orange',
     },
     {
@@ -217,9 +226,14 @@ export function MemoryPage() {
         tab === 'hallucinations'
           ? formatCount(hallucinations.length)
           : formatCount(cumulative?.hallucinations.length ?? 0),
-      hint: tab === 'hallucinations' ? 'Current hallucination watch' : 'Contradictions + hallucination flags',
+      hint:
+        tab === 'hallucinations'
+          ? 'Current hallucination watch'
+          : 'Contradictions + hallucination flags',
       toneClass:
-        (tab === 'hallucinations' ? hallucinations.length : cumulative?.hallucinations.length ?? 0) > 0
+        (tab === 'hallucinations'
+          ? hallucinations.length
+          : (cumulative?.hallucinations.length ?? 0)) > 0
           ? 'text-red-500 dark:text-red-400'
           : 'text-emerald-600 dark:text-emerald-400',
     },
@@ -231,7 +245,7 @@ export function MemoryPage() {
         <div className="pointer-events-none absolute inset-0">
           <div className="absolute -left-16 top-0 h-48 w-48 rounded-full bg-hawk-orange/10 blur-3xl" />
           <div className="absolute right-0 top-10 h-40 w-40 rounded-full bg-cyan-500/10 blur-3xl" />
-          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-hawk-border to-transparent" />
+          <div className="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-hawk-border to-transparent" />
         </div>
 
         <div className="relative grid gap-4 xl:grid-cols-[1.08fr_0.92fr]">
@@ -245,8 +259,9 @@ export function MemoryPage() {
                 Track what the system keeps, what it forgets, and where its memory starts to drift.
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-6 text-hawk-text2 sm:text-[15px]">
-                This page now treats memory as a live signal board: cumulative knowledge, session-to-session
-                compare, and hallucination watch all stay readable without turning into giant cards.
+                This page now treats memory as a live signal board: cumulative knowledge,
+                session-to-session compare, and hallucination watch all stay readable without
+                turning into giant cards.
               </p>
             </div>
 
@@ -280,11 +295,19 @@ export function MemoryPage() {
               />
               <SignalRow
                 label="Last memory refresh"
-                value={cumulative ? formatDateTime(cumulative.lastUpdated) : 'Waiting for cumulative load'}
+                value={
+                  cumulative
+                    ? formatDateTime(cumulative.lastUpdated)
+                    : 'Waiting for cumulative load'
+                }
               />
               <SignalRow
                 label="Range covered"
-                value={cumulative ? `${formatDateTime(cumulative.firstSeen)} to ${formatDateTime(cumulative.lastUpdated)}` : 'Load cumulative memory'}
+                value={
+                  cumulative
+                    ? `${formatDateTime(cumulative.firstSeen)} to ${formatDateTime(cumulative.lastUpdated)}`
+                    : 'Load cumulative memory'
+                }
               />
               <SignalRow
                 label="Compare readiness"
@@ -315,7 +338,9 @@ export function MemoryPage() {
                 }`}
               >
                 {item.label}
-                {typeof item.count === 'number' && <span className="ml-2 text-hawk-text2">{formatCount(item.count)}</span>}
+                {typeof item.count === 'number' && (
+                  <span className="ml-2 text-hawk-text2">{formatCount(item.count)}</span>
+                )}
               </button>
             );
           })}
@@ -324,8 +349,12 @@ export function MemoryPage() {
 
       {loading && (
         <section className="rounded-[20px] border border-hawk-border-subtle bg-hawk-surface/60 px-4 py-10 text-center">
-          <div className="font-mono text-xs uppercase tracking-[0.2em] text-hawk-text3">Memory extraction</div>
-          <div className="mt-3 text-sm text-hawk-text2">Pulling the latest memory graph and shaping the view.</div>
+          <div className="font-mono text-xs uppercase tracking-[0.2em] text-hawk-text3">
+            Memory extraction
+          </div>
+          <div className="mt-3 text-sm text-hawk-text2">
+            Pulling the latest memory graph and shaping the view.
+          </div>
         </section>
       )}
 
@@ -344,7 +373,8 @@ export function MemoryPage() {
                     Compare two runs and inspect what the system learned or lost.
                   </h2>
                   <p className="mt-2 text-sm leading-6 text-hawk-text2">
-                    Pick two sessions, generate the delta, then scan what stayed stable, what evolved, and where contradictions appeared.
+                    Pick two sessions, generate the delta, then scan what stayed stable, what
+                    evolved, and where contradictions appeared.
                   </p>
                 </div>
 
@@ -375,7 +405,9 @@ export function MemoryPage() {
                       sessionA && sessionB
                         ? '2 runs'
                         : `${Number(Boolean(sessionA)) + Number(Boolean(sessionB))} ${
-                            Number(Boolean(sessionA)) + Number(Boolean(sessionB)) === 1 ? 'run' : 'runs'
+                            Number(Boolean(sessionA)) + Number(Boolean(sessionB)) === 1
+                              ? 'run'
+                              : 'runs'
                           }`
                     }
                     hint="Choose two distinct sessions"
@@ -404,16 +436,21 @@ export function MemoryPage() {
             <DiffView data={diff} />
           ) : (
             <section className="rounded-[20px] border border-dashed border-hawk-border-subtle bg-hawk-surface/50 px-4 py-10 text-center">
-              <div className="font-mono text-xs uppercase tracking-[0.2em] text-hawk-text3">No diff yet</div>
+              <div className="font-mono text-xs uppercase tracking-[0.2em] text-hawk-text3">
+                No diff yet
+              </div>
               <div className="mt-3 text-sm text-hawk-text2">
-                Pick two different sessions to generate a memory delta and surface retained, learned, or contradicted facts.
+                Pick two different sessions to generate a memory delta and surface retained,
+                learned, or contradicted facts.
               </div>
             </section>
           )}
         </div>
       )}
 
-      {tab === 'hallucinations' && !loading && <HallucinationsView data={hallucinations} title="Hallucination Watch" />}
+      {tab === 'hallucinations' && !loading && (
+        <HallucinationsView data={hallucinations} title="Hallucination Watch" />
+      )}
     </div>
   );
 }
@@ -442,13 +479,23 @@ function CumulativeView({ data }: { data: CumulativeMemoryData }) {
                 The memory ledger shows what survives across sessions.
               </h2>
               <p className="mt-2 text-sm leading-6 text-hawk-text2">
-                Corrections and stable lessons should rise here over time. Contradictions and hallucinations are the places that deserve review first.
+                Corrections and stable lessons should rise here over time. Contradictions and
+                hallucinations are the places that deserve review first.
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
-              <SignalCard label="Sessions" value={formatCount(data.totalSessions)} hint="Runs folded into memory" />
-              <SignalCard label="Memories" value={formatCount(data.stats.totalItems)} hint="Tracked memory items" toneClass="text-hawk-orange" />
+              <SignalCard
+                label="Sessions"
+                value={formatCount(data.totalSessions)}
+                hint="Runs folded into memory"
+              />
+              <SignalCard
+                label="Memories"
+                value={formatCount(data.stats.totalItems)}
+                hint="Tracked memory items"
+                toneClass="text-hawk-orange"
+              />
               <SignalCard
                 label="Corrections"
                 value={formatCount(data.stats.corrections)}
@@ -476,16 +523,26 @@ function CumulativeView({ data }: { data: CumulativeMemoryData }) {
               {categoryEntries.slice(0, 6).map(([category, count]) => {
                 const meta = getCategoryMeta(category);
                 return (
-                  <div key={category} className="rounded-[16px] border border-hawk-border-subtle bg-hawk-surface/45 p-2.5">
-                    <div className={`font-mono text-[10px] uppercase tracking-[0.16em] ${meta.tone}`}>{meta.label}</div>
-                    <div className="mt-1 text-sm font-semibold text-hawk-text">{formatCount(count)}</div>
+                  <div
+                    key={category}
+                    className="rounded-[16px] border border-hawk-border-subtle bg-hawk-surface/45 p-2.5"
+                  >
+                    <div
+                      className={`font-mono text-[10px] uppercase tracking-[0.16em] ${meta.tone}`}
+                    >
+                      {meta.label}
+                    </div>
+                    <div className="mt-1 text-sm font-semibold text-hawk-text">
+                      {formatCount(count)}
+                    </div>
                     <div className="mt-1 text-[11px] text-hawk-text2">active items</div>
                   </div>
                 );
               })}
             </div>
             <div className="mt-3 text-xs text-hawk-text3">
-              First seen {formatDateTime(data.firstSeen)}. Last updated {formatDateTime(data.lastUpdated)}.
+              First seen {formatDateTime(data.firstSeen)}. Last updated{' '}
+              {formatDateTime(data.lastUpdated)}.
             </div>
           </div>
         </div>
@@ -495,8 +552,13 @@ function CumulativeView({ data }: { data: CumulativeMemoryData }) {
         {categoryEntries.map(([category, count]) => {
           const meta = getCategoryMeta(category);
           return (
-            <article key={category} className="rounded-[18px] border border-hawk-border-subtle bg-hawk-surface/60 p-3">
-              <div className={`inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${meta.chip}`}>
+            <article
+              key={category}
+              className="rounded-[18px] border border-hawk-border-subtle bg-hawk-surface/60 p-3"
+            >
+              <div
+                className={`inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${meta.chip}`}
+              >
                 {meta.label}
               </div>
               <div className="mt-2 text-lg font-semibold text-hawk-text">{formatCount(count)}</div>
@@ -509,15 +571,22 @@ function CumulativeView({ data }: { data: CumulativeMemoryData }) {
       {groupedEntries.map(([category, items]) => {
         const meta = getCategoryMeta(category);
         return (
-          <section key={category} className="rounded-[20px] border border-hawk-border-subtle bg-hawk-surface/68 p-3 shadow-[0_16px_40px_-34px_rgba(0,0,0,0.9)]">
+          <section
+            key={category}
+            className="rounded-[20px] border border-hawk-border-subtle bg-hawk-surface/68 p-3 shadow-[0_16px_40px_-34px_rgba(0,0,0,0.9)]"
+          >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <div className={`font-mono text-[10px] uppercase tracking-[0.18em] ${meta.tone}`}>{meta.label}</div>
+                <div className={`font-mono text-[10px] uppercase tracking-[0.18em] ${meta.tone}`}>
+                  {meta.label}
+                </div>
                 <div className="mt-1 text-sm text-hawk-text2">
                   {items.length} retained item{items.length === 1 ? '' : 's'}
                 </div>
               </div>
-              <div className={`inline-flex rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] ${meta.chip}`}>
+              <div
+                className={`inline-flex rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] ${meta.chip}`}
+              >
                 {formatCount(items.length)} active
               </div>
             </div>
@@ -623,20 +692,33 @@ function DiffView({ data }: { data: MemoryDiffResultData }) {
           </div>
           <div className="mt-3 grid gap-2 xl:grid-cols-2">
             {data.evolved.slice(0, 8).map((item, index) => (
-              <article key={`${item.key}-${index}`} className="rounded-[18px] border border-hawk-border-subtle bg-hawk-bg/45 p-3">
+              <article
+                key={`${item.key}-${index}`}
+                className="rounded-[18px] border border-hawk-border-subtle bg-hawk-bg/45 p-3"
+              >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${getCategoryMeta(item.category).chip}`}>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${getCategoryMeta(item.category).chip}`}
+                  >
                     {getCategoryMeta(item.category).label}
                   </span>
                 </div>
                 <div className="mt-3 space-y-2 text-sm">
                   <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-surface/45 p-2.5">
-                    <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">Before</div>
-                    <div className="mt-1 text-hawk-text2">{truncateText(item.before?.content || 'No previous content', 180)}</div>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
+                      Before
+                    </div>
+                    <div className="mt-1 text-hawk-text2">
+                      {truncateText(item.before?.content || 'No previous content', 180)}
+                    </div>
                   </div>
                   <div className="rounded-[16px] border border-amber-500/20 bg-amber-500/8 p-2.5">
-                    <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-600 dark:text-amber-400">After</div>
-                    <div className="mt-1 text-hawk-text">{truncateText(item.after?.content || 'No updated content', 180)}</div>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-600 dark:text-amber-400">
+                      After
+                    </div>
+                    <div className="mt-1 text-hawk-text">
+                      {truncateText(item.after?.content || 'No updated content', 180)}
+                    </div>
                   </div>
                 </div>
               </article>
@@ -657,20 +739,29 @@ function DiffView({ data }: { data: MemoryDiffResultData }) {
           </div>
           <div className="mt-3 grid gap-2 xl:grid-cols-2">
             {data.contradicted.map((item, index) => (
-              <article key={`${item.key}-${index}`} className="rounded-[18px] border border-red-500/15 bg-hawk-bg/45 p-3">
+              <article
+                key={`${item.key}-${index}`}
+                className="rounded-[18px] border border-red-500/15 bg-hawk-bg/45 p-3"
+              >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${getCategoryMeta(item.category).chip}`}>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${getCategoryMeta(item.category).chip}`}
+                  >
                     {getCategoryMeta(item.category).label}
                   </span>
                 </div>
-                <div className="mt-2 text-sm text-hawk-text">{truncateText(item.explanation, 220)}</div>
+                <div className="mt-2 text-sm text-hawk-text">
+                  {truncateText(item.explanation, 220)}
+                </div>
               </article>
             ))}
           </div>
         </section>
       )}
 
-      {data.hallucinations.length > 0 && <HallucinationsView data={data.hallucinations} title="Diff Risk Watch" />}
+      {data.hallucinations.length > 0 && (
+        <HallucinationsView data={data.hallucinations} title="Diff Risk Watch" />
+      )}
     </div>
   );
 }
@@ -689,8 +780,12 @@ function DiffSection({
   return (
     <section className="rounded-[20px] border border-hawk-border-subtle bg-hawk-surface/68 p-3 shadow-[0_16px_40px_-34px_rgba(0,0,0,0.9)]">
       <div className="flex items-center justify-between gap-3">
-        <div className={`font-mono text-[10px] uppercase tracking-[0.18em] ${toneClass}`}>{title}</div>
-        <div className={`rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] ${chipClass}`}>
+        <div className={`font-mono text-[10px] uppercase tracking-[0.18em] ${toneClass}`}>
+          {title}
+        </div>
+        <div
+          className={`rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] ${chipClass}`}
+        >
           {formatCount(items.length)} items
         </div>
       </div>
@@ -705,15 +800,24 @@ function DiffSection({
             const target = item.after || item.before;
             const meta = getCategoryMeta(item.category);
             return (
-              <article key={`${item.key}-${index}`} className="rounded-[16px] border border-hawk-border-subtle bg-hawk-bg/40 p-2.5">
+              <article
+                key={`${item.key}-${index}`}
+                className="rounded-[16px] border border-hawk-border-subtle bg-hawk-bg/40 p-2.5"
+              >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${meta.chip}`}>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${meta.chip}`}
+                  >
                     {meta.label}
                   </span>
                 </div>
-                <div className="mt-2 text-sm leading-5 text-hawk-text">{truncateText(target?.content || item.explanation, 180)}</div>
+                <div className="mt-2 text-sm leading-5 text-hawk-text">
+                  {truncateText(target?.content || item.explanation, 180)}
+                </div>
                 {item.explanation && (
-                  <div className="mt-2 text-[11px] leading-5 text-hawk-text3">{truncateText(item.explanation, 140)}</div>
+                  <div className="mt-2 text-[11px] leading-5 text-hawk-text3">
+                    {truncateText(item.explanation, 140)}
+                  </div>
                 )}
               </article>
             );
@@ -724,20 +828,16 @@ function DiffSection({
   );
 }
 
-function HallucinationsView({
-  data,
-  title,
-}: {
-  data: HallucinationItemData[];
-  title: string;
-}) {
+function HallucinationsView({ data, title }: { data: HallucinationItemData[]; title: string }) {
   if (data.length === 0) {
     return (
       <section className="rounded-[20px] border border-emerald-500/20 bg-emerald-500/6 px-4 py-8 text-center">
         <div className="font-mono text-xs uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400">
           Memory looks clean
         </div>
-        <div className="mt-3 text-sm text-hawk-text2">No hallucination pattern is currently flagged.</div>
+        <div className="mt-3 text-sm text-hawk-text2">
+          No hallucination pattern is currently flagged.
+        </div>
       </section>
     );
   }
@@ -763,12 +863,19 @@ function HallucinationsView({
           const meta = HALLUCINATION_META[item.type];
           const categoryMeta = getCategoryMeta(item.category);
           return (
-            <article key={`${item.key}-${index}`} className="rounded-[18px] border border-hawk-border-subtle bg-hawk-bg/45 p-3">
+            <article
+              key={`${item.key}-${index}`}
+              className="rounded-[18px] border border-hawk-border-subtle bg-hawk-bg/45 p-3"
+            >
               <div className="flex flex-wrap items-center gap-2">
-                <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${meta.chip}`}>
+                <span
+                  className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${meta.chip}`}
+                >
                   {meta.label}
                 </span>
-                <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${categoryMeta.chip}`}>
+                <span
+                  className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${categoryMeta.chip}`}
+                >
                   {categoryMeta.label}
                 </span>
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
@@ -776,8 +883,12 @@ function HallucinationsView({
                 </span>
               </div>
 
-              <div className="mt-3 text-sm leading-6 text-hawk-text">{truncateText(item.claim, 220)}</div>
-              <div className="mt-2 text-[11px] leading-5 text-hawk-text3">{truncateText(item.evidence, 220)}</div>
+              <div className="mt-3 text-sm leading-6 text-hawk-text">
+                {truncateText(item.claim, 220)}
+              </div>
+              <div className="mt-2 text-[11px] leading-5 text-hawk-text3">
+                {truncateText(item.evidence, 220)}
+              </div>
 
               <div className="mt-3 flex flex-wrap gap-2">
                 {item.occurrences.slice(0, 3).map((occurrence) => (
@@ -821,7 +932,7 @@ function SelectField({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-[16px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2.5 text-sm text-hawk-text outline-none transition-colors focus:border-hawk-orange/40"
+        className="w-full rounded-[16px] border border-hawk-border-subtle bg-hawk-surface px-3 py-2.5 text-sm text-hawk-text outline-hidden transition-colors focus:border-hawk-orange/40"
       >
         <option value="">Select session...</option>
         {sessions.map((session) => (
@@ -843,11 +954,15 @@ function SessionSnapshot({
 }) {
   return (
     <article className="rounded-[18px] border border-hawk-border-subtle bg-hawk-bg/45 p-3">
-      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">{label}</div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">
+        {label}
+      </div>
       <div className="mt-2 font-mono text-[11px] uppercase tracking-[0.16em] text-hawk-orange">
         {session.id.slice(0, 8)}
       </div>
-      <div className="mt-2 text-sm leading-6 text-hawk-text">{truncateText(session.objective, 130)}</div>
+      <div className="mt-2 text-sm leading-6 text-hawk-text">
+        {truncateText(session.objective, 130)}
+      </div>
       <div className="mt-2 text-[11px] text-hawk-text3">{formatDateTime(session.startedAt)}</div>
     </article>
   );
@@ -857,10 +972,14 @@ function MemoryCard({ item, category }: { item: MemoryItemData; category: string
   return (
     <article className="rounded-[18px] border border-hawk-border-subtle bg-hawk-bg/45 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${confidenceClass(item.confidence)}`}>
+        <span
+          className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${confidenceClass(item.confidence)}`}
+        >
           {confidenceLabel(item.confidence)}
         </span>
-        <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${getCategoryMeta(category).chip}`}>
+        <span
+          className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${getCategoryMeta(category).chip}`}
+        >
           {getCategoryMeta(category).label}
         </span>
       </div>
@@ -868,7 +987,9 @@ function MemoryCard({ item, category }: { item: MemoryItemData; category: string
       <div className="mt-3 text-sm leading-6 text-hawk-text">{truncateText(item.content, 180)}</div>
 
       {item.evidence && (
-        <div className="mt-2 text-[11px] leading-5 text-hawk-text3">{truncateText(item.evidence, 160)}</div>
+        <div className="mt-2 text-[11px] leading-5 text-hawk-text3">
+          {truncateText(item.evidence, 160)}
+        </div>
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
@@ -895,7 +1016,9 @@ function SignalCard({
 }) {
   return (
     <div className="rounded-[18px] border border-hawk-border-subtle bg-hawk-bg/55 p-3 shadow-[0_16px_40px_-30px_rgba(0,0,0,0.9)]">
-      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">{label}</div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-hawk-text3">
+        {label}
+      </div>
       <div className={`mt-1 font-display text-lg font-semibold ${toneClass}`}>{value}</div>
       <div className="mt-1 text-xs text-hawk-text2">{hint}</div>
     </div>
@@ -905,7 +1028,9 @@ function SignalCard({
 function SignalRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-surface/45 px-3 py-2.5">
-      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">{label}</div>
+      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
+        {label}
+      </div>
       <div className="mt-1 text-sm text-hawk-text">{value}</div>
     </div>
   );

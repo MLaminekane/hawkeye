@@ -65,7 +65,8 @@ function isPrivateOrLocalIP(ip: string): boolean {
   if (LOCALHOST.has(ip)) return true;
   // Private ranges
   if (ip.startsWith('10.')) return true;
-  if (ip.startsWith('172.') && parseInt(ip.split('.')[1]) >= 16 && parseInt(ip.split('.')[1]) <= 31) return true;
+  if (ip.startsWith('172.') && parseInt(ip.split('.')[1]) >= 16 && parseInt(ip.split('.')[1]) <= 31)
+    return true;
   if (ip.startsWith('192.168.')) return true;
   if (ip.startsWith('169.254.')) return true;
   if (ip === '0.0.0.0' || ip === '::' || ip === '*') return true;
@@ -76,18 +77,15 @@ function isPrivateOrLocalIP(ip: string): boolean {
  * Scan for outbound network connections using OS tools.
  * Returns all non-localhost connections from any process.
  */
-export function scanEgressConnections(
-  filterPids?: number[],
-): EgressConnection[] {
+export function scanEgressConnections(filterPids?: number[]): EgressConnection[] {
   const os = platform();
   const connections: EgressConnection[] = [];
 
   try {
     if (os === 'darwin' || os === 'linux') {
       // lsof -i -n -P: list all internet connections, no DNS resolution, numeric ports
-      const pidFilter = filterPids && filterPids.length > 0
-        ? filterPids.map((p) => `-p ${p}`).join(' ')
-        : '';
+      const pidFilter =
+        filterPids && filterPids.length > 0 ? filterPids.map((p) => `-p ${p}`).join(' ') : '';
       const cmd = `lsof -i -n -P ${pidFilter} 2>/dev/null || true`;
 
       const output = execSync(cmd, {
@@ -227,9 +225,10 @@ export function analyzeEgress(
     suspicious.push(conn);
   }
 
-  const summary = suspicious.length > 0
-    ? `Egress monitor: ${suspicious.length} suspicious outbound connection(s) detected — ${[...new Set(suspicious.map((c) => `${c.process}(${c.pid})→${c.remoteHost}:${c.remotePort}`))].join(', ')}`
-    : `Egress monitor: ${connections.length} connections scanned, all clear`;
+  const summary =
+    suspicious.length > 0
+      ? `Egress monitor: ${suspicious.length} suspicious outbound connection(s) detected — ${[...new Set(suspicious.map((c) => `${c.process}(${c.pid})→${c.remoteHost}:${c.remotePort}`))].join(', ')}`
+      : `Egress monitor: ${connections.length} connections scanned, all clear`;
 
   return {
     connections,

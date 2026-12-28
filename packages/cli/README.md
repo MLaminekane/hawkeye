@@ -47,7 +47,7 @@ If you want the full product overview and repo-level architecture, see the root 
 
 ## Install
 
-Requires Node.js 20+.
+Requires Node.js 22.12+.
 
 ### npm
 
@@ -417,7 +417,7 @@ pnpm --filter hawkeye-ai test
 
 Requirements:
 
-- Node.js 20+
+- Node.js 22.12+
 - pnpm 9+
 
 ## Notes

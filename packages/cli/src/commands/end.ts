@@ -57,11 +57,17 @@ export const endCommand = new Command('end')
       }
 
       if (!options.all && active.length > 1) {
-        console.log(chalk.yellow(`  ${active.length} active sessions found. Use --all to end all, or -s <id> for one:`));
+        console.log(
+          chalk.yellow(
+            `  ${active.length} active sessions found. Use --all to end all, or -s <id> for one:`,
+          ),
+        );
         console.log('');
         for (const s of active) {
           const age = getDuration(s.started_at);
-          console.log(`  ${chalk.dim(s.id.slice(0, 8))}  ${s.objective.slice(0, 50)}  ${chalk.dim(age)}  ${chalk.dim(s.status)}`);
+          console.log(
+            `  ${chalk.dim(s.id.slice(0, 8))}  ${s.objective.slice(0, 50)}  ${chalk.dim(age)}  ${chalk.dim(s.status)}`,
+          );
         }
         console.log('');
         console.log(chalk.dim('  hawkeye end --all'));

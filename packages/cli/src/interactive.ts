@@ -18,6 +18,8 @@ import {
   type RcaResult,
   type CausalStep,
   type MemoryItem,
+  DEFAULT_CLAUDE_MODEL,
+  DEFAULT_DRIFT_MODELS,
 } from '@mklamine/hawkeye-core';
 import {
   loadConfig,
@@ -1428,7 +1430,7 @@ async function autoRecord(agent: AgentDef, fullCmd: string, cwd: string): Promis
   const obj = await ask(`  ${chalk.dim('Objective:')} `);
   if (!obj) return;
 
-  // Extract model from command if present (e.g. "aider --model deepseek/deepseek-chat")
+  // Extract model from command if present (e.g. "aider --model deepseek/deepseek-flash")
   const modelMatch = fullCmd.match(/--model\s+(\S+)/);
   const modelArg = modelMatch ? modelMatch[1] : null;
 
@@ -1475,7 +1477,7 @@ async function cmdRestart(dbPath: string, cwd: string, args: string): Promise<vo
   let sessionId = '';
   let obj = '';
   let agent = 'claude-code';
-  let model = 'claude-sonnet-4-6';
+  let model = DEFAULT_CLAUDE_MODEL;
 
   if (args) {
     // Direct session ID provided
@@ -3335,7 +3337,7 @@ async function cmdInspect(dbPath: string, args: string): Promise<void> {
       e.type === 'file_delete' ? 'deleted' : e.type === 'file_rename' ? 'renamed' : 'modified';
     if (!fileMap[path]) fileMap[path] = { action, cost: 0, count: 0 };
     fileMap[path].count++;
-    fileMap[path].cost += e.cost_usd || 0;
+    fileMap[path].cost += e.cost_usd || Number(e.parsed.attributedCostUsd) || 0;
     fileMap[path].action = action;
   }
   const sortedFiles = Object.entries(fileMap).sort((a, b) => b[1].cost - a[1].cost);
@@ -3802,7 +3804,7 @@ async function settingsDrift(config: HawkeyeConfig, cwd: string): Promise<void> 
       const idx = parseInt(pi, 10) - 1;
       if (idx >= 0 && idx < providers.length) {
         d.provider = providers[idx];
-        d.model = PROVIDER_MODELS[d.provider][0] || '';
+        d.model = DEFAULT_DRIFT_MODELS[d.provider] || PROVIDER_MODELS[d.provider][0] || '';
         saveConfig(cwd, config);
         console.log(chalk.green(`  ✓ Provider: ${d.provider}, model: ${d.model}`));
       }
@@ -4972,7 +4974,7 @@ async function sessionMenu(s: SessionRow, dbPath: string, cwd: string): Promise<
       status: 'recording',
       metadata: {
         agent: s.agent || 'claude-code',
-        model: s.model || 'claude-sonnet-4-6',
+        model: s.model || DEFAULT_CLAUDE_MODEL,
         workingDir: cwd,
         developer: getDeveloperName(),
       },

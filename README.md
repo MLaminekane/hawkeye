@@ -55,7 +55,7 @@ Hawkeye is especially useful once your workflow stops being "one CLI prompt in o
 
 ### Install
 
-Requires Node.js 20+.
+Requires Node.js 22.12+.
 
 ```bash
 npm install -g hawkeye-ai
@@ -211,6 +211,9 @@ Default URL:
 http://localhost:4242
 ```
 
+The dashboard has no login and can launch agents, so it only listens on your machine.
+To open it to a network you trust, run `hawkeye serve --host 0.0.0.0`.
+
 Main pages:
 
 - `Sessions` - browse recent runs, inspect durations, costs, drift, and current activity
@@ -230,20 +233,20 @@ The TUI includes a slash-command picker with arrow navigation and search.
 
 Useful commands:
 
-| Command | What it does |
-| --- | --- |
-| `hawkeye` | Open the interactive TUI |
-| `hawkeye init` | Initialize `.hawkeye/` in the current repo |
-| `hawkeye record -o "..." -- <command>` | Record a new run around any agent command |
-| `hawkeye serve` | Start the dashboard |
-| `hawkeye daemon` | Run the task daemon |
-| `hawkeye hooks install` | Install Claude Code hooks |
-| `hawkeye analyze <session-id>` | Generate a root-cause style analysis |
-| `hawkeye replay <session-id>` | Replay a session |
-| `hawkeye compare <id1> <id2>` | Compare runs |
-| `hawkeye report` | Generate a morning report |
-| `hawkeye ci --pr 42` | Post a session report to a GitHub PR |
-| `hawkeye mcp` | Start the MCP server |
+| Command                                | What it does                               |
+| -------------------------------------- | ------------------------------------------ |
+| `hawkeye`                              | Open the interactive TUI                   |
+| `hawkeye init`                         | Initialize `.hawkeye/` in the current repo |
+| `hawkeye record -o "..." -- <command>` | Record a new run around any agent command  |
+| `hawkeye serve`                        | Start the dashboard                        |
+| `hawkeye daemon`                       | Run the task daemon                        |
+| `hawkeye hooks install`                | Install Claude Code hooks                  |
+| `hawkeye analyze <session-id>`         | Generate a root-cause style analysis       |
+| `hawkeye replay <session-id>`          | Replay a session                           |
+| `hawkeye compare <id1> <id2>`          | Compare runs                               |
+| `hawkeye report`                       | Generate a morning report                  |
+| `hawkeye ci --pr 42`                   | Post a session report to a GitHub PR       |
+| `hawkeye mcp`                          | Start the MCP server                       |
 
 Inside the TUI, the most useful slash commands are:
 
@@ -461,7 +464,7 @@ pnpm --filter @hawkeye/dashboard build
 
 Requirements:
 
-- Node.js 20+
+- Node.js 22.12+
 - pnpm
 
 ## Why Hawkeye feels different

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import chalk from 'chalk';
-import { Storage } from '@mklamine/hawkeye-core';
+import { DEFAULT_CLAUDE_MODEL, Storage } from '@mklamine/hawkeye-core';
 import { getDeveloperName } from '../config.js';
 
 export const restartCommand = new Command('restart')
@@ -33,21 +33,18 @@ export const restartCommand = new Command('restart')
         process.exit(1);
       }
       const s = result.value;
-      const meta = typeof s.metadata === 'string' ? JSON.parse(s.metadata) : (s.metadata || {});
+      const meta = typeof s.metadata === 'string' ? JSON.parse(s.metadata) : s.metadata || {};
       sourceSession = {
         objective: s.objective,
         agent: meta.agent || 'claude-code',
-        model: meta.model || 'claude-sonnet-4-6',
+        model: meta.model || DEFAULT_CLAUDE_MODEL,
       };
     }
 
     // 1. End all active sessions
     const recording = storage.listSessions({ status: 'recording' });
     const paused = storage.listSessions({ status: 'paused' });
-    const active = [
-      ...(recording.ok ? recording.value : []),
-      ...(paused.ok ? paused.value : []),
-    ];
+    const active = [...(recording.ok ? recording.value : []), ...(paused.ok ? paused.value : [])];
 
     let ended = 0;
     for (const s of active) {
@@ -62,7 +59,7 @@ export const restartCommand = new Command('restart')
       sourceSession?.objective ||
       (active.length > 0 ? active[0].objective : 'New Session');
     const agent = options.agent || sourceSession?.agent || 'claude-code';
-    const model = options.model || sourceSession?.model || 'claude-sonnet-4-6';
+    const model = options.model || sourceSession?.model || DEFAULT_CLAUDE_MODEL;
 
     // 3. Create new session
     const sessionId = randomUUID();
@@ -123,7 +120,7 @@ function updateHookSessions(cwd: string, sessionId: string, objective: string): 
         eventCount: 0,
         totalCostUsd: 0,
         driftScores: [],
-        model: 'claude-sonnet-4-6',
+        model: DEFAULT_CLAUDE_MODEL,
       };
     }
 

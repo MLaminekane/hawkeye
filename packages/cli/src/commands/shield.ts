@@ -159,7 +159,9 @@ function enableShield(): void {
   }
 
   // Remove any existing hawkeye preinstall line
-  const lines = npmrc.split('\n').filter((l) => !l.includes('hawkeye') || !l.includes('preinstall'));
+  const lines = npmrc
+    .split('\n')
+    .filter((l) => !l.includes('hawkeye') || !l.includes('preinstall'));
 
   // Add the preinstall hook
   // npm supports 'ignore-scripts' but we need the opposite:
@@ -173,7 +175,9 @@ function enableShield(): void {
   try {
     const pnpmrcPath = join(homedir(), '.npmrc');
     // pnpm reads .npmrc too, so the same hook works
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 function disableShield(): void {
@@ -181,9 +185,11 @@ function disableShield(): void {
   const npmrcPath = getNpmrcPath();
   if (existsSync(npmrcPath)) {
     const npmrc = readFileSync(npmrcPath, 'utf-8');
-    const lines = npmrc.split('\n').filter(
-      (l) => !(l.includes('hawkeye') && (l.includes('preinstall') || l.includes('Shield'))),
-    );
+    const lines = npmrc
+      .split('\n')
+      .filter(
+        (l) => !(l.includes('hawkeye') && (l.includes('preinstall') || l.includes('Shield'))),
+      );
     writeFileSync(npmrcPath, lines.join('\n').replace(/\n{3,}/g, '\n\n') + '\n');
   }
 
@@ -199,70 +205,66 @@ function disableShield(): void {
 export const shieldCommand = new Command('shield')
   .description('Global supply chain protection — IOC-based package scanning')
   .addCommand(
-    new Command('enable')
-      .description('Install global npm preinstall hook')
-      .action(() => {
-        if (isShieldEnabled()) {
-          console.log(`${o('Shield')} is already enabled.`);
-          return;
-        }
+    new Command('enable').description('Install global npm preinstall hook').action(() => {
+      if (isShieldEnabled()) {
+        console.log(`${o('Shield')} is already enabled.`);
+        return;
+      }
 
-        enableShield();
-        console.log('');
-        console.log(`  ${o('▶')} Hawkeye Shield ${chalk.green('enabled')}`);
-        console.log('');
-        console.log(`  Every ${chalk.cyan('npm install')} on this machine will now be scanned`);
-        console.log(`  against the Hawkeye IOC database before execution.`);
-        console.log('');
-        console.log(`  Hook: ${chalk.dim(getHookScriptPath())}`);
-        console.log(`  Config: ${chalk.dim(getNpmrcPath())}`);
-        console.log('');
-        console.log(`  To bypass for a single install: ${chalk.dim('HAWKEYE_SHIELD=off npm install')}`);
-        console.log('');
-      }),
+      enableShield();
+      console.log('');
+      console.log(`  ${o('▶')} Hawkeye Shield ${chalk.green('enabled')}`);
+      console.log('');
+      console.log(`  Every ${chalk.cyan('npm install')} on this machine will now be scanned`);
+      console.log(`  against the Hawkeye IOC database before execution.`);
+      console.log('');
+      console.log(`  Hook: ${chalk.dim(getHookScriptPath())}`);
+      console.log(`  Config: ${chalk.dim(getNpmrcPath())}`);
+      console.log('');
+      console.log(
+        `  To bypass for a single install: ${chalk.dim('HAWKEYE_SHIELD=off npm install')}`,
+      );
+      console.log('');
+    }),
   )
   .addCommand(
-    new Command('disable')
-      .description('Remove global npm preinstall hook')
-      .action(() => {
-        if (!isShieldEnabled()) {
-          console.log(`${o('Shield')} is not currently enabled.`);
-          return;
-        }
+    new Command('disable').description('Remove global npm preinstall hook').action(() => {
+      if (!isShieldEnabled()) {
+        console.log(`${o('Shield')} is not currently enabled.`);
+        return;
+      }
 
-        disableShield();
-        console.log('');
-        console.log(`  ${o('▶')} Hawkeye Shield ${chalk.red('disabled')}`);
-        console.log('');
-        console.log(`  Global npm protection has been removed.`);
-        console.log('');
-      }),
+      disableShield();
+      console.log('');
+      console.log(`  ${o('▶')} Hawkeye Shield ${chalk.red('disabled')}`);
+      console.log('');
+      console.log(`  Global npm protection has been removed.`);
+      console.log('');
+    }),
   )
   .addCommand(
-    new Command('status')
-      .description('Show shield and IOC database status')
-      .action(() => {
-        const enabled = isShieldEnabled();
-        const db = loadIocDatabase();
-        const stats = iocStats(db);
+    new Command('status').description('Show shield and IOC database status').action(() => {
+      const enabled = isShieldEnabled();
+      const db = loadIocDatabase();
+      const stats = iocStats(db);
 
-        console.log('');
-        console.log(`  ${o('Hawkeye Shield')}`);
-        console.log('');
-        console.log(`  Status:     ${enabled ? chalk.green('● enabled') : chalk.red('○ disabled')}`);
-        console.log(`  Hook:       ${chalk.dim(getHookScriptPath())}`);
-        console.log('');
-        console.log(`  ${o('IOC Database')}`);
-        console.log(`  Packages:   ${stats.totalPackages} (${stats.totalVersions} versions)`);
-        console.log(`  Domains:    ${stats.totalDomains}`);
-        console.log(`  Hashes:     ${stats.totalHashes}`);
-        console.log(`  Critical:   ${chalk.red(String(stats.critical))}`);
-        console.log(`  Updated:    ${stats.lastUpdated}`);
-        if (db.feedUrl) {
-          console.log(`  Feed URL:   ${chalk.dim(db.feedUrl)}`);
-        }
-        console.log('');
-      }),
+      console.log('');
+      console.log(`  ${o('Hawkeye Shield')}`);
+      console.log('');
+      console.log(`  Status:     ${enabled ? chalk.green('● enabled') : chalk.red('○ disabled')}`);
+      console.log(`  Hook:       ${chalk.dim(getHookScriptPath())}`);
+      console.log('');
+      console.log(`  ${o('IOC Database')}`);
+      console.log(`  Packages:   ${stats.totalPackages} (${stats.totalVersions} versions)`);
+      console.log(`  Domains:    ${stats.totalDomains}`);
+      console.log(`  Hashes:     ${stats.totalHashes}`);
+      console.log(`  Critical:   ${chalk.red(String(stats.critical))}`);
+      console.log(`  Updated:    ${stats.lastUpdated}`);
+      if (db.feedUrl) {
+        console.log(`  Feed URL:   ${chalk.dim(db.feedUrl)}`);
+      }
+      console.log('');
+    }),
   )
   .addCommand(
     new Command('scan')
@@ -293,9 +295,10 @@ export const shieldCommand = new Command('shield')
           console.log('');
           for (const threat of result.threats) {
             const icon = threat.severity === 'critical' ? chalk.red('✘') : chalk.yellow('⚠');
-            const sev = threat.severity === 'critical'
-              ? chalk.bgRed.white(` ${threat.severity.toUpperCase()} `)
-              : chalk.bgYellow.black(` ${threat.severity.toUpperCase()} `);
+            const sev =
+              threat.severity === 'critical'
+                ? chalk.bgRed.white(` ${threat.severity.toUpperCase()} `)
+                : chalk.bgYellow.black(` ${threat.severity.toUpperCase()} `);
             console.log(`  ${icon} ${sev} ${chalk.bold(threat.indicator)}`);
             console.log(`    ${threat.description}`);
             if (threat.reference) {
@@ -323,7 +326,9 @@ export const shieldCommand = new Command('shield')
         const feedUrl = url || loadIocDatabase().feedUrl;
         if (!feedUrl) {
           console.error(chalk.red('No feed URL provided. Usage: hawkeye shield update <url>'));
-          console.error(chalk.dim('  The URL should return a JSON object with packages/domains/hashes arrays.'));
+          console.error(
+            chalk.dim('  The URL should return a JSON object with packages/domains/hashes arrays.'),
+          );
           process.exit(1);
         }
 
@@ -337,7 +342,9 @@ export const shieldCommand = new Command('shield')
 
         console.log(`  ${chalk.green('✔')} Added ${result.added} new IOC(s).`);
         const stats = iocStats(loadIocDatabase());
-        console.log(`  Database now has ${stats.totalPackages} packages, ${stats.totalDomains} domains, ${stats.totalHashes} hashes.`);
+        console.log(
+          `  Database now has ${stats.totalPackages} packages, ${stats.totalDomains} domains, ${stats.totalHashes} hashes.`,
+        );
       }),
   )
   .addCommand(

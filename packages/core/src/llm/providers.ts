@@ -3,8 +3,44 @@
  * Used by DriftDetect engine and post-mortem analysis.
  */
 
+import { getRetiredModelReplacement } from './models.js';
+
 export interface LlmProvider {
   complete(prompt: string, opts?: { maxTokens?: number }): Promise<string>;
+}
+
+const DEFAULT_MAX_TOKENS = 300;
+
+/**
+ * Reasoning models count their thinking against the output cap, so a cap sized for
+ * the visible answer alone can be used up before any text is written.
+ */
+const THINKING_HEADROOM_TOKENS = 4096;
+
+/** Claude models released before the `effort` parameter and default-on thinking. */
+const LEGACY_CLAUDE = /^claude-(?:3|(?:opus|sonnet|haiku)-4(?:-[0-5])?(?:-\d{8})?$)/;
+const OPENAI_REASONING = /^(?:gpt-(?:[5-9]|\d{2,})|o\d)/;
+const GEMINI_THINKING_LEVEL = /^gemini-(?:[3-9]|helium)/;
+
+async function assertOk(response: Response, provider: string, model: string): Promise<void> {
+  if (response.ok) return;
+  const replacement = getRetiredModelReplacement(model);
+  const hint = replacement ? ` (model "${model}" is retired, use "${replacement}")` : '';
+  throw new Error(`${provider} error: ${response.status}${hint}`);
+}
+
+function requireText(text: string | null | undefined, provider: string, reason?: string): string {
+  if (text) return text;
+  throw new Error(`${provider} returned no text${reason ? ` (${reason})` : ''}`);
+}
+
+interface ChatCompletion {
+  choices?: Array<{ message?: { content?: string | null }; finish_reason?: string }>;
+}
+
+function chatCompletionText(data: unknown, provider: string): string {
+  const choice = (data as ChatCompletion).choices?.[0];
+  return requireText(choice?.message?.content, provider, choice?.finish_reason);
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -27,7 +63,7 @@ export function createOllamaProvider(model: string, ollamaUrl?: string): LlmProv
           model,
           prompt,
           stream: false,
-          options: { temperature: 0.1, num_predict: opts?.maxTokens ?? 300 },
+          options: { temperature: 0.1, num_predict: opts?.maxTokens ?? DEFAULT_MAX_TOKENS },
         }),
       });
       if (!response.ok) {
@@ -44,6 +80,8 @@ export function createAnthropicProvider(model: string): LlmProvider {
     async complete(prompt, opts) {
       const apiKey = process.env.ANTHROPIC_API_KEY;
       if (!apiKey) throw new Error('ANTHROPIC_API_KEY not set');
+      const maxTokens = opts?.maxTokens ?? DEFAULT_MAX_TOKENS;
+      const legacy = LEGACY_CLAUDE.test(model);
 
       const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
@@ -54,15 +92,22 @@ export function createAnthropicProvider(model: string): LlmProvider {
         },
         body: JSON.stringify({
           model,
-          max_tokens: opts?.maxTokens ?? 300,
+          max_tokens: legacy ? maxTokens : maxTokens + THINKING_HEADROOM_TOKENS,
+          ...(legacy ? {} : { output_config: { effort: 'low' } }),
           messages: [{ role: 'user', content: prompt }],
         }),
       });
-      if (!response.ok) {
-        throw new Error(`Anthropic error: ${response.status}`);
-      }
-      const data = (await response.json()) as { content: Array<{ text: string }> };
-      return data.content[0].text;
+      await assertOk(response, 'Anthropic', model);
+      const data = (await response.json()) as {
+        content?: Array<{ type: string; text?: string }>;
+        stop_reason?: string;
+      };
+      // The first block can be `thinking`, so select text blocks by type.
+      const text = data.content
+        ?.filter((block) => block.type === 'text')
+        .map((block) => block.text ?? '')
+        .join('');
+      return requireText(text, 'Anthropic', data.stop_reason);
     },
   };
 }
@@ -76,6 +121,7 @@ export function createOpenAIProvider(
     async complete(prompt, opts) {
       const apiKey = process.env.OPENAI_API_KEY;
       if (!apiKey) throw new Error('OPENAI_API_KEY not set');
+      const maxTokens = opts?.maxTokens ?? DEFAULT_MAX_TOKENS;
 
       const response = await fetch(`${normalizedBaseUrl}/chat/completions`, {
         method: 'POST',
@@ -86,17 +132,16 @@ export function createOpenAIProvider(
         body: JSON.stringify({
           model,
           messages: [{ role: 'user', content: prompt }],
-          max_tokens: opts?.maxTokens ?? 300,
-          temperature: 0.1,
+          ...(OPENAI_REASONING.test(model)
+            ? {
+                max_completion_tokens: maxTokens + THINKING_HEADROOM_TOKENS,
+                reasoning_effort: 'low',
+              }
+            : { max_tokens: maxTokens, temperature: 0.1 }),
         }),
       });
-      if (!response.ok) {
-        throw new Error(`OpenAI error: ${response.status}`);
-      }
-      const data = (await response.json()) as {
-        choices: Array<{ message: { content: string } }>;
-      };
-      return data.choices[0].message.content;
+      await assertOk(response, 'OpenAI', model);
+      return chatCompletionText(await response.json(), 'OpenAI');
     },
   };
 }
@@ -121,17 +166,12 @@ export function createLmStudioProvider(
         body: JSON.stringify({
           model,
           messages: [{ role: 'user', content: prompt }],
-          max_tokens: opts?.maxTokens ?? 300,
+          max_tokens: opts?.maxTokens ?? DEFAULT_MAX_TOKENS,
           temperature: 0.1,
         }),
       });
-      if (!response.ok) {
-        throw new Error(`LM Studio error: ${response.status}`);
-      }
-      const data = (await response.json()) as {
-        choices: Array<{ message: { content: string } }>;
-      };
-      return data.choices[0].message.content;
+      await assertOk(response, 'LM Studio', model);
+      return chatCompletionText(await response.json(), 'LM Studio');
     },
   };
 }
@@ -151,17 +191,14 @@ export function createDeepSeekProvider(model: string): LlmProvider {
         body: JSON.stringify({
           model,
           messages: [{ role: 'user', content: prompt }],
-          max_tokens: opts?.maxTokens ?? 300,
+          max_tokens: opts?.maxTokens ?? DEFAULT_MAX_TOKENS,
           temperature: 0.1,
+          // Thinking is on by default and would eat the short output cap.
+          thinking: { type: 'disabled' },
         }),
       });
-      if (!response.ok) {
-        throw new Error(`DeepSeek error: ${response.status}`);
-      }
-      const data = (await response.json()) as {
-        choices: Array<{ message: { content: string } }>;
-      };
-      return data.choices[0].message.content;
+      await assertOk(response, 'DeepSeek', model);
+      return chatCompletionText(await response.json(), 'DeepSeek');
     },
   };
 }
@@ -181,17 +218,12 @@ export function createMistralProvider(model: string): LlmProvider {
         body: JSON.stringify({
           model,
           messages: [{ role: 'user', content: prompt }],
-          max_tokens: opts?.maxTokens ?? 300,
+          max_tokens: opts?.maxTokens ?? DEFAULT_MAX_TOKENS,
           temperature: 0.1,
         }),
       });
-      if (!response.ok) {
-        throw new Error(`Mistral error: ${response.status}`);
-      }
-      const data = (await response.json()) as {
-        choices: Array<{ message: { content: string } }>;
-      };
-      return data.choices[0].message.content;
+      await assertOk(response, 'Mistral', model);
+      return chatCompletionText(await response.json(), 'Mistral');
     },
   };
 }
@@ -201,28 +233,37 @@ export function createGoogleProvider(model: string): LlmProvider {
     async complete(prompt, opts) {
       const apiKey = process.env.GOOGLE_API_KEY;
       if (!apiKey) throw new Error('GOOGLE_API_KEY not set');
+      const maxTokens = opts?.maxTokens ?? DEFAULT_MAX_TOKENS;
 
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.1,
-              maxOutputTokens: opts?.maxTokens ?? 300,
-            },
+            generationConfig: GEMINI_THINKING_LEVEL.test(model)
+              ? {
+                  maxOutputTokens: maxTokens + THINKING_HEADROOM_TOKENS,
+                  thinkingConfig: { thinkingLevel: 'low' },
+                }
+              : { maxOutputTokens: maxTokens, temperature: 0.1 },
           }),
         },
       );
-      if (!response.ok) {
-        throw new Error(`Google error: ${response.status}`);
-      }
+      await assertOk(response, 'Google', model);
       const data = (await response.json()) as {
-        candidates: Array<{ content: { parts: Array<{ text: string }> } }>;
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+          finishReason?: string;
+        }>;
       };
-      return data.candidates[0].content.parts[0].text;
+      const candidate = data.candidates?.[0];
+      const text = candidate?.content?.parts
+        ?.filter((part) => !part.thought)
+        .map((part) => part.text ?? '')
+        .join('');
+      return requireText(text, 'Google', candidate?.finishReason);
     },
   };
 }

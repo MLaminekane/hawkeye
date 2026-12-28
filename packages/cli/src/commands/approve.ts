@@ -60,7 +60,9 @@ export const approveCommand = new Command('approve')
       for (const p of pending) {
         const ts = new Date(p.timestamp).toLocaleTimeString();
         console.log(`  ${chalk.yellow(p.command.slice(0, 80))}`);
-        console.log(chalk.dim(`    Pattern: "${p.matchedPattern}"  |  ${ts}  |  ID: ${p.id.slice(0, 8)}`));
+        console.log(
+          chalk.dim(`    Pattern: "${p.matchedPattern}"  |  ${ts}  |  ID: ${p.id.slice(0, 8)}`),
+        );
       }
       console.log('');
       return;
@@ -85,7 +87,9 @@ export const approveCommand = new Command('approve')
 
     if (pattern) {
       // Approve a specific pattern
-      const matching = pending.filter((p) => p.matchedPattern === pattern || p.matchedPattern.includes(pattern));
+      const matching = pending.filter(
+        (p) => p.matchedPattern === pattern || p.matchedPattern.includes(pattern),
+      );
       if (matching.length === 0) {
         console.log(chalk.yellow(`  No pending reviews match pattern: "${pattern}"`));
         console.log(chalk.dim('  Pending patterns:'));

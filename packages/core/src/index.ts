@@ -100,11 +100,7 @@ export type {
 export { scanContent } from './guardrails/content-scanner.js';
 export type { PiiMatch, ContentScanResult } from './guardrails/content-scanner.js';
 
-export {
-  detectPackageManager,
-  isInstallCommand,
-  runAudit,
-} from './guardrails/supply-chain.js';
+export { detectPackageManager, isInstallCommand, runAudit } from './guardrails/supply-chain.js';
 export type { AuditResult, AuditVulnerability, VulnSeverity } from './guardrails/supply-chain.js';
 
 export {
@@ -130,18 +126,9 @@ export {
   iocStats,
   getIocPath,
 } from './guardrails/ioc.js';
-export type {
-  IocDatabase,
-  IocPackage,
-  IocDomain,
-  IocHash,
-  IocMatch,
-} from './guardrails/ioc.js';
+export type { IocDatabase, IocPackage, IocDomain, IocHash, IocMatch } from './guardrails/ioc.js';
 
-export {
-  scanPackages,
-  parseInstallCommand,
-} from './guardrails/package-scanner.js';
+export { scanPackages, parseInstallCommand } from './guardrails/package-scanner.js';
 export type { PackageScanResult, ScanTarget } from './guardrails/package-scanner.js';
 
 export {
@@ -166,6 +153,14 @@ export {
   createGoogleProvider,
 } from './llm/providers.js';
 export type { LlmProvider } from './llm/providers.js';
+
+export {
+  DEFAULT_CLAUDE_MODEL,
+  DEFAULT_DRIFT_MODELS,
+  PROVIDER_MODELS,
+  RETIRED_MODELS,
+  getRetiredModelReplacement,
+} from './llm/models.js';
 
 export { buildPostMortemPrompt, parsePostMortemResponse } from './llm/post-mortem.js';
 export type { PostMortemInput, PostMortemResult } from './llm/post-mortem.js';

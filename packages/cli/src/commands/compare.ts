@@ -40,7 +40,11 @@ export const compareCommand = new Command('compare')
       if (matches.length === 1) {
         resolvedIds.push(matches[0].id);
       } else if (matches.length > 1) {
-        console.error(chalk.yellow(`Ambiguous ID "${input}": ${matches.map((s) => s.id.slice(0, 8)).join(', ')}`));
+        console.error(
+          chalk.yellow(
+            `Ambiguous ID "${input}": ${matches.map((s) => s.id.slice(0, 8)).join(', ')}`,
+          ),
+        );
         storage.close();
         return;
       } else {
@@ -144,7 +148,9 @@ export const compareCommand = new Command('compare')
       {
         label: 'Drift Score',
         values: comparisons.map((c) =>
-          c.session.final_drift_score != null ? c.session.final_drift_score.toFixed(0) + '/100' : 'n/a',
+          c.session.final_drift_score != null
+            ? c.session.final_drift_score.toFixed(0) + '/100'
+            : 'n/a',
         ),
         winner: 'high',
       },
@@ -181,12 +187,17 @@ export const compareCommand = new Command('compare')
 
     // Cost efficiency = cost / action
     const efficiencies = comparisons.map((c) => ({
-      costPerAction: c.session.total_actions > 0 ? c.session.total_cost_usd / c.session.total_actions : 0,
-      tokensPerAction: c.session.total_actions > 0 ? c.session.total_tokens / c.session.total_actions : 0,
+      costPerAction:
+        c.session.total_actions > 0 ? c.session.total_cost_usd / c.session.total_actions : 0,
+      tokensPerAction:
+        c.session.total_actions > 0 ? c.session.total_tokens / c.session.total_actions : 0,
     }));
 
-    const bestCostIdx = efficiencies.reduce((best, e, i) =>
-      e.costPerAction > 0 && e.costPerAction < efficiencies[best].costPerAction ? i : best, 0);
+    const bestCostIdx = efficiencies.reduce(
+      (best, e, i) =>
+        e.costPerAction > 0 && e.costPerAction < efficiencies[best].costPerAction ? i : best,
+      0,
+    );
 
     console.log(
       `  ${chalk.dim('$/action'.padEnd(labelWidth))}${efficiencies
