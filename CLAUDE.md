@@ -4,204 +4,98 @@ Guidance for Claude Code when working in this repository.
 
 ## Project
 
-Hawkeye is an open-source observability and control layer for AI agents.
+Hawkeye checks what AI agents are about to do, blocks the dangerous part and records the rest.
 
-Core product pillars:
+- protection engine: allow, ask or deny, before a tool call runs
+- tamper-evident audit log, approvals, emergency stop
+- session recording, replay, drift, cost, root cause
+- MCP proxy, CI report, alerts, OCSF and OpenTelemetry export
+- dashboard, with sign-in and roles
 
-- session recording and replay
-- drift detection
-- guardrails / live firewall
-- task daemon + dashboard
-- live agent spawning / swarm orchestration
-- memory diff / RCA / autocorrect
-
-The repo is large, but the architecture is straightforward once you split it by package.
+Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed on purpose: see `DECISIONS.md` before you bring something similar back.
 
 ## Repo Map
 
-- `packages/core`
-  Node/TypeScript SDK: recorder, interceptors, drift engine, SQLite storage, RCA, memory diff, swarm types/config.
-- `packages/cli`
-  Main product runtime: CLI commands, daemon, `serve`, hooks, MCP server, reports.
-- `packages/dashboard`
-  React + Vite dashboard served by `hawkeye serve`.
+- `packages/core`: protection engine and state (`src/protection`), recorder, interceptors, drift, SQLite
+- `packages/cli`: commands, hook, MCP proxy and server, monitor, dashboard server
+- `packages/dashboard`: React and Vite, served by `hawkeye serve`
+- `scripts/attack-sim`: simulated attacks sent to the real hook. `scripts/load-test.mjs`: many agents at once
 
 ## Most Important Files
 
-- `packages/cli/src/commands/serve.ts`
-  Dashboard API server, live agent spawning, websockets, a lot of product behavior lives here.
-- `packages/cli/src/commands/daemon.ts`
-  Remote task runner, journal, prompt enrichment, task execution.
-- `packages/cli/src/commands/agent-command.ts`
-  Central place that maps logical runtimes to actual CLI invocations.
-- `packages/cli/src/config.ts`
-  Unified config loading/saving and provider model lists.
-- `packages/cli/src/interactive.ts`
-  TUI entrypoint. Large file, but it is the home of slash commands and menus.
-- `packages/core/src/llm/models.ts` and `cost-registry.ts`
-  Single source of truth for model names, defaults and prices. Update both when models change.
-- `packages/core/src/storage/sqlite.ts`
-  SQLite storage layer. If data looks wrong, start here.
-- `packages/core/src/types.ts`
-  Shared types across packages.
-- `packages/dashboard/src/pages/tasks/`
-  Remote tasks UI.
-- `packages/dashboard/src/pages/swarm/`
-  Live agents / control room UI.
-- `packages/dashboard/src/pages/session-detail/`
-  Replay / timeline / analysis view.
+- `packages/core/src/protection/engine.ts`: `evaluate()`, the only function that decides
+- `packages/core/src/protection/signals.ts`: every risk, its weight and its OWASP or MITRE reference
+- `packages/core/src/protection/shell.ts`, `commands.ts`: read a command like a shell, then judge it
+- `packages/core/src/protection/policy.ts`: merges organisation, user and project rules
+- `packages/core/src/protection/store.ts`: `~/.hawkeye/guard.db`: log, approvals, stops, session state
+- `packages/cli/src/guard.ts`: the engine with its state, used by the hook, the MCP proxy and the API
+- `packages/cli/src/commands/hook-handler.ts`, `packages/cli/src/hook/`: what agents call
+- `packages/cli/src/hook-config.ts`: the hooks written in the settings of the agents
+- `packages/cli/src/server/`: dashboard API, access and roles, live updates
+- `packages/cli/src/monitor.ts`, `alerts.ts`: background work
+- `packages/cli/src/config.ts`: project settings
+- `packages/cli/src/interactive.ts`: terminal interface
+- `packages/core/src/llm/models.ts`, `cost-registry.ts`: model names, defaults and prices. Update both
+- `packages/core/src/storage/sqlite.ts`: recorded sessions
 
-## How The System Fits Together
+## How It Fits Together
 
-Normal event flow:
+1. The agent calls `hawkeye hook-handler` before a tool runs.
+2. `Guard` loads the policy and the state of the session, then asks `evaluate()`.
+3. The answer goes back to the agent. Anything but a plain allow goes into the audit log.
+4. After the tool, the event is stored in `.hawkeye/traces.db` and the result is scanned for injections.
+5. `hawkeye serve` and `hawkeye monitor` read both databases.
 
-1. Interceptors or hooks capture actions.
-2. Guardrails evaluate synchronously for risky actions.
-3. Events are persisted to SQLite in `.hawkeye/traces.db`.
-4. Drift snapshots and derived analyses are computed on top.
-5. `hawkeye serve` exposes REST + WebSocket APIs for the dashboard.
+Two databases, two purposes: `.hawkeye/traces.db` belongs to the project, `~/.hawkeye/guard.db` holds what a project or an agent must not control.
 
-Important distinction:
+## Rules That Protect The Users
 
-- `Tasks` go through `packages/cli/src/commands/daemon.ts`
-- live `Agents` on the dashboard go through `packages/cli/src/commands/serve.ts`
+- Every path that lets an action run goes through `Guard`. Do not add a second way to decide.
+- An error must not let an action through: see `failureVerdict` in `guard.ts`.
+- A project file can make the policy stricter, never weaker, unless a person trusted it.
+- Text from an agent, a tool or a project is hostile. No shell with a value in it: use `execFile` with a list of arguments.
+- A command that lowers the protection uses the people-only check, so an agent cannot run it.
+- Redact secrets before storing or sending text.
+- Say what is only detected. Never write that Hawkeye blocks everything.
 
-If one works and the other does not, compare those two execution paths first.
+After a change to the engine, run both lists and report both numbers:
 
-## Non-Obvious Runtime Details
+```bash
+pnpm build
+node scripts/attack-sim/run.mjs
+node scripts/attack-sim/run.mjs --corpus scripts/attack-sim/heldout.mjs
+```
 
-### Claude Code hooks
+Do not correct a list to make it pass. A new kind of attack goes into the list with the fix.
 
-`NODE_OPTIONS` preload does not work with Claude Code's bundled runtime.
-For Claude Code, Hawkeye relies on hooks via `.claude/settings.json`.
-
-The Stop hook updates drift but does not mean the session is over.
-
-### Tasks vs live agents
-
-- Tasks are queued in `.hawkeye/tasks.json`
-- the daemon executes them
-- live agents are tracked in `.hawkeye/agents.json`
-- the server spawns and monitors them directly
-
-### Claude runtime gotcha
-
-Plain `claude` inherits the current Claude Code model selection.
-If Claude Code is currently set to a heavier model or context tier, Hawkeye launches may inherit that behavior unless a model is forced explicitly.
-
-### Server reload
-
-`hawkeye serve` auto-reloads after a successful CLI build.
-Dashboard static files are read from disk per request.
-
-## Useful Commands
+## Commands
 
 ```bash
 pnpm install
-pnpm build
+pnpm build            # core, then cli, then dashboard
 pnpm test
-
-pnpm --filter hawkeye-ai build
+pnpm lint
+pnpm format:check
 pnpm --filter hawkeye-ai test
-pnpm --filter @hawkeye/dashboard build
-pnpm --filter @hawkeye/dashboard test
 ```
 
-For local CLI testing:
+Use another `HAWKEYE_HOME` and a temporary project for manual tests, so that you do not touch the real log or send real alerts.
 
-```bash
-cd packages/cli
-npm link
-pnpm build
-hawkeye
-```
+`hawkeye serve` does not rebuild or restart by itself. Restart it after a CLI build. Dashboard files are read from disk on each request.
+
+If the hooks of this machine point to this checkout, a broken build blocks the agent that works on it. Build in another worktree when you change the hook.
+
+## Runtime Details
+
+- `NODE_OPTIONS` preload does not work with Claude Code. Hawkeye relies on hooks.
+- The Stop hook does not mean that the session is over.
+- Claude Code: `onFailure: "block"` makes the hook fail closed. Codex has no equivalent and no "ask".
+- Hook latency matters: the hook is one short process per tool call. Import heavy modules only when needed.
 
 ## Working Rules
 
 - Prefer small, focused fixes over wide rewrites.
-- When changing behavior shared by `Tasks` and `Agents`, check both code paths.
 - Preserve user changes in the worktree; do not reset unrelated edits.
-- Use existing helper modules when possible instead of re-embedding logic into page components.
-- Add tests when changing execution routing, prompt shaping, provider selection, or status logic.
-
-## Config
-
-Primary config file:
-
-- `.hawkeye/config.json`
-
-Important module:
-
-- `packages/cli/src/config.ts`
-
-Config covers:
-
-- drift settings
-- guardrails
-- API keys
-- webhooks
-- autocorrect
-
-Saved API keys may be injected into child processes. Be careful not to let subscription-based runtimes accidentally inherit API-key auth when that changes behavior.
-
-## Database
-
-Storage is SQLite via `better-sqlite3`.
-
-Main local state:
-
-- `.hawkeye/traces.db`
-- `.hawkeye/tasks.json`
-- `.hawkeye/agents.json`
-- `.hawkeye/task-journal.md`
-
-When debugging product behavior:
-
-- session data wrong -> inspect `sqlite.ts`
-- queued task behavior wrong -> inspect `daemon.ts`
-- live agent behavior wrong -> inspect `serve.ts`
-
-## Dashboard Notes
-
-The dashboard uses React + Vite + Tailwind + Recharts.
-
-When editing dashboard pages:
-
-- keep components readable
-- move pure logic to helper modules when the page starts becoming too dense
-- avoid hardcoded dark-only visuals; the app has a light theme too
-- large outputs in cards should scroll internally, not deform the layout
-
-## Security / Guardrails
-
-Guardrails can block:
-
-- file edits
-- commands
-- cost overruns
-- token overruns
-- out-of-scope directories
-- risky network targets
-- actions requiring review
-
-If a change affects guardrails, review both:
-
-- hook-time enforcement
-- dashboard/API rendering of the resulting events
-
-## High-Value Areas To Be Careful In
-
-- `serve.ts`
-  Large blast radius; many product surfaces depend on it.
-- `interactive.ts`
-  Big file, easy to regress TUI behavior.
-- `sqlite.ts`
-  Migration or schema mistakes can break many features at once.
-- `pages/swarm`, `pages/tasks`, `pages/settings`
-  UX-heavy pages that can become hard to maintain if logic drifts back into the component.
-
-## When In Doubt
-
-- Read the package-local code instead of trusting this file.
-- Prefer actual source of truth over documentation.
-- If behavior differs between CLI, Tasks, and Agents, reproduce the exact path rather than assuming the bug is shared.
+- Use existing helpers before adding new ones. No new dependency without a strong reason.
+- Add tests for changes to decisions, rules, access, or status logic.
+- Dashboard: keep logic out of the components, support both themes, handle empty, loading and error states.

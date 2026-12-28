@@ -30,6 +30,31 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 15. **Deux jeux d'attaques.** Le premier a été écrit avant le moteur. Le second l'a été après, puis figé avant sa première exécution. Premier passage sur ce second jeu : 77 attaques arrêtées sur 98, 1 commande normale gênée sur 79, 6 injections reconnues sur 10. Les corrections ont suivi. C'est le premier passage qui approche le mieux ce que donnerait un cas inconnu.
 16. **Les attentes de `enforcer.test.ts` ont changé** avec le moteur : mêmes scénarios, nouveaux noms de signaux, et `logged` au lieu de `blocked`, car `record` voit l'action après coup. Aucun test désactivé.
 
+## Intégrations et surveillance
+
+17. **Claude Code bloque si le hook échoue, Codex non.** Claude Code offre `onFailure: "block"`, Codex n'a pas d'équivalent. C'est écrit dans le README plutôt que masqué.
+18. **Le proxy MCP fige les outils au premier usage.** Un outil modifié ou suspect est caché à l'agent jusqu'à ton accord. Serveurs locaux (stdio) seulement.
+19. **La surveillance est facultative.** Les hooks protègent sans elle. Elle ajoute les nouvelles tentatives d'alerte, la copie vers un SIEM, la détection de hooks retirés et la conservation des données.
+20. **Les alertes d'un projet attendent ton accord**, sinon un dépôt cloné recevrait les actions de ta session.
+21. **Paquets vérifiés par OSV, liste locale en secours.** L'ancienne liste déclarait `chalk`, `debug` et `axios` malveillants. Seuls les noms partent, y compris ceux de paquets privés : `HAWKEYE_OSV=off` coupe l'envoi. Sans réseau, le hook n'empêche pas l'installation, mais `shield scan` échoue au lieu de dire que tout va bien.
+22. **En CI, une action refusée ne fait pas échouer le contrôle.** Une action interdite qui a eu lieu, oui.
+23. **Coût non estimé sans transcription.** Mieux vaut aucun chiffre qu'un chiffre inventé.
+
+## Tableau de bord
+
+24. **Connexion obligatoire, même en local.** Sans elle, l'agent pouvait approuver ses propres actions par une requête locale. Rôles : lecture, opérateur, administrateur.
+25. **Le navigateur n'édite plus `.mcp.json` ni `policies.yml`**, et `serve` ne tue plus le programme qui occupe son port et ne recompile plus rien.
+26. **Une page Sécurité en premier** : état, attente, blocages et raisons. La page Firewall, l'arrêt « incident » et les 1 300 lignes superflues de Compare sont retirés, car ils faisaient doublon.
+27. **Une commande inconnue échoue** au lieu d'ouvrir le menu, pour qu'un script ne reste pas bloqué.
+
+## Sécurité de Hawkeye lui-même
+
+28. **`revert` n'utilise plus de shell** et reste dans le projet. Le nom du fichier vient de l'agent : il pouvait contenir une commande.
+29. **Modèle « local » limité au réseau local**, sinon un dépôt cloné pouvait détourner le contenu des sessions. `HAWKEYE_REMOTE_MODEL=1` pour l'autoriser.
+30. **Actions GitHub figées par empreinte et provenance npm activée** : c'est la voie des attaques récentes contre les chaînes de publication.
+31. **Les règles de fichiers couvrent tous les moyens de modifier.** En testant les exemples du README, j'ai vu que `rm -r infra` ou `git rm` passaient malgré une règle sur `infra/prod/**`. Corrigé, avec 24 cas testés.
+32. **Version laissée à 0.3.2.** Ces changements cassent des usages. Le numéro et la publication te reviennent.
+
 ## Blocages rencontrés
 
-17. **Huit fichiers à supprimer par toi.** Un contrôle de sécurité de Claude Code a refusé la suppression des anciens modules de `packages/core/src/guardrails`. Ils ne sont plus exportés ni utilisés, leurs tests passent encore. La commande est dans REPORT.md.
+33. **Huit fichiers à supprimer par toi.** Un contrôle de sécurité de Claude Code a refusé la suppression des anciens modules de `packages/core/src/guardrails`. Ils ne sont plus exportés ni utilisés, leurs tests passent encore. La commande est dans REPORT.md.

@@ -2,7 +2,7 @@
   "name": "hawkeye",
   "version": "0.1.0",
   "private": true,
-  "description": "The flight recorder for AI agents",
+  "description": "Guardrails and a flight recorder for AI agents",
   "scripts": {
     "dev": "turbo dev",
     "predev": "node scripts/ensure-supported-node.cjs && node scripts/ensure-pnpm.cjs",
