@@ -80,31 +80,6 @@ export interface DriftSnapshot {
   created_at: string;
 }
 
-export interface TaskData {
-  id: string;
-  prompt: string;
-  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
-  createdAt: string;
-  startedAt?: string;
-  completedAt?: string;
-  agent: string;
-  exitCode?: number;
-  output?: string;
-  error?: string;
-  sessionId?: string;
-  attachments?: string[];
-}
-
-export interface DaemonStatusData {
-  running: boolean;
-  agent: string | null;
-  startedAt: string | null;
-  lastHeartbeatAt: string | null;
-  intervalSec: number | null;
-  currentTaskId: string | null;
-  currentTaskPid: number | null;
-}
-
 export interface RcaCausalStep {
   sequence: number;
   type: string;
@@ -367,31 +342,6 @@ export const api = {
 
   denyReview: (id: string) => postJson<{ ok: boolean }>(`${API_BASE}/review-deny`, { id }),
 
-  listTasks: () => fetchJson<TaskData[]>(`${API_BASE}/tasks`),
-
-  getDaemonStatus: () => fetchJson<DaemonStatusData>(`${API_BASE}/daemon/status`),
-
-  createTask: (
-    prompt: string,
-    agent = 'claude',
-    attachments?: Array<{ name: string; data: string }>,
-  ) => postJson<TaskData>(`${API_BASE}/tasks`, { prompt, agent, attachments }),
-
-  retryTask: (id: string) => postJson<TaskData>(`${API_BASE}/tasks/${id}/retry`, {}),
-
-  cancelTask: (id: string) => postJson<{ ok: boolean }>(`${API_BASE}/tasks/${id}/cancel`, {}),
-
-  clearFinishedTasks: () =>
-    postJson<{ ok: boolean; removed: number }>(`${API_BASE}/tasks/clear-finished`, {}),
-
-  getTaskJournal: async (): Promise<string> => {
-    const res = await fetch(`${API_BASE}/tasks/journal`, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`API error: ${res.status}`);
-    return res.text();
-  },
-
-  clearTaskJournal: () => postJson<{ ok: boolean }>(`${API_BASE}/tasks/journal/clear`, {}),
-
   getMcpServers: () => fetchJson<Record<string, McpServerEntry>>(`${API_BASE}/mcp-servers`),
 
   saveMcpServers: (payload: Record<string, McpServerEntry | null>) =>
@@ -430,12 +380,6 @@ export type WsMessage =
   | { type: 'session_pause'; sessionId: string }
   | { type: 'review_approved'; reviewId: string; pattern: string; scope: string }
   | { type: 'review_denied'; reviewId: string; pattern: string }
-  | { type: 'task_created'; task: TaskData }
-  | { type: 'task_cancelled'; task: TaskData }
-  | { type: 'task_running'; task: TaskData }
-  | { type: 'task_completed'; task: TaskData }
-  | { type: 'task_failed'; task: TaskData }
-  | { type: 'daemon_status'; status: DaemonStatusData }
   | {
       type: 'impact_preview';
       timestamp: string;

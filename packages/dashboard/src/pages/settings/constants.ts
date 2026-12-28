@@ -49,9 +49,9 @@ export const WEBHOOK_EVENTS = [
     description: 'Notify when a tracked task completes.',
   },
   {
-    value: 'overnight_report',
-    label: 'Overnight report',
-    description: 'Send the scheduled overnight summary.',
+    value: 'report',
+    label: 'Report',
+    description: 'Send the summary produced by `hawkeye report --webhook`.',
   },
   {
     value: 'autocorrect',

@@ -32,7 +32,6 @@ Commands:
   autocorrect       run autocorrection workflows
   ci                run CI guardrail checks
   compare           compare recorded sessions
-  daemon            manage background task execution
   end               end an active session
   export            export session data
   hooks             manage agent hooks
@@ -41,7 +40,6 @@ Commands:
   mcp               start the MCP server
   memory            inspect session memory
   otel-export       export OpenTelemetry data
-  overnight         run overnight automation
   policy            manage policies
   record            record a command
   replay            replay a session

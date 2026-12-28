@@ -3,16 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Storage, type AgentSession } from '@mklamine/hawkeye-core';
-import { buildAgentInvocation, getAgentFullAccessArgs } from '../agent-command.js';
-import {
-  extractCodexFinalResponse,
-  gatherContext,
-  injectConfiguredApiKeys,
-  isLightweightPrompt,
-  shouldContinueSession,
-  shouldInjectTaskContext,
-  type Task,
-} from '../daemon.js';
+import { injectConfiguredApiKeys } from '../../agent-env.js';
 import {
   ensureHawkeyeDir,
   getTraceDbPath,
@@ -112,126 +103,7 @@ describe('stats/inspect/replay short prefix resolution', () => {
   });
 });
 
-describe('daemon/serve agent invocation', () => {
-  it('uses native prompt flags for known agents and positional prompts for generic commands', () => {
-    expect(buildAgentInvocation('claude', 'fix it', { continueConversation: true })).toEqual({
-      cmd: 'claude',
-      args: ['--continue', '-p', 'fix it'],
-      agentName: 'claude',
-    });
-
-    expect(buildAgentInvocation('aider --model sonnet', 'review this')).toEqual({
-      cmd: 'aider',
-      args: ['--model', 'sonnet', '--message', 'review this', '--yes'],
-      agentName: 'aider',
-    });
-
-    expect(buildAgentInvocation('codex', 'ship it')).toEqual({
-      cmd: 'codex',
-      args: ['exec', 'ship it'],
-      agentName: 'codex',
-    });
-
-    expect(buildAgentInvocation('/bin/echo --flag', 'hello world')).toEqual({
-      cmd: '/bin/echo',
-      args: ['--flag', 'hello world'],
-      agentName: 'echo',
-    });
-  });
-
-  it('maps full-access flags per agent runtime', () => {
-    expect(getAgentFullAccessArgs('claude')).toEqual(['--dangerously-skip-permissions']);
-    expect(getAgentFullAccessArgs('codex')).toEqual(['--dangerously-bypass-approvals-and-sandbox']);
-    expect(getAgentFullAccessArgs('aider')).toEqual([]);
-  });
-
-  it('keeps daemon context building safe outside git repos and only continues Claude sessions', () => {
-    const cwd = createTempProject();
-    ensureHawkeyeDir(cwd);
-    writeFileSync(
-      join(cwd, '.hawkeye', 'task-journal.md'),
-      '# Hawkeye Task Journal\n\n## [OK] test\n',
-    );
-
-    const now = new Date().toISOString();
-    const recentTask: Task = {
-      id: 'task-1',
-      prompt: 'Continue work',
-      status: 'completed',
-      createdAt: now,
-      completedAt: now,
-      agent: 'claude',
-      exitCode: 0,
-    };
-
-    const context = gatherContext(cwd);
-
-    expect(context).toContain('[Task history');
-    expect(() => gatherContext(cwd)).not.toThrow();
-    expect(shouldContinueSession('claude', [recentTask])).toBe(true);
-    expect(
-      shouldContinueSession('claude', [
-        {
-          ...recentTask,
-          id: 'task-2',
-          agent: 'codex',
-        },
-      ]),
-    ).toBe(false);
-    expect(
-      shouldContinueSession('claude', [
-        {
-          ...recentTask,
-          id: 'task-3',
-          agent: 'claude-api/claude-sonnet-4-6',
-        },
-      ]),
-    ).toBe(false);
-    expect(shouldContinueSession('/bin/echo', [recentTask])).toBe(false);
-  });
-
-  it('skips injected daemon context for aider-backed local provider tasks', () => {
-    expect(shouldInjectTaskContext('claude')).toBe(true);
-    expect(shouldInjectTaskContext('codex')).toBe(false);
-    expect(shouldInjectTaskContext('aider')).toBe(false);
-    expect(shouldInjectTaskContext('aider --model sonnet')).toBe(false);
-    expect(shouldInjectTaskContext('ollama/qwen3.5:cloud')).toBe(false);
-    expect(shouldInjectTaskContext('lmstudio/my-model')).toBe(false);
-    expect(shouldInjectTaskContext('ollama')).toBe(false);
-  });
-
-  it('treats tiny generic prompts as lightweight and leaves repo-aware prompts alone', () => {
-    expect(isLightweightPrompt('salut')).toBe(true);
-    expect(isLightweightPrompt('hello')).toBe(true);
-    expect(isLightweightPrompt('test')).toBe(true);
-    expect(isLightweightPrompt('que penses tu du projet ?')).toBe(true);
-    expect(isLightweightPrompt('what do you think of the project?')).toBe(true);
-    expect(isLightweightPrompt('fix the compare page header')).toBe(false);
-    expect(isLightweightPrompt('look at packages/dashboard/src/pages/TasksPage.tsx')).toBe(false);
-  });
-
-  it('extracts the final codex answer without the execution transcript', () => {
-    const output = [
-      'OpenAI Codex v0.116.0 (research preview)',
-      '--------',
-      'workdir: /repo',
-      'model: gpt-5.4',
-      'user',
-      '[User request]',
-      'que penses tu du projet ?',
-      'codex',
-      'Je vais parcourir la structure du repo.',
-      'exec',
-      '/bin/zsh -lc "sed -n 1,40 README.md"',
-      'codex',
-      'Bon projet, avec une vraie thèse produit.',
-      'tokens used',
-      '8470',
-    ].join('\n');
-
-    expect(extractCodexFinalResponse(output)).toBe('Bon projet, avec une vraie thèse produit.');
-  });
-
+describe('agent environment', () => {
   it('removes ANTHROPIC_API_KEY for Claude Code subscription tasks', () => {
     const cwd = createTempProject();
 

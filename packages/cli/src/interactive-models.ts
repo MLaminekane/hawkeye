@@ -2,7 +2,7 @@ import chalk from 'chalk';
 import { loadConfig, normalizeLmStudioUrl, PROVIDER_MODELS, type HawkeyeConfig } from './config.js';
 import { AGENTS } from './interactive-constants.js';
 import { o } from './interactive-display.js';
-import { ensureClineProfile, injectConfiguredApiKeys } from './commands/daemon.js';
+import { ensureClineProfile, injectConfiguredApiKeys } from './agent-env.js';
 import type {
   AiderModelChoice,
   AgentDef,

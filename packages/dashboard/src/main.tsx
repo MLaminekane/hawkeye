@@ -6,7 +6,6 @@ import { SessionsPage } from './pages/sessions';
 import { SessionDetailPage } from './pages/session-detail';
 import { SettingsPage } from './pages/settings';
 import { ComparePage } from './pages/compare';
-import { TasksPage } from './pages/tasks';
 import { InterceptionPage } from './pages/firewall';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
@@ -28,7 +27,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             />
             <Route path="/firewall" element={<InterceptionPage />} />
             <Route path="/compare" element={<ComparePage />} />
-            <Route path="/tasks" element={<TasksPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
         </Routes>

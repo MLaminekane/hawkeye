@@ -64,7 +64,6 @@ export function Layout() {
     { to: '/', label: 'Sessions' },
     { to: '/firewall', label: 'Firewall' },
     { to: '/compare', label: 'Compare' },
-    { to: '/tasks', label: 'Tasks' },
     { to: '/settings', label: 'Settings' },
   ];
 

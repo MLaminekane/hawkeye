@@ -34,20 +34,7 @@ import { fireWebhooks } from '../webhooks.js';
 import { loadPolicy, savePolicy, validatePolicy, type PolicyFile } from '../policy.js';
 import { generatePdfBuffer } from './export.js';
 import { generateCIReport } from './ci-report.js';
-import {
-  loadTasks,
-  saveTasks,
-  createTask,
-  readJournal,
-  clearJournal,
-  readDaemonStatus,
-  isDaemonStatusFresh,
-  injectConfiguredApiKeys,
-  ensureClineProfile,
-  type Task,
-} from './daemon.js';
 import type { ChildProcess } from 'node:child_process';
-import { buildAgentInvocation, getAgentFullAccessArgs, inferAgentName } from './agent-command.js';
 
 export function isAllowedOrigin(req: Pick<IncomingMessage, 'headers'>): boolean {
   const requestOrigin = req.headers.origin || '';
@@ -63,90 +50,6 @@ export function isAllowedOrigin(req: Pick<IncomingMessage, 'headers'>): boolean 
     return false;
   }
 }
-
-
-function taskChanged(previous: Task | undefined, next: Task): boolean {
-  if (!previous) return true;
-  return (
-    previous.status !== next.status ||
-    previous.output !== next.output ||
-    previous.error !== next.error ||
-    previous.startedAt !== next.startedAt ||
-    previous.completedAt !== next.completedAt ||
-    previous.exitCode !== next.exitCode
-  );
-}
-
-function broadcastTaskUpdates(
-  previous: Task[],
-  next: Task[],
-  broadcast: (msg: Record<string, unknown>) => void,
-): void {
-  const previousById = new Map(previous.map((task) => [task.id, task]));
-
-  for (const task of next) {
-    const prev = previousById.get(task.id);
-    if (!prev) {
-      broadcast({ type: 'task_created', task });
-      continue;
-    }
-
-    if (!taskChanged(prev, task)) continue;
-
-    if (task.status === 'running') {
-      broadcast({ type: 'task_running', task });
-      continue;
-    }
-
-    if (task.status === 'completed') {
-      broadcast({ type: 'task_completed', task });
-      continue;
-    }
-
-    if (task.status === 'failed') {
-      broadcast({ type: 'task_failed', task });
-      continue;
-    }
-
-    if (task.status === 'cancelled') {
-      broadcast({ type: 'task_cancelled', task });
-    }
-  }
-}
-
-function buildDaemonStatusPayload(cwd: string): {
-  running: boolean;
-  agent: string | null;
-  startedAt: string | null;
-  lastHeartbeatAt: string | null;
-  intervalSec: number | null;
-  currentTaskId: string | null;
-  currentTaskPid: number | null;
-} {
-  const status = readDaemonStatus(cwd);
-  if (!status) {
-    return {
-      running: false,
-      agent: null,
-      startedAt: null,
-      lastHeartbeatAt: null,
-      intervalSec: null,
-      currentTaskId: null,
-      currentTaskPid: null,
-    };
-  }
-
-  return {
-    running: isDaemonStatusFresh(status),
-    agent: status.agent,
-    startedAt: status.startedAt,
-    lastHeartbeatAt: status.lastHeartbeatAt,
-    intervalSec: status.intervalSec,
-    currentTaskId: status.currentTaskId ?? null,
-    currentTaskPid: status.currentTaskPid ?? null,
-  };
-}
-const MESSAGES_FILE = '.hawkeye/agent-messages.json';
 
 // ─── Request Validation ───────────────────────────────────────
 
@@ -452,43 +355,6 @@ export const serveCommand = new Command('serve')
       mkdirSync(hawkeyeMetaDir, { recursive: true });
     }
 
-    let knownTasks = loadTasks(cwd);
-    let lastDaemonStatusSnapshot = JSON.stringify(buildDaemonStatusPayload(cwd));
-    let tasksWatchTimer: NodeJS.Timeout | null = null;
-    let daemonWatchTimer: NodeJS.Timeout | null = null;
-
-    const flushTaskUpdates = () => {
-      tasksWatchTimer = null;
-      const nextTasks = loadTasks(cwd);
-      broadcastTaskUpdates(knownTasks, nextTasks, broadcast);
-      knownTasks = nextTasks;
-    };
-
-    const flushDaemonStatus = () => {
-      daemonWatchTimer = null;
-      const payload = buildDaemonStatusPayload(cwd);
-      const serialized = JSON.stringify(payload);
-      if (serialized === lastDaemonStatusSnapshot) return;
-      lastDaemonStatusSnapshot = serialized;
-      broadcast({ type: 'daemon_status', status: payload });
-    };
-
-    const scheduleTaskUpdates = () => {
-      if (tasksWatchTimer) clearTimeout(tasksWatchTimer);
-      tasksWatchTimer = setTimeout(flushTaskUpdates, 60);
-    };
-
-    const scheduleDaemonStatus = () => {
-      if (daemonWatchTimer) clearTimeout(daemonWatchTimer);
-      daemonWatchTimer = setTimeout(flushDaemonStatus, 60);
-    };
-
-    const hawkeyeMetaWatcher = watch(hawkeyeMetaDir, { recursive: false }, (_event, filename) => {
-      const changed = filename?.toString();
-      if (changed === 'tasks.json') scheduleTaskUpdates();
-      if (changed === 'daemon-status.json') scheduleDaemonStatus();
-    });
-
     // Auto-close sessions inactive for 30+ minutes
     const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
     let lastAutoCloseCheck = Date.now();
@@ -673,9 +539,6 @@ export const serveCommand = new Command('serve')
         child.unref();
 
         // Give the new process a moment to bind, then exit
-        if (tasksWatchTimer) clearTimeout(tasksWatchTimer);
-        if (daemonWatchTimer) clearTimeout(daemonWatchTimer);
-        hawkeyeMetaWatcher.close();
         clearInterval(pollInterval);
         clearInterval(autoCloseInterval);
         wss.close();
@@ -785,9 +648,6 @@ export const serveCommand = new Command('serve')
     // Graceful shutdown
     function shutdown(signal: string) {
       console.log(chalk.dim(`\n  Received ${signal}, shutting down...`));
-      if (tasksWatchTimer) clearTimeout(tasksWatchTimer);
-      if (daemonWatchTimer) clearTimeout(daemonWatchTimer);
-      hawkeyeMetaWatcher.close();
       clearInterval(pollInterval);
       clearInterval(autoCloseInterval);
       wss.close();
@@ -1296,29 +1156,6 @@ async function handleApi(
       return;
     }
 
-    // GET /api/daemon/status — Check whether the task daemon is alive
-    if (url === '/api/daemon/status') {
-      res.writeHead(200);
-      res.end(JSON.stringify(buildDaemonStatusPayload(cwd || process.cwd())));
-      return;
-    }
-
-    // GET /api/tasks — List all tasks from the task queue
-    if (url === '/api/tasks') {
-      const tasks = loadTasks(cwd || process.cwd());
-      res.writeHead(200);
-      res.end(JSON.stringify(tasks));
-      return;
-    }
-
-    // GET /api/tasks/journal — Read the persistent task journal (agent memory)
-    if (url === '/api/tasks/journal') {
-      const journal = readJournal(cwd || process.cwd());
-      res.writeHead(200, { 'Content-Type': 'text/plain' });
-      res.end(journal);
-      return;
-    }
-
     // GET /api/mcp-servers — List all MCP servers from .mcp.json
     if (url === '/api/mcp-servers') {
       const mcpPath = join(cwd || process.cwd(), '.mcp.json');
@@ -1333,37 +1170,6 @@ async function handleApi(
       }
       res.writeHead(200);
       res.end(JSON.stringify(servers));
-      return;
-    }
-
-    // GET /api/tasks/attachments/:filename — Serve task attachment images
-    const attachMatch = url.match(/^\/api\/tasks\/attachments\/(.+)$/);
-    if (attachMatch) {
-      const filename = decodeURIComponent(attachMatch[1]);
-      const attachDir = resolve(cwd || process.cwd(), '.hawkeye', 'task-attachments');
-      const filePath = resolve(attachDir, filename);
-      if (!filePath.startsWith(attachDir + '/')) {
-        res.writeHead(403);
-        res.end(JSON.stringify({ error: 'Forbidden' }));
-        return;
-      }
-      if (!existsSync(filePath)) {
-        res.writeHead(404);
-        res.end(JSON.stringify({ error: 'Attachment not found' }));
-        return;
-      }
-      const ext = extname(filePath).toLowerCase();
-      const mimeMap: Record<string, string> = {
-        '.png': 'image/png',
-        '.jpg': 'image/jpeg',
-        '.jpeg': 'image/jpeg',
-        '.gif': 'image/gif',
-        '.webp': 'image/webp',
-        '.svg': 'image/svg+xml',
-      };
-      res.setHeader('Content-Type', mimeMap[ext] || 'application/octet-stream');
-      res.writeHead(200);
-      res.end(readFileSync(filePath));
       return;
     }
 
@@ -1801,165 +1607,6 @@ function handlePostApi(
           return;
         }
         savePolicy(cwd, policy);
-        res.writeHead(200);
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-
-      // POST /api/tasks — Create a new task in the queue
-      if (url === '/api/tasks') {
-        const payload = JSON.parse(body);
-        if (!payload.prompt || typeof payload.prompt !== 'string' || !payload.prompt.trim()) {
-          res.writeHead(400);
-          res.end(JSON.stringify({ error: 'prompt is required' }));
-          return;
-        }
-        const agent = payload.agent || 'claude';
-        const task = createTask(cwd, payload.prompt.trim(), agent);
-        // Handle image attachments
-        if (payload.attachments && Array.isArray(payload.attachments)) {
-          const attachDir = join(cwd, '.hawkeye', 'task-attachments');
-          if (!existsSync(attachDir)) mkdirSync(attachDir, { recursive: true });
-          const savedPaths: string[] = [];
-          for (const att of payload.attachments) {
-            if (att.data && att.name) {
-              const safeName = `${task.id.slice(0, 8)}-${att.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-              const filePath = join(attachDir, safeName);
-              const base64Data = att.data.replace(/^data:image\/\w+;base64,/, '');
-              writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
-              savedPaths.push(safeName);
-            }
-          }
-          if (savedPaths.length > 0) {
-            // Persist the enriched prompt so the daemon receives the attachment paths.
-            const attachmentNote = `\n\n[Attached images: ${savedPaths.map((p) => join(cwd, '.hawkeye', 'task-attachments', p)).join(', ')}]`;
-            task.prompt += attachmentNote;
-            const tasks = loadTasks(cwd);
-            const idx = tasks.findIndex((t) => t.id === task.id);
-            if (idx >= 0) {
-              tasks[idx] = {
-                ...tasks[idx],
-                prompt: task.prompt,
-                attachments: savedPaths,
-              };
-              saveTasks(cwd, tasks);
-            }
-          }
-        }
-        res.writeHead(201);
-        res.end(JSON.stringify(task));
-        return;
-      }
-
-      // POST /api/tasks/clear-finished — Remove completed/failed/cancelled tasks from the queue
-      if (url === '/api/tasks/clear-finished') {
-        const tasks = loadTasks(cwd);
-        const nextTasks = tasks.filter(
-          (task) => task.status === 'pending' || task.status === 'running',
-        );
-        const removed = tasks.length - nextTasks.length;
-        saveTasks(cwd, nextTasks);
-        res.writeHead(200);
-        res.end(JSON.stringify({ ok: true, removed }));
-        return;
-      }
-
-      // POST /api/tasks/:id/retry — Clone a finished task back into the queue
-      const retryMatch = url.match(/^\/api\/tasks\/([^/]+)\/retry$/);
-      if (retryMatch) {
-        const sourceId = retryMatch[1];
-        const tasks = loadTasks(cwd);
-        const source = tasks.find((task) => task.id === sourceId);
-        if (!source) {
-          res.writeHead(404);
-          res.end(JSON.stringify({ error: 'Task not found' }));
-          return;
-        }
-
-        const retryTask = createTask(cwd, source.prompt, source.agent);
-        if (source.attachments && source.attachments.length > 0) {
-          const nextTasks = loadTasks(cwd);
-          const idx = nextTasks.findIndex((task) => task.id === retryTask.id);
-          if (idx >= 0) {
-            nextTasks[idx] = {
-              ...nextTasks[idx],
-              attachments: [...source.attachments],
-            };
-            saveTasks(cwd, nextTasks);
-          }
-        }
-
-        res.writeHead(201);
-        res.end(JSON.stringify(retryTask));
-        return;
-      }
-
-      // POST /api/tasks/:id/cancel — Cancel a pending or running task
-      const cancelMatch = url.match(/^\/api\/tasks\/([^/]+)\/cancel$/);
-      if (cancelMatch) {
-        const taskId = cancelMatch[1];
-        const tasks = loadTasks(cwd);
-        const task = tasks.find((t) => t.id === taskId);
-        if (!task) {
-          res.writeHead(404);
-          res.end(JSON.stringify({ error: 'Task not found' }));
-          return;
-        }
-
-        if (task.status === 'running') {
-          const daemonStatus = readDaemonStatus(cwd);
-          const canKillRunningTask =
-            daemonStatus &&
-            isDaemonStatusFresh(daemonStatus) &&
-            daemonStatus.currentTaskId === task.id &&
-            typeof daemonStatus.currentTaskPid === 'number';
-
-          if (!canKillRunningTask || !daemonStatus?.currentTaskPid) {
-            task.status = 'cancelled';
-            task.completedAt = new Date().toISOString();
-            task.error =
-              'Cancelled after the daemon heartbeat was missing. Hawkeye treated the task as orphaned.';
-            saveTasks(cwd, tasks);
-            res.writeHead(200);
-            res.end(JSON.stringify({ ok: true, orphaned: true }));
-            return;
-          }
-
-          try {
-            process.kill(daemonStatus.currentTaskPid, 'SIGTERM');
-          } catch (err) {
-            res.writeHead(500);
-            res.end(
-              JSON.stringify({ error: `Failed to stop running task: ${(err as Error).message}` }),
-            );
-            return;
-          }
-
-          task.status = 'cancelled';
-          task.completedAt = new Date().toISOString();
-          task.error = 'Cancelled from dashboard.';
-          saveTasks(cwd, tasks);
-          res.writeHead(200);
-          res.end(JSON.stringify({ ok: true }));
-          return;
-        }
-
-        if (task.status !== 'pending') {
-          res.writeHead(400);
-          res.end(JSON.stringify({ error: `Cannot cancel task with status '${task.status}'` }));
-          return;
-        }
-        task.status = 'cancelled';
-        task.completedAt = new Date().toISOString();
-        saveTasks(cwd, tasks);
-        res.writeHead(200);
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-
-      // POST /api/tasks/journal/clear — Clear the task journal
-      if (url === '/api/tasks/journal/clear') {
-        clearJournal(cwd);
         res.writeHead(200);
         res.end(JSON.stringify({ ok: true }));
         return;

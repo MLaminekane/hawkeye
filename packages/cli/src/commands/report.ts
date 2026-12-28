@@ -1,17 +1,16 @@
 /**
- * Hawkeye Morning Report — generates a consolidated report of overnight sessions.
+ * Hawkeye report — consolidated view of the sessions of a period.
  *
  * Usage:
- *   hawkeye report                           # Sessions since overnight.json startedAt, or 8h ago
+ *   hawkeye report                           # Sessions of the last 8 hours
  *   hawkeye report --since 2026-03-19T00:00  # Sessions since a specific time
  *   hawkeye report --json                    # Output as JSON
  *   hawkeye report --llm                     # Include LLM post-mortem per session
- *   hawkeye report --webhook                 # Fire overnight_report webhook
+ *   hawkeye report --webhook                 # Fire the report webhook
  */
 
 import { Command } from 'commander';
 import { join } from 'node:path';
-import { existsSync, readFileSync } from 'node:fs';
 import chalk from 'chalk';
 import {
   Storage,
@@ -27,13 +26,12 @@ import type {
 } from '@mklamine/hawkeye-core';
 import { loadConfig } from '../config.js';
 import { fireWebhooks } from '../webhooks.js';
-import { loadTasks, type Task } from './daemon.js';
 
 const o = chalk.hex('#ff5f1f');
 
 // ─── Data structures ────────────────────────────────────────
 
-export interface OvernightSessionReport {
+export interface SessionReport {
   sessionId: string;
   objective: string;
   status: string;
@@ -58,16 +56,13 @@ export interface OvernightSessionReport {
   postMortem: PostMortemResult | null;
 }
 
-export interface MorningReport {
-  overnightStartedAt: string;
-  overnightEndedAt: string;
+export interface Report {
+  startedAt: string;
+  endedAt: string;
   totalDurationMinutes: number;
   totalCostUsd: number;
   totalSessions: number;
-  sessions: OvernightSessionReport[];
-  tasksCompleted: number;
-  tasksFailed: number;
-  tasksPending: number;
+  sessions: SessionReport[];
 }
 
 // ─── Report generation ──────────────────────────────────────
@@ -80,11 +75,11 @@ function tryParseJson(s: string): unknown {
   }
 }
 
-export async function generateMorningReport(
+export async function generateReport(
   cwd: string,
   sinceTimestamp: string,
   options?: { runPostMortem?: boolean },
-): Promise<MorningReport> {
+): Promise<Report> {
   const dbPath = join(cwd, '.hawkeye', 'traces.db');
   const storage = new Storage(dbPath);
   const config = loadConfig(cwd);
@@ -127,7 +122,7 @@ export async function generateMorningReport(
   }
 
   // Build per-session reports
-  const sessionReports: OvernightSessionReport[] = [];
+  const sessionReports: SessionReport[] = [];
   let totalCostUsd = 0;
 
   for (const session of relevantSessions) {
@@ -293,25 +288,15 @@ export async function generateMorningReport(
     });
   }
 
-  // Task summary
-  const tasks = loadTasks(cwd);
-  const sinceTasks = tasks.filter((t) => new Date(t.createdAt).getTime() >= sinceMs);
-  const tasksCompleted = sinceTasks.filter((t) => t.status === 'completed').length;
-  const tasksFailed = sinceTasks.filter((t) => t.status === 'failed').length;
-  const tasksPending = sinceTasks.filter((t) => t.status === 'pending').length;
-
   const totalDurationMinutes = Math.round((Date.now() - sinceMs) / 60000);
 
   return {
-    overnightStartedAt: sinceTimestamp,
-    overnightEndedAt: nowIso,
+    startedAt: sinceTimestamp,
+    endedAt: nowIso,
     totalDurationMinutes,
     totalCostUsd,
     totalSessions: relevantSessions.length,
     sessions: sessionReports,
-    tasksCompleted,
-    tasksFailed,
-    tasksPending,
   };
 }
 
@@ -324,27 +309,22 @@ function driftColor(score: number | null): string {
   return chalk.red(String(score));
 }
 
-export function renderTerminalReport(report: MorningReport): void {
+export function renderTerminalReport(report: Report): void {
   const w = Math.min(process.stdout.columns || 80, 120);
   const hr = (ch: string) => ch.repeat(Math.max(w - 4, 20));
 
   console.log('');
-  console.log(`  ${o.bold('Hawkeye Morning Report')}`);
+  console.log(`  ${o.bold('Hawkeye Report')}`);
   console.log(chalk.dim(`  ${hr('─')}`));
   console.log('');
 
   // Summary
   console.log(
-    `  ${chalk.dim('Period:')}      ${report.overnightStartedAt} → ${report.overnightEndedAt}`,
+    `  ${chalk.dim('Period:')}      ${report.startedAt} → ${report.endedAt}`,
   );
   console.log(`  ${chalk.dim('Duration:')}    ${report.totalDurationMinutes} minutes`);
   console.log(`  ${chalk.dim('Sessions:')}    ${report.totalSessions}`);
   console.log(`  ${chalk.dim('Total cost:')}  ${chalk.cyan('$' + report.totalCostUsd.toFixed(4))}`);
-  if (report.tasksCompleted + report.tasksFailed + report.tasksPending > 0) {
-    console.log(
-      `  ${chalk.dim('Tasks:')}       ${chalk.green(String(report.tasksCompleted) + ' done')} / ${chalk.red(String(report.tasksFailed) + ' failed')} / ${chalk.yellow(String(report.tasksPending) + ' pending')}`,
-    );
-  }
   console.log('');
 
   if (report.sessions.length === 0) {
@@ -426,32 +406,16 @@ export function renderTerminalReport(report: MorningReport): void {
 // ─── Command ────────────────────────────────────────────────
 
 export const reportCommand = new Command('report')
-  .description('Generate a morning report of recent sessions')
+  .description('Summarize recent sessions')
   .option('--since <iso>', 'Report on sessions since this ISO timestamp')
   .option('--json', 'Output as JSON')
   .option('--llm', 'Include LLM-powered post-mortem per session')
-  .option('--webhook', 'Fire overnight_report webhook with the report')
+  .option('--webhook', 'Fire the report webhook with the report')
   .action(async (options) => {
     const cwd = process.cwd();
 
-    // Determine "since" timestamp
-    let since = options.since;
-    if (!since) {
-      // Try reading from overnight.json
-      const overnightFile = join(cwd, '.hawkeye', 'overnight.json');
-      if (existsSync(overnightFile)) {
-        try {
-          const data = JSON.parse(readFileSync(overnightFile, 'utf-8'));
-          if (data.startedAt) since = data.startedAt;
-        } catch {}
-      }
-      // Fallback: 8 hours ago
-      if (!since) {
-        since = new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString();
-      }
-    }
-
-    const report = await generateMorningReport(cwd, since, { runPostMortem: options.llm });
+    const since = options.since ?? new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString();
+    const report = await generateReport(cwd, since, { runPostMortem: options.llm });
 
     if (options.json) {
       console.log(JSON.stringify(report, null, 2));
@@ -462,12 +426,10 @@ export const reportCommand = new Command('report')
     if (options.webhook) {
       const config = loadConfig(cwd);
       if (config.webhooks && config.webhooks.length > 0) {
-        fireWebhooks(config.webhooks, 'overnight_report', {
+        fireWebhooks(config.webhooks, 'report', {
           totalSessions: report.totalSessions,
           totalCostUsd: report.totalCostUsd,
           totalDurationMinutes: report.totalDurationMinutes,
-          tasksCompleted: report.tasksCompleted,
-          tasksFailed: report.tasksFailed,
           sessionSummaries: report.sessions.map((s) => ({
             sessionId: s.sessionId,
             objective: s.objective,

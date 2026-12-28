@@ -10,7 +10,6 @@ import { autocorrectCommand } from './commands/autocorrect.js';
 import { ciCommand } from './commands/ci.js';
 import { initCommand } from './commands/init.js';
 import { compareCommand } from './commands/compare.js';
-import { daemonCommand } from './commands/daemon.js';
 import { endCommand } from './commands/end.js';
 import { exportCommand } from './commands/export.js';
 import { hookHandlerCommand } from './commands/hook-handler.js';
@@ -19,7 +18,6 @@ import { inspectCommand } from './commands/inspect.js';
 import { mcpCommand } from './commands/mcp.js';
 import { memoryCommand } from './commands/memory.js';
 import { otelExportCommand } from './commands/otel-export.js';
-import { overnightCommand } from './commands/overnight.js';
 import { policyCommand } from './commands/policy.js';
 import { recordCommand } from './commands/record.js';
 import { replayCommand } from './commands/replay.js';
@@ -51,7 +49,6 @@ program.name('hawkeye').description('The flight recorder for AI agents').version
   autocorrectCommand,
   ciCommand,
   compareCommand,
-  daemonCommand,
   endCommand,
   exportCommand,
   hookHandlerCommand,
@@ -61,7 +58,6 @@ program.name('hawkeye').description('The flight recorder for AI agents').version
   mcpCommand,
   memoryCommand,
   otelExportCommand,
-  overnightCommand,
   policyCommand,
   recordCommand,
   replayCommand,
