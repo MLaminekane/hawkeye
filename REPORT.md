@@ -16,13 +16,14 @@ Les commits du 24 décembre ont été reconstruits depuis les journaux de sessio
 
 ## 3. Preuves
 
-| Vérification                         | Résultat                                         |
-| ------------------------------------ | ------------------------------------------------ |
-| Tests                                | 460 réussis, aucun désactivé                     |
-| Scénarios d'intrusion                | 15 bloqués, 3 confinés, 1 signalé, **3 manqués** |
-| Attaques connues, seconde liste      | 117 sur 117, 96 sur 98                           |
-| Actions normales gênées              | 0 sur 88 et 0 sur 79                             |
-| Temps ajouté à une lecture `kubectl` | environ 60 ms                                    |
+| Vérification                          | Résultat                                                    |
+| ------------------------------------- | ----------------------------------------------------------- |
+| Tests                                 | 460 réussis, aucun désactivé                                |
+| Scénarios d'intrusion                 | 15 bloqués, 3 confinés, 1 signalé, **3 manqués**            |
+| Attaques connues, seconde liste       | 117 sur 117, 96 sur 98                                      |
+| Actions normales gênées               | 0 sur 88 et 0 sur 79                                        |
+| Temps ajouté à une lecture `kubectl`  | environ 60 ms                                               |
+| Vulnérabilités connues (`pnpm audit`) | 0, après mise à jour : la reconstruction en avait ramené 49 |
 
 Les trois manqués : un programme compilé qui parle seul au cluster, un paquet piégé depuis une heure, une application modifiée par son serveur.
 
