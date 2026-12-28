@@ -24,6 +24,7 @@ import {
   classifyPath,
   globHitsSecret,
   matchesPattern,
+  reachesPattern,
   resolvePath,
   type PathClass,
 } from './paths.js';
@@ -392,7 +393,7 @@ function policySignal(decision: PathRule['decision'], evidence: string): Signal 
 
 function userRules(call: ToolCall, ctx: EvaluationContext, draft: Draft): void {
   const { policy } = ctx;
-  for (const { info, mode } of draft.paths) {
+  for (const { info, mode, unsure } of draft.paths) {
     const shown = shorten(info.path, ctx);
     if (policy.allowedPaths.some((p) => matchesPattern(info.path, ctx.project, p))) {
       draft.signals = draft.signals.filter(
@@ -403,7 +404,11 @@ function userRules(call: ToolCall, ctx: EvaluationContext, draft: Draft): void {
     const isTemplate = /\.(example|sample|template|dist)$/i.test(info.path);
     const rule = isTemplate
       ? undefined
-      : policy.protectedPaths.find((r) => matchesPattern(info.path, ctx.project, r.pattern));
+      : policy.protectedPaths.find((r) =>
+          mode === 'read'
+            ? matchesPattern(info.path, ctx.project, r.pattern)
+            : reachesPattern(info.path, ctx.project, r.pattern, mode),
+        );
     if (rule) draft.signals.push(policySignal(rule.decision, `${mode} ${shown} (${rule.pattern})`));
 
     for (const dir of policy.blockedDirs) {
@@ -413,7 +418,7 @@ function userRules(call: ToolCall, ctx: EvaluationContext, draft: Draft): void {
       if (inside && !info.temp && !info.inProject)
         draft.signals.push(policySignal(dir.decision, `${mode} in ${dir.pattern}`));
     }
-    if (mode !== 'read' && policy.allowedDirs.length > 0 && !info.temp) {
+    if (mode !== 'read' && !unsure && policy.allowedDirs.length > 0 && !info.temp) {
       const inside = policy.allowedDirs.some((dir) => {
         const root = resolvePath(dir, ctx.project, ctx.home);
         return info.path === root || info.path.startsWith(`${root}/`);
@@ -523,6 +528,7 @@ function conclude(call: ToolCall, ctx: EvaluationContext, draft: Draft): Evaluat
 
   let forced: Decision = 'allow';
   const scored: Signal[] = [];
+  const accepted = new Set<Signal>();
   for (const s of signals) {
     // The guard cannot be switched off by the policy file it protects.
     const override =
@@ -530,17 +536,20 @@ function conclude(call: ToolCall, ctx: EvaluationContext, draft: Draft): Evaluat
         ? undefined
         : (overrides[s.id] ?? overrides[s.category]);
     if (override === undefined) scored.push(s);
+    else if (override === 'allow') accepted.add(s);
     else if (RANK[override] > RANK[forced]) forced = override;
   }
   // Independent clues add up without ever passing 1.
-  const score = 1 - scored.reduce((left, s) => left * (1 - s.score), 1);
+  const combine = (list: Signal[]): number => 1 - list.reduce((left, s) => left * (1 - s.score), 1);
+  const score = combine(scored);
   const natural: Decision =
     score >= thresholds.deny ? 'deny' : score >= thresholds.ask ? 'ask' : 'allow';
   const decision = RANK[forced] > RANK[natural] ? forced : natural;
 
   return {
     decision,
-    score: Math.round(score * 100) / 100,
+    // A rule that decides on a risk does not make the risk disappear.
+    score: Math.round(combine(signals.filter((s) => !accepted.has(s))) * 100) / 100,
     signals,
     reason: explain(signals),
     facts: {

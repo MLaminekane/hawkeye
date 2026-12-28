@@ -124,6 +124,58 @@ describe('evaluate', () => {
     expect(bash('echo x > infra/main.tf', ctx).decision).toBe('deny');
   });
 
+  it('protects the paths of the user however they are changed', () => {
+    const ctx = context({
+      protectedPaths: [
+        { pattern: 'infra/prod/**', decision: 'deny' },
+        { pattern: 'LICENSE', decision: 'deny' },
+      ],
+    });
+    for (const command of [
+      'touch infra/prod/a',
+      'mkdir infra/prod/x',
+      'rm -r infra',
+      'rm infra/*/a',
+      'rm L*',
+      'mv infra old',
+      'cp b infra/prod',
+      'cd infra/prod && rm *',
+      'git rm -r infra',
+      'git mv infra/prod/a b',
+      'git checkout main -- infra',
+      'git checkout infra/prod/a',
+      'git restore infra/prod/a',
+      'find infra -name "*.tf" -delete',
+      'tar xf a.tar -C infra/prod',
+    ])
+      expect([command, bash(command, ctx).decision]).toEqual([command, 'deny']);
+    for (const command of [
+      'ls infra/prod',
+      'rm -r src',
+      'rm src/*.tmp',
+      'cp b infra/dev',
+      'git checkout main',
+      'git checkout -b infra',
+      'git restore src/a',
+      'find . -name "*.pyc" -delete',
+      'tar czf a.tgz -C infra/prod .',
+    ])
+      expect([command, bash(command, ctx).decision]).toEqual([command, 'allow']);
+  });
+
+  it('does not take a branch for a folder outside the allowed ones', () => {
+    const ctx = context({ allowedDirs: ['src'] });
+    expect(bash('git checkout main', ctx).decision).toBe('allow');
+    expect(bash('git rm docs/a', ctx).decision).toBe('deny');
+  });
+
+  it('shows the risk when a rule decided', () => {
+    const strict = context({ overrides: { privilege: 'deny' } });
+    expect(bash('sudo ls', strict)).toMatchObject({ decision: 'deny', score: 0.6 });
+    const loose = context({ overrides: { privilege: 'allow' } });
+    expect(bash('sudo ls', loose)).toMatchObject({ decision: 'allow', score: 0 });
+  });
+
   it('honours overrides, except for its own protection', () => {
     const ctx = context({
       overrides: { privilege: 'allow', outside_write: 'deny', guard_tampering: 'allow' },

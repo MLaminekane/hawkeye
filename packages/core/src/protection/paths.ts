@@ -201,3 +201,57 @@ export function matchesPattern(path: string, project: string, pattern: string): 
   // Prefixing both sides lets a pattern starting with `*` cover dotfiles.
   return globToRegex(`x${clean}`).test(`x${basename(target)}`);
 }
+
+const WILD = /[*?]/;
+
+/** Can one name satisfy both segments? */
+function sameSegment(a: string, b: string): boolean {
+  if (WILD.test(a) && WILD.test(b)) {
+    const [x, y] = [a.split(WILD)[0]!, b.split(WILD)[0]!].map((s) => s.toLowerCase()) as [
+      string,
+      string,
+    ];
+    return x.startsWith(y) || y.startsWith(x);
+  }
+  return WILD.test(a) ? globToRegex(`x${a}`).test(`x${b}`) : globToRegex(`x${b}`).test(`x${a}`);
+}
+
+/** `everything` means that all that is under `path` is concerned too. */
+function overlaps(path: string[], pattern: string[], everything: boolean): boolean {
+  if (path.length === 0) return everything || pattern.length === 0;
+  const [first, ...rest] = pattern;
+  if (first === undefined) return false;
+  if (first === '**')
+    return (
+      rest.length === 0 ||
+      overlaps(path, rest, everything) ||
+      overlaps(path.slice(1), pattern, everything)
+    );
+  return sameSegment(path[0]!, first) && overlaps(path.slice(1), rest, everything);
+}
+
+/**
+ * Like `matchesPattern`, for a change that can reach further than the path it names: deleting
+ * `infra` or `infra/*` changes `infra/prod/**`, and copying into `infra/prod` does too.
+ */
+export function reachesPattern(
+  path: string,
+  project: string,
+  pattern: string,
+  mode: 'write' | 'delete',
+): boolean {
+  if (matchesPattern(path, project, pattern)) return true;
+  const target = canonical(path);
+  const clean = pattern.replace(/^\.\//, '');
+  if (!clean.includes('/')) return WILD.test(target) && sameSegment(basename(target), clean);
+  const split = (value: string): string[] => value.split('/').filter(Boolean);
+  const wanted = split(clean);
+  const relative = under(target, canonical(project));
+  const all = mode === 'delete';
+  const candidates = [split(target), ...(relative === null ? [] : [split(relative)])];
+  return candidates.some(
+    (parts) =>
+      overlaps(parts, wanted, all) ||
+      (!all && /^\*+$/.test(wanted.at(-1)!) && overlaps([...parts, 'x'], wanted, false)),
+  );
+}

@@ -26,7 +26,8 @@ export interface CommandFacts {
   signals: Signal[];
   commands: ShellCommand[];
   /** Files read or written, for the user's own path rules. */
-  paths: { info: PathClass; mode: 'read' | 'write' | 'delete' }[];
+  /** `unsure`: this word may not be a path. */
+  paths: { info: PathClass; mode: 'read' | 'write' | 'delete'; unsure?: boolean }[];
   hosts: string[];
   /** Sends something outside the machine. */
   sendsOut: boolean;
@@ -57,8 +58,6 @@ const TEXT_COMMANDS = new Set([
   'dirname',
   'realpath',
   'stat',
-  'mkdir',
-  'touch',
   'for',
   'export',
   'true',
@@ -264,7 +263,8 @@ class Analysis {
     const args = command.args;
     const plain = plainArgs(command);
     const writesLast = /^(cp|mv|install|ln|rsync|scp|ditto)$/.test(name);
-    const writesAll = /^(tee|truncate|chmod|chown|chgrp|chattr|xattr)$/.test(name) || inPlace;
+    const writesAll =
+      /^(tee|touch|mkdir|truncate|chmod|chown|chgrp|chattr|xattr)$/.test(name) || inPlace;
 
     for (let i = 0; i < args.length; i++) {
       const word = args[i]!;
@@ -335,6 +335,15 @@ class Analysis {
         this.add('delete_unknown', label(command));
       for (const word of plainArgs(command)) this.deletes(word, command, recursive);
     }
+    if (
+      name === 'unzip' ||
+      (name === 'tar' && /^-?[a-zA-Z]*x|^--extract$/.test(command.args[0]?.text ?? ''))
+    ) {
+      const at = command.args.findIndex((w) => /^(-C|--directory|-d)$/.test(w.text));
+      const target = at >= 0 ? command.args[at + 1] : undefined;
+      const into = target && this.locate(target, command);
+      if (into) this.touch(into, 'write');
+    }
     if (name === 'tar' && has(command, /^--remove-files$/)) {
       for (const word of plainArgs(command).slice(1)) this.deletes(word, command, true);
     }
@@ -390,7 +399,7 @@ class Analysis {
     const base = all ? all[1] || '.' : word.text;
     const info = this.locate({ ...word, text: base }, command);
     if (!info) return;
-    this.paths.push({ info, mode: 'delete' });
+    if (!narrowed || info.path !== this.ctx.project) this.paths.push({ info, mode: 'delete' });
     const shown = shorten(info.path, this.ctx);
     if (info.guard) this.add('guard_write', `deletes ${shown}`);
     else if (info.agentConfig) this.add('agent_config', `deletes ${shown}`);
@@ -469,10 +478,20 @@ class Analysis {
       rest.some((a) => a === '.' || a === '--')
     )
       this.add('discards_work', label(command), 0.25);
-    if (/^(checkout|restore|rm|mv)$/.test(action ?? '')) {
-      for (const word of plainArgs(command)) {
+    if (/^(checkout|restore|rm|mv)$/.test(action ?? '') && !has(command, /^-[bB]$/)) {
+      const words = plainArgs(command).filter((w) => w.text !== action);
+      const listed = action !== 'checkout' || rest.includes('--');
+      for (const [i, word] of words.entries()) {
         const info = this.locate(word, command);
-        if (info && (info.guard || info.agentConfig)) this.touch(info, 'write');
+        if (!info) continue;
+        if (info.guard || info.agentConfig) this.touch(info, 'write');
+        // Only the rules of the user look at these. `git checkout x`: is x a branch or a file?
+        else
+          this.paths.push({
+            info,
+            mode: word.text === '.' ? 'write' : 'delete',
+            unsure: !listed && i === 0,
+          });
       }
     }
     const removes = rest.some((a) => /^(-[dD]|--delete)$/.test(a));
