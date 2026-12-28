@@ -85,7 +85,7 @@ export async function generateMorningReport(
   sinceTimestamp: string,
   options?: { runPostMortem?: boolean },
 ): Promise<MorningReport> {
-  const dbPath = join(cwd, '.hawkeye', 'hawkeye.db');
+  const dbPath = join(cwd, '.hawkeye', 'traces.db');
   const storage = new Storage(dbPath);
   const config = loadConfig(cwd);
 
