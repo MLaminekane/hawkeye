@@ -61,7 +61,7 @@ For agents that support MCP, add to `.mcp.json`:
 }
 ```
 
-This exposes 27 tools the agent can call for self-awareness (check drift, check cost, log decisions, etc.).
+This exposes tools the agent can call for self-awareness (check drift, check cost, log decisions, etc.).
 
 ### Recording Other Agents
 
@@ -93,8 +93,6 @@ hawkeye export <session-id>   # Export session as JSON
 hawkeye serve                 # Launch dashboard on http://localhost:4242
 hawkeye report                # Morning report of recent sessions
 hawkeye report --llm --json   # With LLM post-mortem, JSON output
-hawkeye arena -t "task" -a claude,aider  # Agent Arena: compare agents head-to-head
-hawkeye arena --list           # View past arena results
 ```
 
 ### Status Check
