@@ -1,15 +1,14 @@
 /** hawkeye admission: the governor inside a Kubernetes cluster. */
 
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
-import { isIP } from 'node:net';
 import { join } from 'node:path';
 import chalk from 'chalk';
 import { Command } from 'commander';
 import type { GuardStore } from '@mklamine/hawkeye-core/protection';
 import { findProject, Guard } from '../guard.js';
 import { admissionListener, admissionManifest, admissionPath } from '../governor/admission.js';
+import { makeCertificate } from '../governor/certificate.js';
 import { activePolicy } from '../governor/policy-store.js';
 import { printable, refuseInsideAgent } from './control.js';
 import { withGuardStore } from './governor.js';
@@ -32,22 +31,8 @@ const cert = new Command('cert')
   .action(({ host }: { host: string[] }) => {
     refuseInsideAgent();
     return withGuardStore((store) => {
-      for (const name of host)
-        if (!isIP(name) && !/^[a-z0-9.-]+$/i.test(name)) throw new Error(`Not a host: ${name}`);
       const { cert: out, key } = certificate(store.home);
-      mkdirSync(join(store.home, 'admission'), { recursive: true, mode: 0o700 });
-      const names = host.map((h) => `${isIP(h) ? 'IP' : 'DNS'}:${h}`).join(',');
-      execFileSync(
-        'openssl',
-        // `named_curve`: the LibreSSL of macOS writes the whole curve, and Kubernetes refuses that.
-        // prettier-ignore
-        ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
-          '-pkeyopt', 'ec_param_enc:named_curve', '-nodes',
-          '-days', '365', '-subj', '/CN=hawkeye-admission', '-addext', `subjectAltName=${names}`,
-          '-keyout', key, '-out', out],
-        { stdio: 'pipe' },
-      );
-      execFileSync('chmod', ['600', key]);
+      makeCertificate(out, key, host);
       console.log(`  ${out}, valid one year`);
     });
   });

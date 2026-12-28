@@ -3,6 +3,8 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
+import type { TLSSocket } from 'node:tls';
 import { extname, join, resolve, sep } from 'node:path';
 import chalk from 'chalk';
 import { Command, Option } from 'commander';
@@ -63,6 +65,10 @@ export interface DashboardOptions {
   store: GuardStore;
   /** Folder of the built dashboard. */
   files: string;
+  /** Certificate and key, to answer in https. */
+  tls?: { cert: string; key: string };
+  /** Answers other addresses first, and says if it did. */
+  route?: (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
 }
 
 async function readBody(req: IncomingMessage): Promise<string | null> {
@@ -76,7 +82,7 @@ async function readBody(req: IncomingMessage): Promise<string | null> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function createDashboard({ project, storage, store, files }: DashboardOptions): {
+export function createDashboard({ project, storage, store, files, tls, route }: DashboardOptions): {
   server: Server;
   close: () => void;
 } {
@@ -139,7 +145,9 @@ export function createDashboard({ project, storage, store, files }: DashboardOpt
 
   function login(req: IncomingMessage, res: ServerResponse, url: string): void {
     const code = new URL(url, 'http://localhost').searchParams.get('code') ?? '';
-    const secure = req.headers['x-forwarded-proto'] === 'https';
+    const secure =
+      req.headers['x-forwarded-proto'] === 'https' ||
+      (req.socket as Partial<TLSSocket>).encrypted === true;
     const cookie = signIn(store, code, secure);
     if (cookie) {
       res.writeHead(303, { 'Set-Cookie': cookie, Location: '/', 'Cache-Control': 'no-store' });
@@ -150,10 +158,11 @@ export function createDashboard({ project, storage, store, files }: DashboardOpt
     res.end();
   }
 
-  const server = createServer((req, res) => {
+  const answer = (req: IncomingMessage, res: ServerResponse): void => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
     const url = req.url ?? '/';
     const work = async (): Promise<void> => {
+      if (await route?.(req, res)) return;
       if (url.startsWith('/api/')) return api(req, res, url);
       if (url.startsWith('/login?')) return login(req, res, url);
       return serveStatic(url, files, res);
@@ -163,7 +172,10 @@ export function createDashboard({ project, storage, store, files }: DashboardOpt
       if (!res.headersSent) send(res, { status: 500, body: { error: 'Internal error' } });
       else res.end();
     });
-  });
+  };
+  const server = tls
+    ? createSecureServer({ ...tls, minVersion: 'TLSv1.2' }, answer)
+    : createServer(answer);
 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   server.on('upgrade', (req, socket, head) => {
@@ -242,7 +254,7 @@ export async function listen(server: Server, port: number, host: string): Promis
   }
 }
 
-function dashboardFolder(): string | null {
+export function dashboardFolder(): string | null {
   // In the repository, then inside the published package.
   return (
     [

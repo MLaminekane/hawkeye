@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type Approval, type HealthCheck, type OverviewData } from '../../api';
+import { api, type Approval, type HealthCheck, type Machine, type OverviewData } from '../../api';
 import { Entry } from '../../components/Entry';
 import {
   Button,
@@ -43,15 +43,19 @@ export function SecurityPage() {
       {data.approvals.length > 0 && <Approvals list={data.approvals} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <Choice
-          label="Projects"
-          value={everyProject ? 'all' : 'one'}
-          options={[
-            { value: 'one', label: 'This project' },
-            { value: 'all', label: 'Every project' },
-          ]}
-          onChange={(value) => setEveryProject(value === 'all')}
-        />
+        {data.team?.length ? (
+          <span className="text-sm text-hawk-text2">Every machine</span>
+        ) : (
+          <Choice
+            label="Projects"
+            value={everyProject ? 'all' : 'one'}
+            options={[
+              { value: 'one', label: 'This project' },
+              { value: 'all', label: 'Every project' },
+            ]}
+            onChange={(value) => setEveryProject(value === 'all')}
+          />
+        )}
         <Choice
           label="Period"
           value={days}
@@ -68,7 +72,11 @@ export function SecurityPage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Recent data={data} showProject={everyProject} />
         <div className="space-y-4">
-          <Sessions data={data} />
+          {data.team && data.team.length > 0 ? (
+            <Machines list={data.team} />
+          ) : (
+            <Sessions data={data} />
+          )}
           <Categories byCategory={data.counts.byCategory} />
           <Health />
         </div>
@@ -287,6 +295,33 @@ function Recent({ data, showProject }: { data: OverviewData; showProject: boolea
           <Code>hawkeye policy test -- cat ~/.ssh/id_rsa</Code>
         </Empty>
       )}
+    </Panel>
+  );
+}
+
+function Machines({ list }: { list: Machine[] }) {
+  return (
+    <Panel title={`Machines (${list.length})`}>
+      <ul>
+        {list.map(({ name, seen, mode, broken }) => (
+          <li
+            key={name}
+            className="flex items-center justify-between gap-3 border-b border-hawk-border-subtle px-4 py-3 last:border-b-0"
+          >
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium text-hawk-text">{name}</span>
+              <span className="text-xs text-hawk-text2">Last contact {ago(seen)}</span>
+            </span>
+            {broken ? (
+              <Tag tone="bad">Log changed</Tag>
+            ) : mode === 'enforce' ? (
+              <Tag tone="good">Blocks</Tag>
+            ) : (
+              <Tag tone="warn">Only observes</Tag>
+            )}
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }

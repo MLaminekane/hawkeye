@@ -52,6 +52,14 @@ describe('headline', () => {
     expect(headline(codex)).toMatchObject({ tone: 'good', title: 'Protected: Codex' });
   });
 
+  it('speaks of machines on a team server, where no agent runs', () => {
+    const machine = { name: 'laptop', seen: '', mode: 'enforce', broken: null };
+    const team = (change: object) => overview({ hooks: [], team: [{ ...machine, ...change }] });
+    expect(headline(team({}))).toMatchObject({ tone: 'good', title: 'Following 1 machine' });
+    expect(headline(team({ mode: 'observe' })).tone).toBe('warn');
+    expect(headline(team({ broken: 'entry 4' })).tone).toBe('bad');
+  });
+
   it('puts a general stop first', () => {
     const stops = [{ target: '*', reason: 'r', by: 'lea', time: '' }];
     expect(headline(overview({ stops })).title).toBe('Everything is stopped');

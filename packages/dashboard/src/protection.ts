@@ -14,17 +14,23 @@ const AGENTS = { claude: 'Claude Code', codex: 'Codex' } as const;
 
 export function headline(data: OverviewData): Headline {
   const problems: Headline['problems'] = [];
+  const team = data.team ?? [];
   const guarded = [...new Set(data.hooks.filter((h) => h.guards).map((h) => h.target))];
 
   for (const hook of data.hooks)
     if (hook.problem)
       problems.push({ tone: 'bad', text: `${AGENTS[hook.target]} hooks: ${hook.problem}` });
-  if (guarded.length === 0)
+  if (guarded.length === 0 && team.length === 0)
     problems.push({
       tone: 'bad',
       text: 'No agent is checked in this project.',
       command: 'hawkeye hooks install',
     });
+  for (const { name, broken } of team)
+    if (broken) problems.push({ tone: 'bad', text: `The log of ${name} was changed: ${broken}.` });
+  const watching = team.filter((m) => m.mode === 'observe').map((m) => m.name);
+  if (watching.length > 0)
+    problems.push({ tone: 'warn', text: `Only observed, not blocked: ${watching.join(', ')}.` });
   if (data.policy.problem)
     problems.push({
       tone: 'bad',
@@ -72,12 +78,16 @@ export function headline(data: OverviewData): Headline {
   if (problems.some((p) => p.tone === 'bad'))
     return {
       tone: 'bad',
-      title: guarded.length === 0 ? 'Not protected' : 'Protection needs attention',
+      title:
+        guarded.length === 0 && team.length === 0 ? 'Not protected' : 'Protection needs attention',
       problems,
     };
   return {
     tone: problems.length > 0 ? 'warn' : 'good',
-    title: `Protected: ${guarded.map((target) => AGENTS[target]).join(' and ')}`,
+    title:
+      team.length > 0
+        ? `Following ${count(team.length, 'machine')}`
+        : `Protected: ${guarded.map((target) => AGENTS[target]).join(' and ')}`,
     problems,
   };
 }
@@ -96,13 +106,15 @@ const OUTCOMES: Record<string, { tone: Tone; label: string }> = {
   result: { tone: 'neutral', label: 'Result' },
   retention: { tone: 'neutral', label: 'Clean-up' },
   error: { tone: 'bad', label: 'Error' },
+  team: { tone: 'neutral', label: 'Machine' },
 };
 
 export function outcome(entry: Pick<AuditEntry, 'kind' | 'decision'>): {
   tone: Tone;
   label: string;
 } {
-  const key = entry.kind === 'decision' ? (entry.decision ?? '') : entry.kind;
+  const decided = entry.kind === 'decision' || entry.kind === 'team';
+  const key = decided ? (entry.decision ?? entry.kind) : entry.kind;
   return OUTCOMES[key] ?? { tone: 'neutral', label: key || 'Event' };
 }
 

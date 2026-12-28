@@ -33,6 +33,8 @@ export type AuditKind =
   | 'access'
   | 'mcp'
   | 'result'
+  /** Copied from another machine. Its own kind is in `detail`. */
+  | 'team'
   | 'retention'
   | 'error';
 
@@ -398,7 +400,7 @@ export class GuardStore {
     if (filter.kind) add('kind = ?', filter.kind);
     if (filter.decisions?.length)
       add(`decision IN (${filter.decisions.map(() => '?').join(',')})`, ...filter.decisions);
-    if (filter.notable) add(`NOT (kind = 'decision' AND decision = 'allow')`);
+    if (filter.notable) add(`NOT (kind IN ('decision', 'team') AND decision IS 'allow')`);
     if (filter.since) add('time >= ?', filter.since);
     if (filter.after !== undefined) add('seq > ?', filter.after);
     if (filter.before !== undefined) add('seq < ?', filter.before);
@@ -450,12 +452,13 @@ export class GuardStore {
     const values = project ? [since, project] : [since];
     const rows = this.db
       .prepare(
-        `SELECT kind, decision, COUNT(*) AS n FROM audit WHERE time >= ? ${scope} GROUP BY kind, decision`,
+        `SELECT IIF(kind = 'team', json_extract(detail, '$.kind'), kind) AS what, decision, COUNT(*) AS n
+         FROM audit WHERE time >= ? ${scope} GROUP BY what, decision`,
       )
-      .all(...values) as { kind: string; decision: string | null; n: number }[];
+      .all(...values) as { what: string | null; decision: string | null; n: number }[];
     const count = (kind: string, decision?: Decision): number =>
       rows
-        .filter((r) => r.kind === kind && (decision === undefined || r.decision === decision))
+        .filter((r) => r.what === kind && (decision === undefined || r.decision === decision))
         .reduce((total, r) => total + r.n, 0);
     const byCategory: Record<string, number> = {};
     const categories = this.db
@@ -609,8 +612,24 @@ export class GuardStore {
    * Records the answer of a person. When two people are needed, the first yes is only a vote: the
    * request stays pending until somebody else agrees.
    */
-  decide(id: string, approve: boolean, scope: ApprovalScope, by: string): ApprovalRequest | null {
-    return this.db.transaction(() => this.answer(id, approve, scope, by)).immediate();
+  decide(
+    id: string,
+    approve: boolean,
+    scope: ApprovalScope,
+    by: string,
+    /** Where the person answered, when it was not on this machine. */
+    where = '',
+  ): ApprovalRequest | null {
+    return this.db.transaction(() => this.answer(id, approve, scope, by, where)).immediate();
+  }
+
+  /** Closes a request that was answered on the machine it came from. */
+  settle(id: string, status: 'used' | 'refused', by: string | null): void {
+    this.db
+      .prepare(
+        `UPDATE approvals SET status = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'`,
+      )
+      .run(status, by, new Date().toISOString(), id);
   }
 
   private answer(
@@ -618,6 +637,7 @@ export class GuardStore {
     approve: boolean,
     wanted: ApprovalScope,
     by: string,
+    where: string,
   ): ApprovalRequest | null {
     const request = this.approvals('pending').find((r) => r.id === id);
     if (!request) return null;
@@ -637,7 +657,7 @@ export class GuardStore {
             agent: request.agent,
             tool: request.tool,
             action: request.action,
-            reason: `Agreed, ${votes.length} of ${request.detail!.people} people`,
+            reason: `Agreed${where}, ${votes.length} of ${request.detail!.people} people`,
             detail: { approval: id },
           });
         return { ...request, votes };
@@ -664,7 +684,7 @@ export class GuardStore {
       tool: request.tool,
       action: request.action,
       decision: approve ? 'allow' : 'deny',
-      reason: approve ? `Approved (${scope})` : 'Refused',
+      reason: approve ? `Approved (${scope})${where}` : `Refused${where}`,
       ...(request.detail ? { detail: { approval: id } } : {}),
     });
     return { ...request, status: approve ? 'approved' : 'refused' };

@@ -45,6 +45,7 @@ import { accessCommand, serveCommand } from './commands/serve.js';
 import { sessionsCommand } from './commands/sessions.js';
 import { statsCommand } from './commands/stats.js';
 import { shieldCommand } from './commands/shield.js';
+import { teamCommand } from './commands/team.js';
 import { startInteractive } from './interactive.js';
 
 import { checkForUpdate } from './update-check.js';
@@ -105,6 +106,7 @@ program
   shieldCommand,
   statsCommand,
   stopCommand,
+  teamCommand,
   unfreezeCommand,
 ]
   .sort(compareCommands)

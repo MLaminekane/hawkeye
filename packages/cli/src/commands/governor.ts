@@ -1,21 +1,12 @@
 /** hawkeye governor, run, freeze, unfreeze, approvers: what a person uses to govern the agents. */
 
-import {
-  randomUUID,
-  sign as signWith,
-  createPrivateKey,
-  createPublicKey,
-  generateKeyPairSync,
-  verify as verifyWith,
-} from 'node:crypto';
+import { createPrivateKey, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import chalk from 'chalk';
 import { Command, Option } from 'commander';
 import {
   publicKeyText,
-  readGovernorPolicy,
-  stable,
   type GovernorDecision,
   type GovernorPolicy,
 } from '@mklamine/hawkeye-core/governor';
@@ -34,12 +25,12 @@ import {
   removeShims,
   shimDirectory,
 } from '../governor/shims.js';
+import { parsePolicy, readSource, signSource, trustSignerKey } from '../governor/signed.js';
 import { governedRuns, simulate } from '../governor/simulate.js';
 import { POLICY_TEMPLATE } from '../governor/template.js';
 import { person, printable, refuseInsideAgent } from './control.js';
 
 const FILE = 'hawkeye.yaml';
-const KEYS = 'governor:signers';
 const DAY = 24 * 60 * 60_000;
 
 /** Runs a command, prints its error in one line, closes the store. */
@@ -61,57 +52,9 @@ export const asPerson = (command: Command): Command =>
     .option('--as <name>', 'your name, when approvers are registered')
     .option('--code-stdin', 'read your code from the standard input');
 
-// ── Signed files ──
-
-interface Bundle {
-  format: 'hawkeye-policy';
-  source: string;
-  key: string;
-  signature: string;
-}
-
-const signers = (store: GuardStore): Record<string, string> =>
-  JSON.parse(store.unseal(KEYS) ?? '{}') as Record<string, string>;
-
-/** Text of the policy and who signed it. Once a signer is trusted, only signed files count. */
-function readSource(store: GuardStore, file: string): { source: string; signedBy: string | null } {
-  if (!existsSync(file)) throw new Error(`${file} does not exist: hawkeye governor init`);
-  const text = readFileSync(file, 'utf8');
-  const trusted = signers(store);
-  if (!file.endsWith('.json')) {
-    if (Object.keys(trusted).length > 0)
-      throw new Error(
-        `This machine only accepts policies signed by ${Object.values(trusted).join(', ')}`,
-      );
-    return { source: text, signedBy: null };
-  }
-  const bundle = JSON.parse(text) as Partial<Bundle>;
-  if (bundle.format !== 'hawkeye-policy' || !bundle.source || !bundle.key || !bundle.signature)
-    throw new Error(`${file} is not a signed policy`);
-  const name = trusted[bundle.key];
-  if (!name) throw new Error('Signed with a key this machine does not trust');
-  const key = createPublicKey({
-    key: Buffer.from(bundle.key, 'base64'),
-    type: 'spki',
-    format: 'der',
-  });
-  if (
-    !verifyWith(
-      null,
-      Buffer.from(stable(bundle.source)),
-      key,
-      Buffer.from(bundle.signature, 'base64'),
-    )
-  )
-    throw new Error('The signature is not valid: the file was changed');
-  return { source: bundle.source, signedBy: name };
-}
-
 async function parse(source: string): Promise<GovernorPolicy> {
-  const { parse: parseYaml } = await import('yaml');
-  const { policy, errors, warnings } = readGovernorPolicy(parseYaml(source));
+  const { policy, warnings } = await parsePolicy(source);
   for (const warning of warnings) console.log(chalk.yellow(`  ! ${warning}`));
-  if (errors.length > 0) throw new Error(`The policy is refused:\n    ${errors.join('\n    ')}`);
   return policy;
 }
 
@@ -330,13 +273,7 @@ const signCommand = new Command('sign')
       const source = readFileSync(file, 'utf8');
       await parse(source);
       const key = createPrivateKey(readFileSync(keyFile, 'utf8'));
-      const bundle: Bundle = {
-        format: 'hawkeye-policy',
-        source,
-        key: publicKeyText(createPublicKey(key)),
-        signature: signWith(null, Buffer.from(stable(source)), key).toString('base64'),
-      };
-      writeFileSync(output, `${JSON.stringify(bundle, null, 2)}\n`);
+      writeFileSync(output, `${JSON.stringify(signSource(source, key), null, 2)}\n`);
       console.log(`  ${output} written. On the other machine: hawkeye governor apply ${output}`);
     }),
   );
@@ -349,15 +286,8 @@ const trustSigner = asPerson(
 ).action((name: string, key: string, options: PersonOptions) => {
   refuseInsideAgent();
   return withGuardStore(async (store) => {
-    createPublicKey({ key: Buffer.from(key, 'base64'), type: 'spki', format: 'der' });
     const by = await identify(store, options);
-    store.seal(KEYS, JSON.stringify({ ...signers(store), [key]: name }));
-    store.append({
-      kind: 'policy',
-      actor: by,
-      tool: 'governor',
-      reason: `Policies signed by ${name} are accepted, others are not`,
-    });
+    trustSignerKey(store, name, key, by);
     console.log(chalk.green(`  From now on, only signed policies are accepted.`));
   });
 });

@@ -200,8 +200,18 @@ export interface ActiveSession {
   drift: number | null;
 }
 
+export interface Machine {
+  name: string;
+  seen: string;
+  mode: string;
+  /** Its log no longer matches what it sent before. */
+  broken: string | null;
+}
+
 export interface OverviewData {
   project: string;
+  /** Machines that follow this one, when it is a team server. */
+  team?: Machine[];
   days: number;
   counts: {
     allowed: number;

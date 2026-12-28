@@ -81,6 +81,8 @@ export interface GovernorPolicy {
     delaySeconds: number;
     /** Environments where destructive and exposing actions need two different people. */
     twoPeople: string[];
+    /** `team`: a machine that joined a team server does not accept its own answers. */
+    from: 'anywhere' | 'team';
   };
   agents: Record<string, AgentLimits>;
   /** `required`: without a passport, an agent can only read. */
@@ -155,6 +157,7 @@ export const DEFAULT_GOVERNOR_POLICY: GovernorPolicy = {
     retryAfterSeconds: 10 * 60,
     delaySeconds: 0,
     twoPeople: ['production'],
+    from: 'anywhere',
   },
   agents: {},
   passports: 'optional',

@@ -1275,6 +1275,7 @@ class Analysis {
         (/^(hooks|service)$/.test(verb) && sub === 'status') ||
         (verb === 'policy' && /^(show|check|validate|test)$/.test(sub)) ||
         (verb === 'governor' && /^(status|lint|simulate|history|show)$/.test(sub)) ||
+        (verb === 'team' && /^(|status)$/.test(sub)) ||
         // A delegation can only narrow what the agent already has.
         (verb === 'passport' && /^(|list|show|delegate)$/.test(sub)) ||
         (verb === 'audit' && /^(|list|verify|export)$/.test(sub)) ||
