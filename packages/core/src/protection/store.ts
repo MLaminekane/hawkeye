@@ -9,7 +9,7 @@
  * replace everything, which is why entries can also be sent to another machine.
  */
 
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { redact, redactDeep } from './content.js';
 import type { Decision, Signal } from './signals.js';
 import type { SessionTaint } from './engine.js';
+import { openDatabase } from '../storage/open.js';
 
 export function hawkeyeHome(env: NodeJS.ProcessEnv = process.env): string {
   return env.HAWKEYE_HOME || join(homedir(), '.hawkeye');
@@ -179,9 +180,8 @@ export class GuardStore {
     mkdirSync(home, { recursive: true, mode: 0o700 });
     const file = join(home, 'guard.db');
     const isNew = !existsSync(file);
-    this.db = new Database(file, { timeout: 5000 });
+    this.db = openDatabase(file);
     if (isNew) chmodSync(file, 0o600);
-    this.db.pragma('journal_mode = WAL');
     this.db.pragma('synchronous = NORMAL');
     if (this.db.pragma('user_version', { simple: true }) !== SCHEMA_VERSION) {
       this.db
@@ -350,6 +350,24 @@ export class GuardStore {
     return rows.map(
       (row) => ({ ...row, signals: JSON.parse(row.signals as string) as unknown }) as AuditEntry,
     );
+  }
+
+  /** Remembers that an agent worked in this project. Writes at most once an hour. */
+  seen(project: string): void {
+    const key = `project:${project}`;
+    if (Date.now() - Number(this.get(key) ?? 0) > 60 * 60_000) this.set(key, String(Date.now()));
+  }
+
+  /** Projects where an agent worked since that time, latest first. */
+  projects(since: number): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT substr(key, 9) AS project FROM kv
+         WHERE key LIKE 'project:%' AND CAST(value AS INTEGER) >= ?
+         ORDER BY CAST(value AS INTEGER) DESC`,
+      )
+      .all(since) as { project: string }[];
+    return rows.map((r) => r.project);
   }
 
   summary(

@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openDatabase } from './open.js';
 import { v4 as uuid } from 'uuid';
 import { SCHEMA } from './schema.js';
 import type { AgentSession, TraceEvent, EventType, DriftFlag, Result } from '../types.js';
@@ -62,8 +63,7 @@ export class Storage {
   private db: Database.Database;
 
   constructor(dbPath: string) {
-    this.db = new Database(dbPath);
-    this.db.pragma('journal_mode = WAL');
+    this.db = openDatabase(dbPath);
     this.db.pragma('foreign_keys = ON');
     this.db.exec(SCHEMA);
     this.runMigrations();
