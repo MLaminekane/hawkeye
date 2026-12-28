@@ -4,9 +4,9 @@ description: Use this skill to add observability, guardrails, and drift detectio
 license: MIT
 compatibility: Requires Node.js >= 20. Install via npm install -g hawkeye-ai or use npx hawkeye-ai.
 metadata:
-  author: "MLaminekane"
-  version: "0.1.12"
-  homepage: "https://github.com/MLaminekane/hawkeye"
+  author: 'MLaminekane'
+  version: '0.1.12'
+  homepage: 'https://github.com/MLaminekane/hawkeye'
 ---
 
 # Hawkeye — The Flight Recorder for AI Agents
@@ -110,6 +110,7 @@ This returns JSON with: hooks installed (yes/no), active sessions, total session
 Edit `.hawkeye/config.json` to add guardrails:
 
 ### File Protection
+
 ```json
 {
   "guardrails": [
@@ -121,6 +122,7 @@ Edit `.hawkeye/config.json` to add guardrails:
 ```
 
 ### Command Blocking
+
 ```json
 {
   "guardrails": [
@@ -132,16 +134,18 @@ Edit `.hawkeye/config.json` to add guardrails:
 ```
 
 ### Cost & Token Limits
+
 ```json
 {
   "guardrails": [
-    { "type": "cost_limit", "maxCostPerSession": 5.00, "maxCostPerHour": 2.00, "action": "block" },
+    { "type": "cost_limit", "maxCostPerSession": 5.0, "maxCostPerHour": 2.0, "action": "block" },
     { "type": "token_limit", "maxTokensPerSession": 500000, "action": "warn" }
   ]
 }
 ```
 
 ### Directory Scoping
+
 ```json
 {
   "guardrails": [
@@ -151,20 +155,24 @@ Edit `.hawkeye/config.json` to add guardrails:
 ```
 
 ### Network Lock
+
 ```json
 {
   "guardrails": [
-    { "type": "network_lock", "allowed": ["api.anthropic.com", "api.openai.com"], "action": "block" }
+    {
+      "type": "network_lock",
+      "allowed": ["api.anthropic.com", "api.openai.com"],
+      "action": "block"
+    }
   ]
 }
 ```
 
 ### Review Gate (Human Approval)
+
 ```json
 {
-  "guardrails": [
-    { "type": "review_gate", "pattern": "git push|rm -rf|docker", "action": "block" }
-  ]
+  "guardrails": [{ "type": "review_gate", "pattern": "git push|rm -rf|docker", "action": "block" }]
 }
 ```
 
@@ -196,6 +204,7 @@ hawkeye serve
 ```
 
 The dashboard provides:
+
 - Session list with live status
 - Timeline view of every action
 - Drift score chart over time
@@ -226,6 +235,7 @@ hawkeye report --llm --webhook          # With post-mortem + webhook notificatio
 ```
 
 Overnight mode automatically:
+
 - Applies cost limits, file protection, command blocking, auto-pause on critical drift
 - Backs up your config and restores it on shutdown
 - Generates a morning report on Ctrl+C with per-session stats, drift, errors
@@ -241,7 +251,8 @@ hawkeye daemon
 # Or use the remote mode (includes Cloudflare tunnel for mobile access)
 hawkeye remote
 ```
-```
+
+````
 
 ## MCP Tools Reference (Agent Self-Awareness)
 
@@ -266,22 +277,26 @@ When the MCP server is configured, agents can call these tools:
 ```bash
 hawkeye hooks status    # Check if hooks are installed
 hawkeye hooks install   # Reinstall hooks
-```
+````
 
 ### Port 4242 in use
+
 ```bash
 hawkeye serve           # Auto-kills previous process on same port
 ```
 
 ### No active session showing
+
 Sessions are auto-created on first hook event. Make sure `hawkeye hooks install` was run in the project directory.
 
 ### High drift score false positives
+
 Switch to heuristic mode (default) or adjust thresholds in `.hawkeye/config.json`.
 
 ## Output Format
 
 ### Session inspect output example
+
 ```
 Session abc1234
   Objective: Build a REST API with auth
@@ -300,6 +315,7 @@ Session abc1234
 ### Present Results to User
 
 When presenting Hawkeye data to users:
+
 - Always show the **drift score** with its status (ok/warning/critical)
 - Always show the **total cost** and **top files by cost**
 - Highlight any **guardrail violations** or **blocked actions**

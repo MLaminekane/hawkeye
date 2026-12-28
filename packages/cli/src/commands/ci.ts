@@ -15,7 +15,7 @@ import { Command } from 'commander';
 import { execSync } from 'node:child_process';
 import chalk from 'chalk';
 import { openTraceStorage, traceDbExists, resolveSession } from './storage-helpers.js';
-import { generateCIReport } from './ci-report.js';
+import { reportSession } from './ci-report.js';
 
 const o = chalk.hex('#ff5f1f');
 
@@ -117,7 +117,7 @@ async function upsertPrComment(
   );
   if (listRes.ok) {
     const comments = (await listRes.json()) as Array<{ id: number; body: string }>;
-    const existing = comments.find((c) => c.body.includes('<!-- hawkeye-ci-report -->'));
+    const existing = comments.find((c) => c.body.startsWith('<!-- hawkeye-ci-report -->'));
     if (existing) {
       // Update existing comment
       const updateRes = await githubFetch(
@@ -128,11 +128,8 @@ async function upsertPrComment(
           body: markdown,
         },
       );
-      if (!updateRes.ok) {
-        const text = await updateRes.text();
-        throw new Error(`GitHub comment update failed (${updateRes.status}): ${text}`);
-      }
-      return;
+      // Anyone can post a comment that looks like ours. We cannot edit it, so write our own.
+      if (updateRes.ok) return;
     }
   }
 
@@ -215,45 +212,7 @@ export const ciCommand = new Command('ci')
 
     console.error(o('⬤'), `Session: ${session.id.slice(0, 8)} — "${session.objective}"`);
 
-    // ── Gather data ──────────────────────────────────────────
-    const evResult = storage.getEvents(session.id);
-    const events = evResult.ok ? evResult.value : [];
-
-    const statsResult = storage.getSessionStats(session.id);
-    const stats = statsResult.ok
-      ? statsResult.value
-      : {
-          total_events: 0,
-          command_count: 0,
-          file_count: 0,
-          llm_count: 0,
-          api_count: 0,
-          git_count: 0,
-          error_count: 0,
-          guardrail_count: 0,
-          total_cost_usd: 0,
-          total_duration_ms: 0,
-        };
-
-    const driftResult = storage.getDriftSnapshots(session.id);
-    const driftSnapshots = driftResult.ok ? driftResult.value : [];
-
-    const violResult = storage.getViolations(session.id);
-    const violations = violResult.ok ? violResult.value : [];
-
-    const costResult = storage.getCostByFile(session.id);
-    const costByFile = costResult.ok ? costResult.value : [];
-
-    // ── Generate report ──────────────────────────────────────
-    const report = generateCIReport({
-      session,
-      events,
-      stats,
-      driftSnapshots,
-      violations,
-      costByFile,
-      dashboardUrl,
-    });
+    const report = reportSession(storage, session, dashboardUrl);
 
     // ── Output modes ─────────────────────────────────────────
     if (jsonMode) {
@@ -264,8 +223,8 @@ export const ciCommand = new Command('ci')
             risk: report.overallRisk,
             passed: report.passed,
             flags: report.flags,
-            sensitiveFiles: report.sensitiveFiles,
-            dangerousCommands: report.dangerousCommands,
+            risky: report.risky,
+            refused: report.refused,
             failedCommands: report.failedCommands,
             markdown: report.markdown,
           },
@@ -296,8 +255,8 @@ export const ciCommand = new Command('ci')
     }
 
     repo = repo || detectRepo();
-    if (!repo) {
-      console.error(o('✗'), 'Could not detect repository. Use --repo owner/name.');
+    if (!repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+      console.error(o('✗'), 'Unknown repository. Use --repo owner/name.');
       storage.close();
       process.exit(1);
     }

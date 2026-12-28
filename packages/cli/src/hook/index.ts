@@ -107,12 +107,33 @@ async function beforeTool(context: HookContext): Promise<Answer> {
   try {
     guard = await Guard.open(context.project);
     const verdict = await guard.check(toRequest(context, call));
+    if (verdict.decision === 'deny') await recordRefusal(context, call, verdict);
     return decisionAnswer(event, source, verdict, guard.config.problem);
   } catch (error) {
     const failMode = guard?.config.failMode ?? 'closed';
     return decisionAnswer(event, source, failureVerdict(call.tool, error, failMode));
   } finally {
     guard?.close();
+  }
+}
+
+/** The audit log is the proof. This only shows the refusal among the actions of the session. */
+async function recordRefusal(context: HookContext, call: HookCall, verdict: Verdict) {
+  try {
+    const { project, session, agent, data } = context;
+    const [{ recordBlock, openTraces }, { openSession }] = await Promise.all([
+      import('./record.js'),
+      import('./sessions.js'),
+    ]);
+    const storage = openTraces(project);
+    try {
+      const tracked = openSession(project, session, storage, agent, objective(data));
+      recordBlock(storage, tracked, call, verdict);
+    } finally {
+      storage.close();
+    }
+  } catch {
+    // The refusal stands, whatever happens to its trace.
   }
 }
 

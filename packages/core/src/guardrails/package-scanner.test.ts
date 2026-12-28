@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { parseInstallCommand, scanPackages } from './package-scanner.js';
 import { loadIocDatabase } from './ioc.js';
@@ -64,6 +67,23 @@ describe('Package Scanner', () => {
   });
 
   describe('scanPackages', () => {
+    it.each([
+      [
+        'pnpm-lock.yaml',
+        "packages:\n\n  '@babel/core@7.28.0':\n    resolution: {}\n\n  ms@2.1.3:\n",
+      ],
+      ['yarn.lock', '"@babel/core@^7.0.0":\n  version "7.28.0"\n\nms@^2.1.0:\n  version "2.1.3"\n'],
+    ])('keeps the scope of a name in %s', (file, content) => {
+      const dir = mkdtempSync(join(tmpdir(), 'hawkeye-lock-'));
+      writeFileSync(join(dir, file), content);
+      const { targets } = scanPackages(dir, loadIocDatabase(dir));
+      rmSync(dir, { recursive: true });
+      expect(targets.map((t) => `${t.name}@${t.version}`)).toEqual([
+        '@babel/core@7.28.0',
+        'ms@2.1.3',
+      ]);
+    });
+
     it('detects compromised packages from command targets', () => {
       const db = loadIocDatabase('/tmp/nonexistent-hawkeye-dir');
       const targets = parseInstallCommand('npm install axios@1.14.1');

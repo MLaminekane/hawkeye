@@ -286,10 +286,27 @@ export class Storage {
           .prepare('SELECT * FROM sessions WHERE id LIKE ? ORDER BY started_at DESC LIMIT 1')
           .get(`${sessionId}%`) as SessionRow | undefined;
       }
-      return { ok: true, value: row ?? null };
+      return { ok: true, value: row ? this.withTotals(row) : null };
     } catch (e) {
       return { ok: false, error: e as Error };
     }
+  }
+
+  /** The totals of a session are stored when it ends. Until then they come from its events. */
+  private withTotals(row: SessionRow): SessionRow {
+    if (row.status !== 'recording') return row;
+    const { actions, costUsd } = this.sessionTotals(row.id);
+    const drift = this.db
+      .prepare(
+        'SELECT score FROM drift_snapshots WHERE session_id = ? ORDER BY created_at DESC LIMIT 1',
+      )
+      .get(row.id) as { score: number } | undefined;
+    return {
+      ...row,
+      total_actions: actions,
+      total_cost_usd: costUsd,
+      final_drift_score: drift?.score ?? row.final_drift_score,
+    };
   }
 
   listSessions(options?: { limit?: number; status?: string }): Result<SessionRow[]> {
@@ -310,7 +327,7 @@ export class Storage {
       }
 
       const rows = this.db.prepare(query).all(...params) as SessionRow[];
-      return { ok: true, value: rows };
+      return { ok: true, value: rows.map((row) => this.withTotals(row)) };
     } catch (e) {
       return { ok: false, error: e as Error };
     }

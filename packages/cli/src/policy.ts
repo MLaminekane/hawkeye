@@ -25,7 +25,7 @@ export interface PolicyRule {
     | 'network_lock'
     | 'review_gate';
   enabled: boolean;
-  action: 'warn' | 'block';
+  action: 'warn' | 'ask' | 'block';
   config: Record<string, unknown>;
 }
 
@@ -184,7 +184,7 @@ const VALID_TYPES = new Set([
   'review_gate',
 ]);
 
-const VALID_ACTIONS = new Set(['warn', 'block']);
+const VALID_ACTIONS = new Set(['warn', 'ask', 'block']);
 
 export function validatePolicy(policy: PolicyFile): PolicyValidationError[] {
   const errors: PolicyValidationError[] = [];
@@ -230,7 +230,7 @@ export function validatePolicy(policy: PolicyFile): PolicyValidationError[] {
       errors.push({
         rule: ruleId,
         field: 'action',
-        message: `Invalid action "${rule.action}". Valid: warn, block`,
+        message: `Invalid action "${rule.action}". Valid: warn, ask, block`,
       });
     }
 
@@ -334,7 +334,7 @@ export function configToPolicy(config: {
       name: g.name || `rule-${policy.rules.length}`,
       type: g.type as PolicyRule['type'],
       enabled: g.enabled ?? true,
-      action: (g.action as 'warn' | 'block') || 'block',
+      action: (g.action as PolicyRule['action']) || 'block',
       config: g.config || {},
     });
   }

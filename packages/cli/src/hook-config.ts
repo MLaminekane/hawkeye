@@ -126,7 +126,9 @@ export function readSettings(file: string): Settings {
   try {
     value = JSON.parse(text);
   } catch (error) {
-    throw new Error(`${file} is not valid JSON, fix it first (${(error as Error).message})`);
+    throw new Error(`${file} is not valid JSON, fix it first (${(error as Error).message})`, {
+      cause: error,
+    });
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     throw new Error(`${file} does not hold a JSON object`);

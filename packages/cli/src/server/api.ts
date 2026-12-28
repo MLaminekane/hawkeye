@@ -2,7 +2,7 @@
 
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { dirname, join, resolve, sep } from 'node:path';
 import {
@@ -13,12 +13,13 @@ import {
   type Storage,
 } from '@mklamine/hawkeye-core';
 import type { GuardStore } from '@mklamine/hawkeye-core/protection';
-import { generateCIReport } from '../commands/ci-report.js';
+import { reportSession } from '../commands/ci-report.js';
 import { generatePdfBuffer } from '../commands/export.js';
 import {
   getDefaultConfig,
   getDeveloperName,
   loadConfig,
+  saveConfig,
   normalizeLmStudioUrl,
   PROVIDER_MODELS,
   type HawkeyeConfig,
@@ -26,7 +27,13 @@ import {
 import { projectTrust, readProjectConfig } from '../guard.js';
 import { loadPolicy } from '../policy.js';
 import type { Identity } from './access.js';
-import { maskSettings, unmaskSettings, validateIngest, validateSettings } from './settings.js';
+import {
+  hasMasked,
+  maskSettings,
+  unmaskSettings,
+  validateIngest,
+  validateSettings,
+} from './settings.js';
 
 function readSettings(project: string): HawkeyeConfig {
   try {
@@ -74,17 +81,8 @@ export async function handleApi(
       const limit = parseInt(params.get('limit') || '50', 10);
       const result = storage.listSessions({ limit });
       if (result.ok) {
-        // Compute live stats for recording sessions
-        const sessions = result.value.map((s) => {
-          if (s.status === 'recording') {
-            const totals = storage.sessionTotals(s.id);
-            s.total_actions = totals.actions;
-            s.total_cost_usd = totals.costUsd;
-          }
-          return s;
-        });
         res.writeHead(200);
-        res.end(JSON.stringify(sessions));
+        res.end(JSON.stringify(result.value));
       } else {
         res.writeHead(500);
         res.end(JSON.stringify({ error: result.error.message }));
@@ -97,15 +95,8 @@ export async function handleApi(
     if (sessionMatch) {
       const result = storage.getSession(sessionMatch[1]);
       if (result.ok && result.value) {
-        const s = result.value;
-        // For active sessions, compute live stats from events
-        if (s.status === 'recording') {
-          const totals = storage.sessionTotals(s.id);
-          s.total_actions = totals.actions;
-          s.total_cost_usd = totals.costUsd;
-        }
         res.writeHead(200);
-        res.end(JSON.stringify(s));
+        res.end(JSON.stringify(result.value));
       } else {
         res.writeHead(404);
         res.end(JSON.stringify({ error: 'Session not found' }));
@@ -221,33 +212,7 @@ export async function handleApi(
       }
       const sess = sResult.value;
       try {
-        const evResult = storage.getEvents(sess.id);
-        const statsResult = storage.getSessionStats(sess.id);
-        const driftResult = storage.getDriftSnapshots(sess.id);
-        const violResult = storage.getViolations(sess.id);
-        const costResult = storage.getCostByFile(sess.id);
-
-        const report = generateCIReport({
-          session: sess,
-          events: evResult.ok ? evResult.value : [],
-          stats: statsResult.ok
-            ? statsResult.value
-            : {
-                total_events: 0,
-                command_count: 0,
-                file_count: 0,
-                llm_count: 0,
-                api_count: 0,
-                git_count: 0,
-                error_count: 0,
-                guardrail_count: 0,
-                total_cost_usd: 0,
-                total_duration_ms: 0,
-              },
-          driftSnapshots: driftResult.ok ? driftResult.value : [],
-          violations: violResult.ok ? violResult.value : [],
-          costByFile: costResult.ok ? costResult.value : [],
-        });
+        const report = reportSession(storage, sess);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -255,8 +220,8 @@ export async function handleApi(
             risk: report.overallRisk,
             passed: report.passed,
             flags: report.flags,
-            sensitiveFiles: report.sensitiveFiles,
-            dangerousCommands: report.dangerousCommands,
+            risky: report.risky,
+            refused: report.refused,
             failedCommands: report.failedCommands,
           }),
         );
@@ -639,14 +604,15 @@ export function handlePostApi(
         res.end(JSON.stringify({ error: settingsErr }));
         return;
       }
-      const file = join(cwd, '.hawkeye', 'config.json');
       const config = unmaskSettings(payload as HawkeyeConfig, readSettings(cwd));
-      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-      // Keys that this page does not know, such as `protection`, are kept.
-      const next = { ...readProjectConfig(cwd), ...config };
-      writeFileSync(file, JSON.stringify(next, null, 2), { mode: 0o600 });
+      if (hasMasked(config)) {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: 'Replace a hidden address or key completely' }));
+        return;
+      }
+      saveConfig(cwd, config);
       // An administrator just accepted these settings.
-      const { needed, hash } = projectTrust(next as never, cwd);
+      const { needed, hash } = projectTrust(readProjectConfig(cwd) as never, cwd);
       if (needed.length > 0) store.trust(cwd, hash, who.name);
       store.append({
         kind: 'policy',

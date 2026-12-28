@@ -126,7 +126,7 @@ function readPnpmLock(dir: string): ScanTarget[] {
 
     // Match patterns like: /axios@1.14.1: or axios@1.14.1(...)
     // pnpm v9: entries like  'axios@1.14.1':
-    const patterns = [/['"]?\/?([^@\s'"]+)@(\d+\.\d+\.\d+[^'"\s:(]*)/g];
+    const patterns = [/((?:@[^@\s'"/]+\/)?[^@\s'"/(]+)@(\d+\.\d+\.\d+[^'"\s:()]*)/g];
 
     const seen = new Set<string>();
     for (const pattern of patterns) {
@@ -161,7 +161,7 @@ function readYarnLock(dir: string): ScanTarget[] {
     // Yarn v1 format: name@version:\n  version "resolved.version"
     // Yarn berry: name@npm:version:\n  version: resolved.version
     const versionLine = /^\s+version:?\s+"?(\d+\.\d+\.\d+[^"'\s]*)"?/;
-    const entryLine = /^"?([^@\s"]+)@/;
+    const entryLine = /^"?((?:@[^@\s"/]+\/)?[^@\s"/]+)@/;
 
     let currentName = '';
     for (const line of content.split('\n')) {

@@ -54,8 +54,8 @@ export function validateSettings(payload: unknown): string | null {
           return `guardrails[${i}].${key} must be a string`;
       if (rule.enabled !== undefined && typeof rule.enabled !== 'boolean')
         return `guardrails[${i}].enabled must be a boolean`;
-      if (rule.action !== undefined && rule.action !== 'warn' && rule.action !== 'block')
-        return `guardrails[${i}].action must be either 'warn' or 'block'`;
+      if (rule.action !== undefined && !['warn', 'ask', 'block'].includes(rule.action as string))
+        return `guardrails[${i}].action must be 'warn', 'ask' or 'block'`;
     }
   }
   if (webhooks !== undefined) {
@@ -105,6 +105,14 @@ export function maskSettings(config: HawkeyeConfig): HawkeyeConfig {
   };
 }
 
+/** True when someone changed a masked value instead of replacing it. */
+export function hasMasked(config: HawkeyeConfig): boolean {
+  return [
+    ...Object.values(config.apiKeys ?? {}),
+    ...(config.webhooks ?? []).map((w) => w.url),
+  ].some((value) => value?.includes(DOTS));
+}
+
 /** Puts back the secrets that the browser received masked and returned unchanged. */
 export function unmaskSettings(next: HawkeyeConfig, current: HawkeyeConfig): HawkeyeConfig {
   const result = structuredClone(next);
@@ -112,14 +120,13 @@ export function unmaskSettings(next: HawkeyeConfig, current: HawkeyeConfig): Haw
   const known = (current.apiKeys ?? {}) as Record<string, string | undefined>;
   for (const [name, value] of Object.entries(keys)) {
     if (!value.includes(DOTS)) continue;
-    if (known[name]) keys[name] = known[name];
-    else delete keys[name];
+    // Edited in the middle of the dots: `hasMasked` refuses it.
+    if (maskKey(known[name] ?? '') === value) keys[name] = known[name]!;
   }
   if (result.webhooks)
-    result.webhooks = result.webhooks.flatMap((webhook) => {
-      if (!webhook.url.includes(DOTS)) return [webhook];
+    result.webhooks = result.webhooks.map((webhook) => {
       const match = (current.webhooks ?? []).find((w) => maskUrl(w.url) === webhook.url);
-      return match ? [{ ...webhook, url: match.url }] : [];
+      return match ? { ...webhook, url: match.url } : webhook;
     });
   return result;
 }

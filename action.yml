@@ -1,5 +1,5 @@
-name: 'Hawkeye AI Agent Report'
-description: 'Post AI agent session observability report to GitHub PRs — drift, risk, cost, flags, and replay links'
+name: 'Hawkeye for AI agents'
+description: 'Checks what an AI agent does in a workflow, and reports it on the pull request'
 author: 'MLaminekane'
 
 branding:
@@ -7,69 +7,85 @@ branding:
   color: 'orange'
 
 inputs:
+  step:
+    description: >-
+      protect, before the agent: installs Hawkeye and its hooks. A risky action is refused, because
+      nobody can answer in a workflow. report, after the agent: posts what it did.
+    required: false
+    default: 'report'
+  version:
+    description: 'Version of hawkeye-ai. Give an exact one: latest can change under you'
+    required: false
+    default: 'latest'
+  agent:
+    description: 'claude, codex or all (step: protect)'
+    required: false
+    default: 'claude'
   session-id:
-    description: 'Hawkeye session ID (auto-detects from branch if omitted)'
+    description: 'Session to report. Default: the latest of the branch (step: report)'
     required: false
   fail-on-critical:
-    description: 'Fail the check if risk is critical'
+    description: 'Fail when a forbidden action ran, or when the agent left its objective'
     required: false
     default: 'true'
   post-comment:
-    description: 'Post a PR comment with the report'
+    description: 'Comment on the pull request. Needs pull-requests: write'
     required: false
     default: 'true'
   post-check:
-    description: 'Create a GitHub Check Run'
+    description: 'Create a check. Needs checks: write'
     required: false
     default: 'true'
   dashboard-url:
-    description: 'Hawkeye dashboard URL for replay links'
+    description: 'Address of your dashboard, for a link to the session'
     required: false
   github-token:
-    description: 'GitHub token for API calls (defaults to the workflow token)'
+    description: 'Token used to post'
     required: false
     default: ${{ github.token }}
 
 runs:
   using: 'composite'
   steps:
-    - name: Setup Node.js
+    - name: Set up Node.js
       uses: actions/setup-node@v7
       with:
         node-version: '24'
 
+    # Values go through the environment. Written in the script, a branch name could run commands.
     - name: Install Hawkeye
       shell: bash
-      run: npm install -g hawkeye-ai@latest
+      env:
+        VERSION: ${{ inputs.version }}
+      run: command -v hawkeye >/dev/null || npm install -g "hawkeye-ai@$VERSION"
 
-    - name: Run Hawkeye CI
+    - name: Protect the agent
+      if: inputs.step == 'protect'
+      shell: bash
+      env:
+        AGENT: ${{ inputs.agent }}
+      run: |
+        hawkeye hooks install --target "$AGENT" --scope user
+        hawkeye doctor
+
+    - name: Report the session
+      if: inputs.step != 'protect'
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        SESSION: ${{ inputs.session-id }}
+        FAIL: ${{ inputs.fail-on-critical }}
+        COMMENT: ${{ inputs.post-comment }}
+        CHECK: ${{ inputs.post-check }}
+        DASHBOARD: ${{ inputs.dashboard-url }}
+        PR: ${{ github.event.pull_request.number }}
+        SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: |
-        ARGS=""
-        if [ -n "${{ inputs.session-id }}" ]; then
-          ARGS="$ARGS --session ${{ inputs.session-id }}"
-        fi
-        if [ "${{ inputs.fail-on-critical }}" = "false" ]; then
-          ARGS="$ARGS --no-fail-on-critical"
-        fi
-        if [ "${{ inputs.post-comment }}" = "false" ]; then
-          ARGS="$ARGS --no-comment"
-        fi
-        if [ "${{ inputs.post-check }}" = "false" ]; then
-          ARGS="$ARGS --no-check"
-        fi
-        if [ -n "${{ inputs.dashboard-url }}" ]; then
-          ARGS="$ARGS --dashboard-url ${{ inputs.dashboard-url }}"
-        fi
-
-        PR_NUMBER="${{ github.event.pull_request.number }}"
-        if [ -n "$PR_NUMBER" ]; then
-          ARGS="$ARGS --pr $PR_NUMBER"
-        fi
-
-        ARGS="$ARGS --repo ${{ github.repository }}"
-        ARGS="$ARGS --sha ${{ github.event.pull_request.head.sha || github.sha }}"
-
-        hawkeye ci $ARGS
+        args=(--repo "$GITHUB_REPOSITORY" --sha "$SHA")
+        if [ -n "$SESSION" ]; then args+=(--session "$SESSION"); fi
+        if [ "$FAIL" = false ]; then args+=(--no-fail-on-critical); fi
+        if [ "$COMMENT" = false ]; then args+=(--no-comment); fi
+        if [ "$CHECK" = false ]; then args+=(--no-check); fi
+        if [ -n "$DASHBOARD" ]; then args+=(--dashboard-url "$DASHBOARD"); fi
+        if [ -n "$PR" ]; then args+=(--pr "$PR"); fi
+        hawkeye ci "${args[@]}"

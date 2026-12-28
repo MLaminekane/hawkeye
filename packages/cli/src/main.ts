@@ -40,7 +40,10 @@ const cliVersion = packageJson.version ?? '0.3.0';
 const program = new Command();
 const compareCommands = (left: Command, right: Command) => left.name().localeCompare(right.name());
 
-program.name('hawkeye').description('Guardrails and a flight recorder for AI agents').version(cliVersion);
+program
+  .name('hawkeye')
+  .description('Guardrails and a flight recorder for AI agents')
+  .version(cliVersion);
 
 [
   accessCommand,
@@ -71,20 +74,12 @@ program.name('hawkeye').description('Guardrails and a flight recorder for AI age
   .sort(compareCommands)
   .forEach((command) => program.addCommand(command));
 
-// If no subcommand is given, launch interactive mode
-const knownCommands = program.commands.flatMap((c) => [c.name(), ...c.aliases()]);
-const userArgs = process.argv.slice(2);
-const hasSubcommand =
-  userArgs.length > 0 &&
-  (knownCommands.includes(userArgs[0]) ||
-    userArgs[0] === '--help' ||
-    userArgs[0] === '-h' ||
-    userArgs[0] === '--version' ||
-    userArgs[0] === '-V');
-
-if (hasSubcommand) {
+// A typo, or a command that no longer exists, must fail. In a script the menu would hang.
+if (process.argv.length > 2) {
   program.parse();
-} else {
+} else if (process.stdin.isTTY) {
   checkForUpdate(cliVersion);
   startInteractive();
+} else {
+  program.outputHelp();
 }

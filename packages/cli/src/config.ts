@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync, chmodSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync, chmodSync, mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -291,6 +291,10 @@ export function loadConfig(cwd: string): HawkeyeConfig {
   return getDefaultConfig();
 }
 
+/**
+ * Keeps what this program does not edit, such as `protection` and `alerts`. Refuses a damaged
+ * file: `loadConfig` answered with the defaults, and saving them would delete the real rules.
+ */
 export function saveConfig(cwd: string, config: HawkeyeConfig): void {
   const dir = join(cwd, '.hawkeye');
   if (!existsSync(dir)) {
@@ -298,7 +302,18 @@ export function saveConfig(cwd: string, config: HawkeyeConfig): void {
     chmodSync(dir, 0o700);
   }
   const p = configPath(cwd);
+  let existing: object = {};
+  if (existsSync(p)) {
+    try {
+      existing = JSON.parse(readFileSync(p, 'utf-8')) as object;
+    } catch (error) {
+      throw new Error(`${p} is not valid JSON, fix it first (${(error as Error).message})`, {
+        cause: error,
+      });
+    }
+  }
   const normalizedConfig: HawkeyeConfig = {
+    ...existing,
     ...config,
     drift: {
       ...config.drift,
@@ -306,7 +321,13 @@ export function saveConfig(cwd: string, config: HawkeyeConfig): void {
     },
   };
   config.drift.lmstudioUrl = normalizedConfig.drift.lmstudioUrl;
-  writeFileSync(p, JSON.stringify(normalizedConfig, null, 2), { encoding: 'utf-8', mode: 0o600 });
+  // A crash in the middle of a write would leave half a file.
+  const draft = `${p}.${process.pid}.tmp`;
+  writeFileSync(draft, JSON.stringify(normalizedConfig, null, 2), {
+    encoding: 'utf-8',
+    mode: 0o600,
+  });
+  renameSync(draft, p);
 }
 
 // ─── Developer identity ───────────────────────────────────────

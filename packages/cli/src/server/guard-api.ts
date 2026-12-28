@@ -76,7 +76,8 @@ export class GuardApi {
       approvals: store.approvals('pending'),
       recent: store.entries({
         since,
-        limit: 50,
+        notable: true,
+        limit: 30,
         ...(scope ? { project: scope } : {}),
       }),
       sessions: Object.entries(sessions)

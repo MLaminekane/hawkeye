@@ -16,7 +16,7 @@ import {
   validateIngest,
   validateSettings,
 } from '../../server/settings.js';
-import { getDefaultConfig } from '../../config.js';
+import { getDefaultConfig, saveConfig } from '../../config.js';
 import { createDashboard, listen } from '../serve.js';
 
 let root: string;
@@ -86,6 +86,10 @@ describe('access', () => {
   });
 
   it('lets each role do its part only', async () => {
+    writeFileSync(
+      join(project, '.hawkeye', 'hook-sessions.json'),
+      JSON.stringify({ 'session-1': { hawkeyeSessionId: 'hawk-1' } }),
+    );
     const statuses = async (role: Role) => [
       (await get('/api/overview', as(role))).status,
       (await post('/api/stop', { target: 'session-1' }, as(role))).status,
@@ -94,6 +98,16 @@ describe('access', () => {
     expect(await statuses('viewer')).toEqual([200, 403, 403]);
     expect(await statuses('operator')).toEqual([200, 200, 403]);
     expect(await statuses('admin')).toEqual([200, 200, 200]);
+  });
+
+  it('stops the agent session behind a Hawkeye id, and says when there is none', async () => {
+    writeFileSync(
+      join(project, '.hawkeye', 'hook-sessions.json'),
+      JSON.stringify({ 'session-1': { hawkeyeSessionId: 'hawk-1' } }),
+    );
+    expect((await post('/api/stop', { target: 'hawk-1' }, as('operator'))).status).toBe(200);
+    expect(store.stops().map((stop) => stop.target)).toEqual(['session-1']);
+    expect((await post('/api/stop', { target: 'gone' }, as('operator'))).status).toBe(404);
   });
 
   it('refuses other sites, even with a valid token', async () => {
@@ -224,6 +238,33 @@ describe('settings', () => {
       webhooks: [{ url: address }],
       protection: { failMode: 'closed' },
     });
+  });
+
+  it('keeps the settings it does not show, and never replaces a damaged file', async () => {
+    writeFileSync(config(), JSON.stringify({ protection: { onFailure: 'closed' }, alerts: [] }));
+    expect((await post('/api/settings', getDefaultConfig(), as('admin'))).status).toBe(200);
+    expect(JSON.parse(readFileSync(config(), 'utf8'))).toMatchObject({
+      protection: { onFailure: 'closed' },
+      alerts: [],
+    });
+    writeFileSync(config(), '{ "guardrails": [');
+    const reply = await post('/api/settings', getDefaultConfig(), as('admin'));
+    expect(reply.status).toBe(400);
+    expect(((await reply.json()) as { error: string }).error).toMatch(/JSON/);
+    // The terminal menu starts from the defaults in this case, and saves through here.
+    expect(() => saveConfig(project, getDefaultConfig())).toThrow(/not valid JSON/);
+    expect(readFileSync(config(), 'utf8')).toBe('{ "guardrails": [');
+  });
+
+  it('refuses a hidden value that was edited, instead of losing it', async () => {
+    writeFileSync(
+      config(),
+      JSON.stringify({ webhooks: [{ enabled: true, url: address, events: [] }] }),
+    );
+    const settings = await (await get('/api/settings', as('admin'))).json();
+    settings.webhooks[0].url += 'x';
+    expect((await post('/api/settings', settings, as('admin'))).status).toBe(400);
+    expect(readFileSync(config(), 'utf8')).toContain(address);
   });
 
   it('replaces and removes a secret when asked', () => {

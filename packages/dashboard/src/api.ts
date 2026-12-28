@@ -51,27 +51,6 @@ export interface EventData {
   duration_ms: number;
 }
 
-export type InterceptionRisk = 'safe' | 'low' | 'medium' | 'high' | 'critical';
-
-export interface PendingReviewData {
-  id: string;
-  timestamp: string;
-  sessionId: string;
-  command: string;
-  matchedPattern: string;
-}
-
-export interface InterceptionEventData extends EventData {
-  risk: InterceptionRisk;
-}
-
-export interface InterceptionsData {
-  blocks: EventData[];
-  recentActions: InterceptionEventData[];
-  pendingReviews: PendingReviewData[];
-  impactPreviewsEnabled: boolean;
-}
-
 export interface DriftSnapshot {
   id: string;
   score: number;
@@ -121,62 +100,144 @@ export interface RcaResult {
   confidence: 'high' | 'medium' | 'low';
 }
 
-// ─── Incident / Intelligence types ───
-
-export interface IncidentData {
-  id: string;
-  sessionId: string;
-  triggeredAt: string;
-  trigger: string;
-  severity: 'warning' | 'critical';
-  driftScore: number | null;
-  driftFlag: string | null;
-  summary: string;
-  recentEvents: Array<{ sequence: number; type: string; timestamp: string; summary: string }>;
-  errorPatterns: Array<{ pattern: string; count: number }>;
-  filesChanged: string[];
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
-// ─── Autocorrect types ───
-
-export interface CorrectionRecordData {
-  id: string;
-  sessionId: string;
-  timestamp: string;
-  trigger: string;
-  assessment: {
-    driftScore: number | null;
-    driftFlag: string;
-    errorCount: number;
-    recurringErrors: number;
-    costPercent: number | null;
-  };
-  corrections: Array<{
-    type: string;
-    target: string;
-    description: string;
-    reasoning: string;
-    executed: boolean;
-    result: string;
-    error?: string;
-  }>;
-  dryRun: boolean;
+async function read<T>(res: Response): Promise<T> {
+  if (res.ok) return res.json() as Promise<T>;
+  const body = (await res.json().catch(() => null)) as { error?: string } | null;
+  throw new ApiError(res.status, body?.error ?? `The server answered ${res.status}`);
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`API error: ${res.status}`);
-  return res.json() as Promise<T>;
+  return read<T>(await fetch(url, { cache: 'no-store' }));
 }
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`API error: ${res.status}`);
-  return res.json() as Promise<T>;
+  return read<T>(
+    await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+// ─── Protection ──────────────────────────────────────────────
+
+export type Role = 'viewer' | 'operator' | 'admin';
+export type Decision = 'allow' | 'ask' | 'deny';
+
+export interface Signal {
+  id: string;
+  category: string;
+  score: number;
+  title: string;
+  refs: string[];
+  evidence: string;
+}
+
+export interface AuditEntry {
+  seq: number;
+  time: string;
+  kind: string;
+  actor: string;
+  project: string | null;
+  session: string | null;
+  agent: string | null;
+  tool: string | null;
+  action: string | null;
+  decision: Decision | null;
+  score: number | null;
+  reason: string | null;
+  signals: Signal[];
+}
+
+export interface Approval {
+  id: string;
+  project: string;
+  session: string;
+  agent: string;
+  tool: string;
+  action: string;
+  reason: string;
+  score: number;
+  created: string;
+}
+
+export interface StopOrder {
+  target: string;
+  reason: string;
+  by: string;
+  time: string;
+}
+
+export interface ActiveSession {
+  id: string;
+  hawkeyeId: string;
+  objective: string;
+  lastActivityAt: string;
+  costUsd: number;
+  drift: number | null;
+}
+
+export interface OverviewData {
+  project: string;
+  days: number;
+  counts: {
+    allowed: number;
+    asked: number;
+    denied: number;
+    injections: number;
+    byCategory: Record<string, number>;
+  };
+  hooks: {
+    target: 'claude' | 'codex';
+    scope: string;
+    guards: boolean;
+    failsClosed: boolean;
+    problem: string | null;
+  }[];
+  policy: {
+    failMode: 'closed' | 'open';
+    problem: string | null;
+    untrusted: string[];
+    alerts: number;
+  };
+  monitor: boolean;
+  audit: { ok: boolean; entries: number; problem: string | null };
+  outbox: { waiting: number; failing: number };
+  stops: StopOrder[];
+  approvals: Approval[];
+  recent: AuditEntry[];
+  sessions: ActiveSession[];
+}
+
+export interface HealthCheck {
+  name: string;
+  state: 'ok' | 'warning' | 'error';
+  detail: string;
+}
+
+export interface McpData {
+  problem: string | null;
+  servers: { name: string; kind: 'proxied' | 'direct' | 'remote' }[];
+  tools: { server: string; tool: string; status: string; detail: string | null; time: string }[];
+}
+
+export interface AuditQuery {
+  decision?: string;
+  kind?: string;
+  session?: string;
+  before?: number;
+  limit?: number;
+  scope?: 'all';
 }
 
 export interface SettingsData {
@@ -188,7 +249,7 @@ export interface SettingsData {
     warningThreshold: number;
     criticalThreshold: number;
     contextWindow: number;
-    autoPause?: boolean;
+    stopOnCritical?: boolean;
     ollamaUrl?: string;
     lmstudioUrl?: string;
   };
@@ -226,29 +287,6 @@ export interface SettingsData {
   };
 }
 
-export interface McpServerEntry {
-  command: string;
-  args: string[];
-  env?: Record<string, string>;
-}
-
-export interface ImpactPreviewData {
-  timestamp: string;
-  sessionId: string;
-  toolName: string;
-  toolInput: { command?: string; file_path?: string };
-  impact: {
-    risk: 'low' | 'medium' | 'high' | 'critical';
-    summary: string;
-    details: string[];
-    affectedFiles: number;
-    affectedLines: number;
-    gitTracked: boolean;
-    uncommittedChanges: boolean;
-    category: string;
-  };
-}
-
 export interface PolicyRule {
   name: string;
   description?: string;
@@ -265,12 +303,6 @@ export interface PolicyData {
   rules: PolicyRule[];
 }
 
-export interface PolicyValidationError {
-  rule: string;
-  field: string;
-  message: string;
-}
-
 export interface GlobalStatsData {
   total_sessions: number;
   active_sessions: number;
@@ -284,7 +316,28 @@ export interface GlobalStatsData {
   last_session: string | null;
 }
 
+const query = (values: object): string =>
+  new URLSearchParams(
+    Object.entries(values)
+      .filter(([, value]) => value !== undefined && value !== '')
+      .map(([key, value]) => [key, String(value)]),
+  ).toString();
+
 export const api = {
+  me: () => fetchJson<{ name: string; role: Role }>(`${API_BASE}/me`),
+  overview: (days: number, scope?: 'all') =>
+    fetchJson<OverviewData>(`${API_BASE}/overview?${query({ days, scope })}`),
+  audit: (filter: AuditQuery) => fetchJson<AuditEntry[]>(`${API_BASE}/audit?${query(filter)}`),
+  health: () => fetchJson<HealthCheck[]>(`${API_BASE}/doctor`),
+  decide: (id: string, approve: boolean, scope: 'once' | 'session' | 'always' = 'once') =>
+    postJson<{ ok: boolean }>(`${API_BASE}/approvals/${id}`, { approve, scope }),
+  stop: (target: string, reason?: string) =>
+    postJson<{ ok: boolean }>(`${API_BASE}/stop`, { target, reason }),
+  resume: (target: string) => postJson<{ ok: boolean }>(`${API_BASE}/resume`, { target }),
+  mcp: () => fetchJson<McpData>(`${API_BASE}/mcp`),
+  acceptTool: (server: string, tool: string) =>
+    postJson<{ ok: boolean }>(`${API_BASE}/mcp/accept`, { server, tool }),
+
   listSessions: (limit = 50) => fetchJson<SessionData[]>(`${API_BASE}/sessions?limit=${limit}`),
 
   getSession: (id: string) => fetchJson<SessionData>(`${API_BASE}/sessions/${id}`),
@@ -324,33 +377,7 @@ export const api = {
   compareSessions: (ids: string[]) =>
     fetchJson<SessionComparisonData[]>(`${API_BASE}/compare?ids=${ids.join(',')}`),
 
-  getPendingReviews: () =>
-    fetchJson<
-      Array<{
-        id: string;
-        timestamp: string;
-        sessionId: string;
-        command: string;
-        matchedPattern: string;
-      }>
-    >(`${API_BASE}/pending-reviews`),
-
-  approveReview: (id: string, scope: 'session' | 'always' = 'session') =>
-    postJson<{ ok: boolean }>(`${API_BASE}/review-approve`, { id, scope }),
-
-  denyReview: (id: string) => postJson<{ ok: boolean }>(`${API_BASE}/review-deny`, { id }),
-
-  getMcpServers: () => fetchJson<Record<string, McpServerEntry>>(`${API_BASE}/mcp-servers`),
-
-  saveMcpServers: (payload: Record<string, McpServerEntry | null>) =>
-    postJson<{ ok: boolean; servers: string[] }>(`${API_BASE}/mcp-servers`, payload),
-
-  getInterceptions: () => fetchJson<InterceptionsData>(`${API_BASE}/interceptions`),
-
   getPolicies: () => fetchJson<PolicyData | null>(`${API_BASE}/policies`),
-
-  savePolicies: (policy: PolicyData) =>
-    postJson<{ ok: boolean; errors?: PolicyValidationError[] }>(`${API_BASE}/policies`, policy),
 
   analyzeSession: (sessionId: string) =>
     fetchJson<RcaResult>(`${API_BASE}/sessions/${sessionId}/analyze`),
@@ -363,8 +390,6 @@ export const api = {
       risk: string;
       passed: boolean;
       flags: string[];
-      sensitiveFiles: string[];
-      dangerousCommands: string[];
       failedCommands: string[];
     }>(`${API_BASE}/sessions/${sessionId}/ci-report`),
 };
@@ -375,25 +400,8 @@ export type WsMessage =
   | { type: 'event'; sessionId: string; event: EventData }
   | { type: 'drift_update'; sessionId: string; score: number; flag: string; reason: string }
   | { type: 'session_end'; session: { id: string; status: string } }
-  | { type: 'session_pause'; sessionId: string }
-  | { type: 'review_approved'; reviewId: string; pattern: string; scope: string }
-  | { type: 'review_denied'; reviewId: string; pattern: string }
-  | {
-      type: 'impact_preview';
-      timestamp: string;
-      sessionId: string;
-      toolName: string;
-      toolInput: Record<string, unknown>;
-      impact: ImpactPreviewData['impact'];
-    }
-  | {
-      type: 'action_stream';
-      sessionId: string;
-      event: EventData;
-      risk: 'safe' | 'low' | 'medium' | 'high' | 'critical';
-    }
-  | { type: 'incident'; sessionId: string; incident: IncidentData }
-  | { type: 'autocorrect'; sessionId: string; correction: CorrectionRecordData };
+  /** The audit log changed: a decision, an approval, a stop. */
+  | { type: 'guard' };
 
 type WsListener = (msg: WsMessage) => void;
 
@@ -422,14 +430,6 @@ class HawkeyeWs {
       this.ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data as string) as WsMessage;
-          if (
-            msg.type === 'session_end' &&
-            msg.session.id === '__reload__' &&
-            msg.session.status === 'reload'
-          ) {
-            window.location.reload();
-            return;
-          }
           for (const fn of this.listeners) {
             fn(msg);
           }

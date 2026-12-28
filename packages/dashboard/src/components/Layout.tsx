@@ -1,277 +1,243 @@
-import { Outlet, Link, useLocation } from 'react-router-dom';
-import { useState, useCallback, useEffect } from 'react';
-import { hawkeyeWs } from '../api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { api, ApiError, hawkeyeWs, type OverviewData, type Role } from '../api';
+import { ProtectionContext, useProtection } from '../state';
+import { Button, Code, ConfirmButton, Failure, Loading } from './ui';
 
-function useTheme() {
-  const [isDark, setIsDark] = useState(() => !document.documentElement.classList.contains('light'));
+const PAGES = [
+  { to: '/', label: 'Security' },
+  { to: '/log', label: 'Log' },
+  { to: '/sessions', label: 'Sessions' },
+  { to: '/compare', label: 'Compare' },
+  { to: '/settings', label: 'Settings' },
+];
 
-  const toggle = useCallback(() => {
-    const next = isDark ? 'light' : 'dark';
+function ThemeButton() {
+  const [light, setLight] = useState(() => document.documentElement.classList.contains('light'));
+  const toggle = () => {
+    const next = light ? 'dark' : 'light';
     document.documentElement.classList.remove('dark', 'light');
     document.documentElement.classList.add(next);
     localStorage.setItem('hawkeye-theme', next);
-    setIsDark(next === 'dark');
-  }, [isDark]);
-
-  return { isDark, toggle };
-}
-
-// Module-level so badge persists across navigations
-let globalBlockedCount = 0;
-
-function useFirewallBadge() {
-  const [blockedCount, setBlockedCount] = useState(globalBlockedCount);
-
-  useEffect(() => {
-    const unsub = hawkeyeWs.subscribe((msg) => {
-      if (msg.type === 'action_stream') {
-        if (msg.risk === 'critical' || msg.risk === 'high') {
-          globalBlockedCount++;
-          setBlockedCount(globalBlockedCount);
-        }
-      }
-      if (
-        msg.type === 'impact_preview' &&
-        (msg.impact.risk === 'critical' || msg.impact.risk === 'high')
-      ) {
-        globalBlockedCount++;
-        setBlockedCount(globalBlockedCount);
-      }
-    });
-    return unsub;
-  }, []);
-
-  const clear = useCallback(() => {
-    globalBlockedCount = 0;
-    setBlockedCount(0);
-  }, []);
-
-  return { blockedCount, clear };
-}
-
-export function Layout() {
-  const location = useLocation();
-  const { isDark, toggle } = useTheme();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { blockedCount, clear: clearBadge } = useFirewallBadge();
-
-  // Clear badge when viewing the firewall page
-  useEffect(() => {
-    if (location.pathname === '/firewall') clearBadge();
-  }, [location.pathname, clearBadge]);
-
-  const navLinks = [
-    { to: '/', label: 'Sessions' },
-    { to: '/firewall', label: 'Firewall' },
-    { to: '/compare', label: 'Compare' },
-    { to: '/settings', label: 'Settings' },
-  ];
-
+    setLight(!light);
+  };
   return (
-    <div className="relative min-h-screen bg-[var(--hawk-canvas)]">
-      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute -left-24 top-12 h-64 w-64 rounded-full bg-hawk-orange/10 blur-3xl" />
-        <div className="absolute right-[-70px] top-32 h-72 w-72 rounded-full bg-hawk-green/10 blur-3xl" />
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={light ? 'Use the dark theme' : 'Use the light theme'}
+      className="rounded-lg px-2 py-1.5 text-hawk-text2 hover:bg-hawk-surface2 hover:text-hawk-text"
+    >
+      {light ? '☾' : '☀'}
+    </button>
+  );
+}
+
+function SignIn({ expired }: { expired: boolean }) {
+  return (
+    <main className="mx-auto max-w-lg px-6 py-24">
+      <h1 className="text-xl font-semibold text-hawk-text">
+        {expired ? 'This link was already used or is too old' : 'Sign in'}
+      </h1>
+      <p className="mt-3 text-sm leading-6 text-hawk-text2">
+        In a terminal of this machine, create a link and open it here. It works once, within 10
+        minutes.
+      </p>
+      <p className="mt-4">
+        <Code>{`hawkeye access link --url ${window.location.origin}`}</Code>
+      </p>
+      <p className="mt-4 text-sm leading-6 text-hawk-text2">
+        Someone else runs Hawkeye? Ask them for a link. They choose what you may do with{' '}
+        <Code>--role viewer</Code>, <Code>operator</Code> or <Code>admin</Code>.
+      </p>
+    </main>
+  );
+}
+
+/** Seen on every page, because it changes the meaning of everything else. */
+function StopBar() {
+  const { data, can, run } = useProtection();
+  const everything = data?.stops.find((s) => s.target === '*');
+  if (!everything) return null;
+  return (
+    <div role="alert" className="border-b border-hawk-red/40 bg-hawk-red/15">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm text-hawk-text sm:px-6">
+        <span>
+          <strong>Every agent is stopped</strong> by {everything.by}: {everything.reason}
+        </span>
+        {can('operator') && (
+          <Button onClick={() => void run(() => api.resume('*'))}>Let them continue</Button>
+        )}
       </div>
+    </div>
+  );
+}
 
-      <nav className="sticky top-0 z-50 border-b border-hawk-border-subtle bg-hawk-bg/75 backdrop-blur-2xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6 sm:py-3.5">
-          <Link to="/" className="flex shrink-0 items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-hawk-orange text-xs font-bold text-white shadow-[0_0_0_3px_rgba(255,107,43,0.18)]">
-              H
-            </div>
-            <span className="hidden font-display text-base font-semibold tracking-wide text-hawk-text sm:inline">
-              Hawkeye-ai
-            </span>
+function Shell() {
+  const { data, can, run, message, clearMessage } = useProtection();
+  const waiting = data?.approvals.length ?? 0;
+  const stopped = data?.stops.some((s) => s.target === '*') ?? false;
+  return (
+    <div className="min-h-screen">
+      <nav
+        aria-label="Main"
+        className="sticky top-0 z-40 border-b border-hawk-border-subtle bg-hawk-surface"
+      >
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 sm:px-6">
+          <Link to="/" className="flex items-center gap-2 font-semibold text-hawk-text">
+            <img src="/favicon.svg" alt="" className="h-6 w-6" />
+            Hawkeye
           </Link>
-
-          {/* Desktop nav */}
-          <div className="hidden items-center gap-1.5 rounded-xl border border-hawk-border-subtle bg-hawk-surface/65 p-1 font-mono text-xs text-hawk-text3 shadow-xs md:flex">
-            {navLinks.map((link) => (
-              <Link
-                key={link.to}
-                to={link.to}
-                className={`relative rounded-lg px-3 py-1.5 transition-all hover:text-hawk-text ${
-                  location.pathname === link.to ? 'bg-hawk-surface2 text-hawk-orange shadow-xs' : ''
-                }`}
+          <div className="scrollbar-hide order-last flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto sm:flex-1">
+            {PAGES.map(({ to, label }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === '/'}
+                className={({ isActive }) =>
+                  `flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${
+                    isActive
+                      ? 'bg-hawk-surface3 font-medium text-hawk-text'
+                      : 'text-hawk-text2 hover:text-hawk-text'
+                  }`
+                }
               >
-                {link.label}
-                {link.to === '/firewall' && blockedCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white shadow-xs">
-                    {blockedCount > 99 ? '99+' : blockedCount}
+                {label}
+                {to === '/' && waiting > 0 && (
+                  <span
+                    aria-label={`${waiting} waiting for a decision`}
+                    className="rounded-full bg-hawk-amber px-1.5 text-xs font-semibold text-hawk-bg"
+                  >
+                    {waiting}
                   </span>
                 )}
-              </Link>
+              </NavLink>
             ))}
-            <button
-              onClick={toggle}
-              className="ml-1 rounded-lg p-1.5 text-hawk-text3 transition-colors hover:bg-hawk-surface2 hover:text-hawk-text"
-              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            >
-              {isDark ? (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="12" cy="12" r="5" />
-                  <line x1="12" y1="1" x2="12" y2="3" />
-                  <line x1="12" y1="21" x2="12" y2="23" />
-                  <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-                  <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-                  <line x1="1" y1="12" x2="3" y2="12" />
-                  <line x1="21" y1="12" x2="23" y2="12" />
-                  <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-                  <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-                </svg>
-              ) : (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-                </svg>
-              )}
-            </button>
           </div>
-
-          {/* Mobile: burger menu */}
-          <div className="flex items-center gap-2 md:hidden">
-            {/* Firewall badge for mobile */}
-            {blockedCount > 0 && (
-              <Link
-                to="/firewall"
-                className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white"
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeButton />
+            {can('operator') && !stopped && (
+              <ConfirmButton
+                question="Refuse every action?"
+                onConfirm={() => void run(() => api.stop('*'))}
               >
-                {blockedCount > 99 ? '99+' : blockedCount}
-              </Link>
+                Stop everything
+              </ConfirmButton>
             )}
-            <button
-              onClick={toggle}
-              className="shrink-0 rounded-lg p-1.5 text-hawk-text3 transition-colors hover:bg-hawk-surface2 hover:text-hawk-text"
-            >
-              {isDark ? (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="12" cy="12" r="5" />
-                  <line x1="12" y1="1" x2="12" y2="3" />
-                  <line x1="12" y1="21" x2="12" y2="23" />
-                  <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-                  <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-                  <line x1="1" y1="12" x2="3" y2="12" />
-                  <line x1="21" y1="12" x2="23" y2="12" />
-                  <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-                  <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-                </svg>
-              ) : (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-                </svg>
-              )}
-            </button>
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="shrink-0 rounded-lg p-1.5 text-hawk-text3 transition-colors hover:bg-hawk-surface2 hover:text-hawk-text"
-              aria-label="Menu"
-            >
-              {mobileMenuOpen ? (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              ) : (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <line x1="3" y1="12" x2="21" y2="12" />
-                  <line x1="3" y1="6" x2="21" y2="6" />
-                  <line x1="3" y1="18" x2="21" y2="18" />
-                </svg>
-              )}
-            </button>
           </div>
         </div>
-
-        {/* Mobile dropdown */}
-        {mobileMenuOpen && (
-          <div className="border-t border-hawk-border-subtle bg-hawk-surface/95 backdrop-blur-xl md:hidden">
-            <div className="mx-auto flex max-w-6xl flex-col gap-0.5 px-4 py-2">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.to}
-                  to={link.to}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`flex items-center justify-between rounded-lg px-3 py-2.5 font-mono text-sm transition-all ${
-                    location.pathname === link.to
-                      ? 'bg-hawk-surface2 text-hawk-orange'
-                      : 'text-hawk-text3 hover:bg-hawk-surface2 hover:text-hawk-text'
-                  }`}
-                >
-                  {link.label}
-                  {link.to === '/firewall' && blockedCount > 0 && (
-                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-                      {blockedCount > 99 ? '99+' : blockedCount}
-                    </span>
-                  )}
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
       </nav>
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+      <StopBar />
+      <main className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6">
+        {message && <Failure message={message} onRetry={clearMessage} />}
         <Outlet />
       </main>
     </div>
+  );
+}
+
+const RANK: Role[] = ['viewer', 'operator', 'admin'];
+
+export function Layout() {
+  const [role, setRole] = useState<Role | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'signed-out' | 'offline'>('loading');
+  const [data, setData] = useState<OverviewData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [days, setDays] = useState(1);
+  const [everyProject, setEveryProject] = useState(false);
+  const { search } = useLocation();
+  const latest = useRef(0);
+
+  const signIn = useCallback(async () => {
+    setState('loading');
+    try {
+      setRole((await api.me()).role);
+      setState('ready');
+    } catch (cause) {
+      setState(cause instanceof ApiError && cause.status === 401 ? 'signed-out' : 'offline');
+    }
+  }, []);
+  useEffect(() => void signIn(), [signIn]);
+
+  const reload = useCallback(async () => {
+    const turn = ++latest.current;
+    try {
+      const next = await api.overview(days, everyProject ? 'all' : undefined);
+      // A slow answer must not replace a newer one.
+      if (turn !== latest.current) return;
+      setData(next);
+      setError(null);
+    } catch (cause) {
+      if (turn !== latest.current) return;
+      if (cause instanceof ApiError && cause.status === 401) setState('signed-out');
+      else
+        setError(
+          cause instanceof ApiError
+            ? cause.message
+            : 'Hawkeye does not answer. Is `hawkeye serve` still running?',
+        );
+    }
+  }, [days, everyProject]);
+
+  useEffect(() => {
+    if (state !== 'ready') return;
+    void reload();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const soon = (delay: number) => {
+      timer ??= setTimeout(() => {
+        timer = null;
+        void reload();
+      }, delay);
+    };
+    const unsubscribe = hawkeyeWs.subscribe((m) => soon(m.type === 'guard' ? 300 : 3000));
+    const regular = setInterval(() => void reload(), 30_000);
+    return () => {
+      unsubscribe();
+      clearInterval(regular);
+      if (timer) clearTimeout(timer);
+    };
+  }, [state, reload]);
+
+  const value = useMemo(
+    () => ({
+      data,
+      error,
+      reload,
+      days,
+      setDays,
+      everyProject,
+      setEveryProject,
+      message,
+      clearMessage: () => setMessage(null),
+      can: (needed: Role) => role !== null && RANK.indexOf(role) >= RANK.indexOf(needed),
+      run: async (action: () => Promise<unknown>) => {
+        setMessage(null);
+        try {
+          await action();
+        } catch (cause) {
+          setMessage(cause instanceof Error ? cause.message : String(cause));
+        }
+        await reload();
+      },
+    }),
+    [data, error, reload, days, everyProject, message, role],
+  );
+
+  if (state === 'loading') return <Loading />;
+  if (state === 'signed-out') return <SignIn expired={search.includes('link=expired')} />;
+  if (state === 'offline')
+    return (
+      <main className="mx-auto max-w-lg px-6 py-24">
+        <Failure
+          message="Hawkeye does not answer. Start it with: hawkeye serve"
+          onRetry={() => void signIn()}
+        />
+      </main>
+    );
+  return (
+    <ProtectionContext.Provider value={value}>
+      <Shell />
+    </ProtectionContext.Provider>
   );
 }

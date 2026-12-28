@@ -1821,7 +1821,7 @@ async function cmdCI(dbPath: string, cwd: string, args: string): Promise<void> {
 
   const storage = new Storage(dbPath);
   try {
-    const { generateCIReport } = await import('./commands/ci-report.js');
+    const { reportSession } = await import('./commands/ci-report.js');
 
     // Parse session arg or auto-detect
     let session: SessionRow | undefined;
@@ -1856,38 +1856,7 @@ async function cmdCI(dbPath: string, cwd: string, args: string): Promise<void> {
         chalk.gray(` — "${session.objective}"`),
     );
 
-    const evResult = storage.getEvents(session.id);
-    const events = evResult.ok ? evResult.value : [];
-    const statsResult = storage.getSessionStats(session.id);
-    const stats = statsResult.ok
-      ? statsResult.value
-      : {
-          total_events: 0,
-          command_count: 0,
-          file_count: 0,
-          llm_count: 0,
-          api_count: 0,
-          git_count: 0,
-          error_count: 0,
-          guardrail_count: 0,
-          total_cost_usd: 0,
-          total_duration_ms: 0,
-        };
-    const driftResult = storage.getDriftSnapshots(session.id);
-    const driftSnapshots = driftResult.ok ? driftResult.value : [];
-    const violResult = storage.getViolations(session.id);
-    const violations = violResult.ok ? violResult.value : [];
-    const costResult = storage.getCostByFile(session.id);
-    const costByFile = costResult.ok ? costResult.value : [];
-
-    const report = generateCIReport({
-      session,
-      events,
-      stats,
-      driftSnapshots,
-      violations,
-      costByFile,
-    });
+    const report = reportSession(storage, session);
 
     // Display summary
     const drift = session.final_drift_score;

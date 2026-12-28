@@ -11,52 +11,20 @@ import {
   type DiffLine,
 } from './utils';
 
-export function MiniStat({
+export function Fact({
   label,
-  value,
-  meta,
-  toneClass,
+  tone = 'text-hawk-text',
+  children,
 }: {
   label: string;
-  value: string;
-  meta?: string;
-  toneClass?: string;
-}) {
-  return (
-    <div className="rounded-[16px] border border-hawk-border-subtle bg-hawk-bg/50 px-2.5 py-2">
-      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-hawk-text3">
-        {label}
-      </div>
-      <div className={`mt-1 font-mono text-sm font-semibold ${toneClass || 'text-hawk-text'}`}>
-        {value}
-      </div>
-      {meta && <div className="mt-1 text-[11px] text-hawk-text3">{meta}</div>}
-    </div>
-  );
-}
-
-export function MetaPill({
-  children,
-  tone = 'muted',
-}: {
+  tone?: string;
   children: ReactNode;
-  tone?: 'muted' | 'accent' | 'live' | 'good' | 'danger';
 }) {
-  const toneClass =
-    tone === 'accent' || tone === 'live'
-      ? 'border-hawk-orange/25 bg-hawk-orange/10 text-hawk-orange'
-      : tone === 'good'
-        ? 'border-hawk-green/25 bg-hawk-green/10 text-hawk-green'
-        : tone === 'danger'
-          ? 'border-hawk-red/25 bg-hawk-red/10 text-hawk-red'
-          : 'border-hawk-border-subtle bg-hawk-bg/55 text-hawk-text2';
-
   return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] ${toneClass}`}
-    >
-      {children}
-    </span>
+    <div>
+      <dt className="text-xs text-hawk-text2">{label}</dt>
+      <dd className={`text-sm font-medium tabular-nums ${tone}`}>{children}</dd>
+    </div>
   );
 }
 
@@ -68,7 +36,7 @@ export function EventBadge({ type }: { type: string }) {
   };
   return (
     <span
-      className={`inline-flex items-center rounded-sm px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide ${config.bg} ${config.text}`}
+      className={`inline-flex items-center rounded-sm px-1.5 py-0.5 font-mono text-xs font-bold uppercase tracking-wide ${config.bg} ${config.text}`}
     >
       {config.label}
     </span>
@@ -85,9 +53,7 @@ function DriftBar({ score }: { score: number }) {
           style={{ width: `${Math.min(100, score)}%` }}
         />
       </div>
-      <span className={`w-6 text-right font-mono text-[10px] ${getDriftColor(score)}`}>
-        {score}
-      </span>
+      <span className={`w-6 text-right font-mono text-xs ${getDriftColor(score)}`}>{score}</span>
     </div>
   );
 }
@@ -126,13 +92,13 @@ export function EventRow({
   return (
     <div className={`${rowBg} transition-colors hover:bg-hawk-surface2/50`}>
       <div className="flex cursor-pointer items-center gap-3 px-4 py-2.5" onClick={onToggle}>
-        <span className="hidden shrink-0 font-mono text-[10px] text-hawk-text3 sm:block sm:w-16 sm:text-xs">
+        <span className="hidden shrink-0 font-mono text-xs text-hawk-text3 sm:block sm:w-16 sm:text-xs">
           {timeStr}
         </span>
         <EventBadge type={event.type} />
         <span className="min-w-0 flex-1 truncate font-mono text-sm text-hawk-text">{summary}</span>
         {event.cost_usd > 0 && (
-          <span className="shrink-0 font-mono text-[10px] text-hawk-amber">
+          <span className="shrink-0 font-mono text-xs text-hawk-amber">
             ${event.cost_usd.toFixed(4)}
           </span>
         )}
@@ -171,7 +137,7 @@ export function CostBreakdown({ events }: { events: EventData[] }) {
   const llmEvents = events.filter((e) => e.type === 'llm_call' && e.cost_usd > 0);
   if (llmEvents.length === 0) {
     return (
-      <div className="rounded-[18px] border border-hawk-border-subtle bg-hawk-surface/72 p-3">
+      <div className="rounded-xl border border-hawk-border-subtle bg-hawk-surface p-3">
         <h3 className="mb-3 font-display text-sm font-semibold text-hawk-text">Cost Breakdown</h3>
         <p className="font-mono text-xs text-hawk-text3">No LLM costs recorded</p>
       </div>
@@ -195,7 +161,7 @@ export function CostBreakdown({ events }: { events: EventData[] }) {
   const colors = ['#a78bfa', '#ff5f1f', '#22c55e', '#3B82F6', '#f0a830', '#06b6d4'];
 
   return (
-    <div className="rounded-[18px] border border-hawk-border-subtle bg-hawk-surface/72 p-3">
+    <div className="rounded-xl border border-hawk-border-subtle bg-hawk-surface p-3">
       <h3 className="mb-3 font-display text-sm font-semibold text-hawk-text">Cost Breakdown</h3>
 
       <div className="mb-4 flex h-3 overflow-hidden rounded-full bg-hawk-surface3">
@@ -244,7 +210,7 @@ export function FilesChanged({
   const fileEvents = events.filter((e) => e.type === 'file_write' || e.type === 'file_delete');
   if (fileEvents.length === 0) {
     return (
-      <div className="rounded-[18px] border border-hawk-border-subtle bg-hawk-surface/72 p-3">
+      <div className="rounded-xl border border-hawk-border-subtle bg-hawk-surface p-3">
         <h3 className="mb-3 font-display text-sm font-semibold text-hawk-text">Files Changed</h3>
         <p className="font-mono text-xs text-hawk-text3">No file changes recorded</p>
       </div>
@@ -262,7 +228,7 @@ export function FilesChanged({
   });
 
   return (
-    <div className="rounded-[18px] border border-hawk-border-subtle bg-hawk-surface/72 p-3">
+    <div className="rounded-xl border border-hawk-border-subtle bg-hawk-surface p-3">
       <h3 className="mb-3 font-display text-sm font-semibold text-hawk-text">
         Files Changed{' '}
         <span className="font-normal text-hawk-text3">({Object.keys(fileMap).length})</span>
@@ -305,21 +271,21 @@ function GuardrailDetail({ parsed }: { parsed: Record<string, unknown> }) {
         <span className="font-mono text-xs font-bold uppercase text-hawk-red">
           {severity === 'block' ? 'BLOCKED' : 'WARNING'}
         </span>
-        <span className="rounded-sm bg-hawk-red/10 px-1.5 py-0.5 font-mono text-[10px] text-hawk-red">
+        <span className="rounded-sm bg-hawk-red/10 px-1.5 py-0.5 font-mono text-xs text-hawk-red">
           {ruleName}
         </span>
       </div>
       <p className="mb-1 font-mono text-xs text-hawk-text2">{description}</p>
       {blockedAction && (
         <div className="mt-2 flex items-center gap-2">
-          <span className="font-mono text-[10px] text-hawk-text3">Original action:</span>
-          <span className="font-mono text-[10px] text-hawk-amber">{blockedAction}</span>
+          <span className="font-mono text-xs text-hawk-text3">Original action:</span>
+          <span className="font-mono text-xs text-hawk-amber">{blockedAction}</span>
         </div>
       )}
       {filePath && (
         <div className="mt-1 flex items-center gap-2">
-          <span className="font-mono text-[10px] text-hawk-text3">File:</span>
-          <span className="font-mono text-[10px] text-hawk-text2">{shortenPath(filePath)}</span>
+          <span className="font-mono text-xs text-hawk-text3">File:</span>
+          <span className="font-mono text-xs text-hawk-text2">{shortenPath(filePath)}</span>
         </div>
       )}
     </div>
@@ -379,9 +345,9 @@ function FileDiffSideBySide({
   return (
     <div className="overflow-hidden rounded-sm border border-hawk-border/50">
       <div className="flex items-center justify-between border-b border-hawk-border/50 bg-hawk-surface3/80 px-3 py-1.5">
-        <span className="font-mono text-[10px] text-hawk-text2">{shortenPath(path)}</span>
+        <span className="font-mono text-xs text-hawk-text2">{shortenPath(path)}</span>
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 font-mono text-[10px]">
+          <div className="flex items-center gap-2 font-mono text-xs">
             {added > 0 && <span className="text-hawk-green">+{added}</span>}
             {removed > 0 && <span className="text-hawk-red">-{removed}</span>}
           </div>
@@ -436,7 +402,7 @@ function UnifiedDiffView({ diff }: { diff: DiffLine[] }) {
       {diff.slice(0, 300).map((line, i) => (
         <div
           key={i}
-          className={`flex font-mono text-[11px] leading-5 ${
+          className={`flex font-mono text-xs leading-5 ${
             line.type === 'add'
               ? 'bg-hawk-green/8 text-hawk-green'
               : line.type === 'remove'
@@ -454,7 +420,7 @@ function UnifiedDiffView({ diff }: { diff: DiffLine[] }) {
         </div>
       ))}
       {diff.length > 300 && (
-        <div className="bg-hawk-surface3/50 px-3 py-1 font-mono text-[10px] text-hawk-text3">
+        <div className="bg-hawk-surface3/50 px-3 py-1 font-mono text-xs text-hawk-text3">
           ... {diff.length - 300} more lines
         </div>
       )}
@@ -486,7 +452,7 @@ function SplitDiffView({
             return (
               <div
                 key={i}
-                className={`flex font-mono text-[11px] leading-5 ${isRemoved ? 'bg-hawk-red/8' : ''}`}
+                className={`flex font-mono text-xs leading-5 ${isRemoved ? 'bg-hawk-red/8' : ''}`}
               >
                 <span className="w-8 shrink-0 select-none pr-2 text-right text-hawk-text3 opacity-40">
                   {i + 1}
@@ -509,7 +475,7 @@ function SplitDiffView({
             return (
               <div
                 key={i}
-                className={`flex font-mono text-[11px] leading-5 ${isAdded ? 'bg-hawk-green/8' : ''}`}
+                className={`flex font-mono text-xs leading-5 ${isAdded ? 'bg-hawk-green/8' : ''}`}
               >
                 <span className="w-8 shrink-0 select-none pr-2 text-right text-hawk-text3 opacity-40">
                   {i + 1}
@@ -525,7 +491,7 @@ function SplitDiffView({
         </div>
       </div>
       {maxLines > limit && (
-        <div className="bg-hawk-surface3/50 px-3 py-1 font-mono text-[10px] text-hawk-text3">
+        <div className="bg-hawk-surface3/50 px-3 py-1 font-mono text-xs text-hawk-text3">
           ... {maxLines - limit} more lines
         </div>
       )}

@@ -37,8 +37,20 @@ function hexId(length: number): string {
     .join('');
 }
 
-function toNano(iso: string): string {
-  return String(new Date(iso).getTime() * 1_000_000);
+/** Nanoseconds do not fit in a JavaScript number. */
+function toNano(time: string | number, extraMs = 0): string {
+  return `${Math.round(new Date(time).getTime() + extraMs)}000000`;
+}
+
+/** The standard variable, `name=value,name=value`, for the token of the collector. */
+function otlpHeaders(raw = process.env.OTEL_EXPORTER_OTLP_HEADERS ?? ''): Record<string, string> {
+  return Object.fromEntries(
+    raw
+      .split(',')
+      .map((pair) => pair.split('='))
+      .filter(([name, ...value]) => name?.trim() && value.length > 0)
+      .map(([name, ...value]) => [name!.trim(), decodeURIComponent(value.join('=').trim())]),
+  );
 }
 
 function attr(key: string, value: string | number): OtlpSpan['attributes'][0] {
@@ -53,7 +65,7 @@ function attr(key: string, value: string | number): OtlpSpan['attributes'][0] {
 
 export const otelExportCommand = new Command('otel-export')
   .description('Export session as OpenTelemetry traces (OTLP JSON)')
-  .argument('<session-id>', 'Session ID to export')
+  .argument('<session-id>', 'Session ID or prefix')
   .option('-o, --output <file>', 'Output file (default: stdout)')
   .option('--endpoint <url>', 'Push to OTLP HTTP endpoint (e.g. http://localhost:4318/v1/traces)')
   .option('--service-name <name>', 'Service name for traces', 'hawkeye')
@@ -76,7 +88,7 @@ export const otelExportCommand = new Command('otel-export')
     }
 
     const session = sessionResult.value;
-    const eventsResult = storage.getEvents(sessionId);
+    const eventsResult = storage.getEvents(session.id);
 
     if (!eventsResult.ok) {
       console.error(chalk.red('Failed to load events'));
@@ -85,7 +97,7 @@ export const otelExportCommand = new Command('otel-export')
     }
 
     const events = eventsResult.value;
-    const driftResult = storage.getDriftSnapshots(sessionId);
+    const driftResult = storage.getDriftSnapshots(session.id);
     const driftSnapshots = driftResult.ok ? driftResult.value : [];
     storage.close();
 
@@ -95,7 +107,7 @@ export const otelExportCommand = new Command('otel-export')
 
     // Root span = the session
     const sessionStart = toNano(session.started_at);
-    const sessionEnd = session.ended_at ? toNano(session.ended_at) : String(Date.now() * 1_000_000);
+    const sessionEnd = session.ended_at ? toNano(session.ended_at) : toNano(Date.now());
 
     const rootSpan: OtlpSpan = {
       traceId,
@@ -126,9 +138,7 @@ export const otelExportCommand = new Command('otel-export')
     const childSpans: OtlpSpan[] = events.map((event) => {
       const spanId = hexId(8);
       const startNano = toNano(event.timestamp);
-      const endNano = String(
-        new Date(event.timestamp).getTime() * 1_000_000 + (event.duration_ms || 1) * 1_000_000,
-      );
+      const endNano = toNano(event.timestamp, event.duration_ms || 1);
 
       let eventData: Record<string, unknown> = {};
       try {
@@ -252,7 +262,7 @@ export const otelExportCommand = new Command('otel-export')
           resource: {
             attributes: [
               attr('service.name', options.serviceName),
-              attr('service.version', '0.1.0'),
+              attr('service.version', VERSION),
               attr('telemetry.sdk.name', 'hawkeye'),
               attr('telemetry.sdk.language', 'nodejs'),
             ],
@@ -261,7 +271,7 @@ export const otelExportCommand = new Command('otel-export')
             {
               scope: {
                 name: 'hawkeye',
-                version: '0.1.0',
+                version: VERSION,
               },
               spans: [rootSpan, ...childSpans, ...driftSpans],
             },
@@ -275,7 +285,7 @@ export const otelExportCommand = new Command('otel-export')
       try {
         const response = await fetch(options.endpoint, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...otlpHeaders() },
           body: JSON.stringify(otlpPayload),
         });
         if (response.ok) {
@@ -288,9 +298,11 @@ export const otelExportCommand = new Command('otel-export')
           console.error(chalk.red(`  OTLP push failed: ${response.status} ${response.statusText}`));
           const body = await response.text();
           if (body) console.error(chalk.dim(`  ${body}`));
+          process.exitCode = 1;
         }
       } catch (err) {
         console.error(chalk.red(`  OTLP push error: ${String(err)}`));
+        process.exitCode = 1;
       }
       return;
     }

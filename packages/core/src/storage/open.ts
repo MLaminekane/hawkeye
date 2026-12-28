@@ -1,3 +1,4 @@
+import { chmodSync, existsSync } from 'node:fs';
 import Database from 'better-sqlite3';
 
 const PATIENCE = 5000;
@@ -7,7 +8,10 @@ const PATIENCE = 5000;
  * not when a file switches to WAL, so agents that start together would see "database is locked".
  */
 export function openDatabase(file: string): Database.Database {
+  const created = !existsSync(file);
   const db = new Database(file, { timeout: PATIENCE });
+  // It holds commands and file contents. SQLite gives its side files the same rights.
+  if (created && file !== ':memory:') chmodSync(file, 0o600);
   const end = Date.now() + PATIENCE;
   for (;;) {
     try {

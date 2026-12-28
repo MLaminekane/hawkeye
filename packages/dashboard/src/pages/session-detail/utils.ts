@@ -260,14 +260,6 @@ export function shortenPath(p: string): string {
   return '…/' + parts.slice(-3).join('/');
 }
 
-export function truncateMiddle(value: string, maxLength: number): string {
-  if (value.length <= maxLength) return value;
-  const visibleChars = Math.max(6, maxLength - 3);
-  const front = Math.ceil(visibleChars / 2);
-  const back = Math.floor(visibleChars / 2);
-  return `${value.slice(0, front)}...${value.slice(-back)}`;
-}
-
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`;
   if (bytes < 1048576) return `${(bytes / 1024).toFixed(0)}KB`;

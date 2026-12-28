@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fetchMock = vi.fn();
-const reloadMock = vi.fn();
 
 class MockWebSocket {
   static OPEN = 1;
@@ -41,7 +40,6 @@ async function loadApiModule() {
     location: {
       protocol: 'http:',
       host: 'localhost:4242',
-      reload: reloadMock,
     },
   });
   vi.stubGlobal('WebSocket', MockWebSocket);
@@ -51,7 +49,6 @@ async function loadApiModule() {
 
 beforeEach(() => {
   fetchMock.mockReset();
-  reloadMock.mockReset();
   MockWebSocket.instances = [];
 });
 
@@ -98,7 +95,7 @@ describe('dashboard api', () => {
 
     const { api } = await loadApiModule();
 
-    await expect(api.getStats()).rejects.toThrow('API error: 503');
+    await expect(api.getStats()).rejects.toMatchObject({ status: 503, message: 'unavailable' });
   });
 
   it('builds the websocket URL from the current browser location', async () => {
@@ -111,29 +108,23 @@ describe('dashboard api', () => {
     expect(MockWebSocket.instances[0]?.url).toBe('ws://localhost:4242/ws');
 
     MockWebSocket.instances[0]?.onmessage?.({
-      data: JSON.stringify({ type: 'session_pause', sessionId: 'session-1' }),
+      data: JSON.stringify({ type: 'guard' }),
     } as MessageEvent);
 
-    expect(listener).toHaveBeenCalledWith({ type: 'session_pause', sessionId: 'session-1' });
+    expect(listener).toHaveBeenCalledWith({ type: 'guard' });
 
     unsubscribe();
     hawkeyeWs.disconnect();
   });
 
-  it('reloads the page when serve broadcasts a dashboard reload signal', async () => {
-    const { hawkeyeWs } = await loadApiModule();
-    const unsubscribe = hawkeyeWs.subscribe(() => {});
+  it('leaves out empty filters and escapes the others', async () => {
+    fetchMock.mockResolvedValue(createJsonResponse([]));
 
-    MockWebSocket.instances[0]?.onmessage?.({
-      data: JSON.stringify({
-        type: 'session_end',
-        session: { id: '__reload__', status: 'reload' },
-      }),
-    } as MessageEvent);
+    const { api } = await loadApiModule();
+    await api.audit({ decision: 'ask,deny', session: 'a&b', kind: undefined });
 
-    expect(reloadMock).toHaveBeenCalledTimes(1);
-
-    unsubscribe();
-    hawkeyeWs.disconnect();
+    expect(fetchMock).toHaveBeenCalledWith('/api/audit?decision=ask%2Cdeny&session=a%26b', {
+      cache: 'no-store',
+    });
   });
 });

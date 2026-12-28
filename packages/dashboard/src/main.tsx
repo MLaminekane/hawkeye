@@ -1,14 +1,20 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { Layout } from './components/Layout';
-import { SessionsPage } from './pages/sessions';
-import { SessionDetailPage } from './pages/session-detail';
-import { SettingsPage } from './pages/settings';
-import { ComparePage } from './pages/compare';
-import { InterceptionPage } from './pages/firewall';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { Layout } from './components/Layout';
+import { ComparePage } from './pages/compare';
+import { LogPage } from './pages/log';
+import { SecurityPage } from './pages/security';
+import { SessionsPage } from './pages/sessions';
+import { SettingsPage } from './pages/settings';
+import { Loading } from './components/ui';
 import './index.css';
+
+// It carries the chart library, which the other pages do not need.
+const SessionDetailPage = lazy(async () => ({
+  default: (await import('./pages/session-detail')).SessionDetailPage,
+}));
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
@@ -16,18 +22,20 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <Routes>
           <Route element={<Layout />}>
-            <Route path="/" element={<SessionsPage />} />
+            <Route path="/" element={<SecurityPage />} />
+            <Route path="/log" element={<LogPage />} />
+            <Route path="/sessions" element={<SessionsPage />} />
             <Route
               path="/session/:id"
               element={
-                <ErrorBoundary>
+                <Suspense fallback={<Loading />}>
                   <SessionDetailPage />
-                </ErrorBoundary>
+                </Suspense>
               }
             />
-            <Route path="/firewall" element={<InterceptionPage />} />
             <Route path="/compare" element={<ComparePage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </BrowserRouter>

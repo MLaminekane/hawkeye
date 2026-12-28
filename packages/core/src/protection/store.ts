@@ -325,6 +325,8 @@ export class GuardStore {
       before?: number;
       limit?: number;
       ascending?: boolean;
+      /** Leaves out allowed actions. */
+      notable?: boolean;
     } = {},
   ): AuditEntry[] {
     const where: string[] = [];
@@ -338,6 +340,7 @@ export class GuardStore {
     if (filter.kind) add('kind = ?', filter.kind);
     if (filter.decisions?.length)
       add(`decision IN (${filter.decisions.map(() => '?').join(',')})`, ...filter.decisions);
+    if (filter.notable) add(`NOT (kind = 'decision' AND decision = 'allow')`);
     if (filter.since) add('time >= ?', filter.since);
     if (filter.after !== undefined) add('seq > ?', filter.after);
     if (filter.before !== undefined) add('seq < ?', filter.before);

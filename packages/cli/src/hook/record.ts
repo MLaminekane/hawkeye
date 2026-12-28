@@ -5,15 +5,18 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ensureLlmOtelContext,
+  guardrailEventData,
   redactDeep,
   scoreHeuristic,
   slidingDriftScore,
   Storage,
   type DriftFlag,
   type EventType,
+  type GuardrailViolation,
   type LlmEvent,
   type TraceEvent,
 } from '@mklamine/hawkeye-core';
+import { describeAction, type Verdict } from '../guard.js';
 import { eventData, eventType, type HookCall, type HookData } from './events.js';
 import { withSessions, type HookSession } from './sessions.js';
 import { readClaudeCodeUsage } from './usage.js';
@@ -58,6 +61,29 @@ export function addNote(
     reasoning: JSON.stringify(detail).slice(0, 8000),
     alternatives: [],
   });
+}
+
+/** An action the guard refused, so it never ran. */
+export function recordBlock(
+  storage: Storage,
+  session: HookSession,
+  call: HookCall,
+  { evaluation, reason }: Verdict,
+): void {
+  const signals = [...(evaluation?.signals ?? [])].sort((a, b) => b.score - a.score);
+  const violation: GuardrailViolation = {
+    ruleName: signals[0]?.id ?? 'session_stopped',
+    severity: 'block',
+    description: signals.map((signal) => signal.title).join('; ') || (reason.split('\n')[0] ?? ''),
+    actionTaken: 'blocked',
+  };
+  const eventId = addEvent(
+    storage,
+    session,
+    'guardrail_block',
+    guardrailEventData(violation, describeAction(call.tool, call.input), eventType(call)),
+  );
+  storage.insertGuardrailViolation(session.hawkeyeSessionId, eventId, violation);
 }
 
 export interface Recorded {
