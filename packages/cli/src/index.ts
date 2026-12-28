@@ -52,7 +52,6 @@ Commands:
   sessions          list sessions
   shield            run supply-chain and firewall checks
   stats             show statistics
-  swarm             coordinate multi-agent work
 
 Run hawkeye <command> --help for command-specific options.`);
 }

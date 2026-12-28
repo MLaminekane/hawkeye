@@ -25,7 +25,6 @@ export const COMMANDS: SlashCommand[] = [
   { name: 'memory', desc: 'Memory diff — what an agent remembers across sessions' },
   { name: 'autocorrect', desc: 'Autonomous control — auto-correct agent behavior' },
   { name: 'ci', desc: 'Post session report to GitHub PR (Check Run + comment)' },
-  { name: 'swarm', desc: 'Multi-agent orchestration — list/show/init swarm runs' },
   { name: 'policy', desc: 'Manage security policies (init/check/show)' },
   { name: 'overnight', desc: 'Run overnight mode (guardrails + morning report)' },
   { name: 'report', desc: 'Generate morning report' },

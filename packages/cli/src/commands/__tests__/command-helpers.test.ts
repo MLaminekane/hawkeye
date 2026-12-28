@@ -112,7 +112,7 @@ describe('stats/inspect/replay short prefix resolution', () => {
   });
 });
 
-describe('daemon/swarm/serve agent invocation', () => {
+describe('daemon/serve agent invocation', () => {
   it('uses native prompt flags for known agents and positional prompts for generic commands', () => {
     expect(buildAgentInvocation('claude', 'fix it', { continueConversation: true })).toEqual({
       cmd: 'claude',

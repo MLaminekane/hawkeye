@@ -254,3 +254,5 @@ export type {
 } from './swarm/types.js';
 
 export { Logger } from './logger.js';
+
+export { Logger } from './logger.js';

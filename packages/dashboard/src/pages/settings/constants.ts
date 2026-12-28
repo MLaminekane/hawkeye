@@ -58,11 +58,6 @@ export const WEBHOOK_EVENTS = [
     label: 'Autocorrect',
     description: 'Notify when Hawkeye proposes or runs a correction.',
   },
-  {
-    value: 'swarm_complete',
-    label: 'Swarm complete',
-    description: 'Report when a swarm run finishes.',
-  },
 ] as const;
 
 export const LOCAL_MODEL_SUGGESTIONS: Record<string, string[]> = {

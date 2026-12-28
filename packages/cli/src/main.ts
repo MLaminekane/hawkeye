@@ -30,7 +30,6 @@ import { serveCommand } from './commands/serve.js';
 import { sessionsCommand } from './commands/sessions.js';
 import { statsCommand } from './commands/stats.js';
 import { shieldCommand } from './commands/shield.js';
-import { swarmCommand } from './commands/swarm.js';
 import { startInteractive } from './interactive.js';
 
 import { checkForUpdate } from './update-check.js';
@@ -73,7 +72,6 @@ program.name('hawkeye').description('The flight recorder for AI agents').version
   sessionsCommand,
   shieldCommand,
   statsCommand,
-  swarmCommand,
 ]
   .sort(compareCommands)
   .forEach((command) => program.addCommand(command));

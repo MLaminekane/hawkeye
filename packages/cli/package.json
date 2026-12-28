@@ -23,7 +23,6 @@
     "guardrails",
     "drift-detection",
     "multi-agent",
-    "swarm",
     "orchestration",
     "autocorrect",
     "memory-diff",
