@@ -53,6 +53,7 @@ export {
   type AuditEntry,
   type AuditInput,
   type AuditKind,
+  type GovernedApproval,
   type OutboxItem,
   type SessionState,
   type StopOrder,

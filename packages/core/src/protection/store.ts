@@ -32,6 +32,7 @@ export type AuditKind =
   | 'policy'
   | 'access'
   | 'mcp'
+  | 'result'
   | 'retention'
   | 'error';
 
@@ -49,6 +50,8 @@ export interface AuditInput {
   score?: number | null;
   reason?: string | null;
   signals?: Pick<Signal, 'id' | 'category' | 'score' | 'title' | 'refs' | 'evidence'>[];
+  /** Facts that do not fit elsewhere: place, resources, preview, exit code. */
+  detail?: Record<string, unknown> | null;
 }
 
 export interface AuditEntry extends Required<AuditInput> {
@@ -82,6 +85,29 @@ export interface ApprovalRequest {
   scope: ApprovalScope | null;
   decidedBy: string | null;
   decidedAt: string | null;
+  /** Only for the governor. */
+  detail: GovernedApproval | null;
+  /** People who already said yes, when two are needed. */
+  votes: { by: string; at: string }[];
+}
+
+/** What a person sees before answering, and what the answer must respect. */
+export interface GovernedApproval {
+  effect: string;
+  environment: string;
+  /** How the place was recognised: context, account, workspace… */
+  facts: Record<string, string>;
+  resources: string[];
+  /** Result of the dry run, or why there is none. */
+  preview: string;
+  /** Said by the agent or its launcher. Never verified. */
+  intent: string | null;
+  /** Number of different people who must agree. */
+  people: number;
+  /** Covers one run only, whatever the person chooses. */
+  onceOnly: boolean;
+  /** Word to type again before a dangerous approval. */
+  confirm: string | null;
 }
 
 export interface StopOrder {
@@ -164,11 +190,31 @@ CREATE TABLE IF NOT EXISTS outbox (
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
-const SCHEMA_VERSION = 1;
+/** Added in version 2. A missing `detail` is left out of the hash, so older entries still verify. */
+const COLUMNS: [table: string, column: string, type: string][] = [
+  ['audit', 'detail', 'TEXT'],
+  ['approvals', 'detail', 'TEXT'],
+  ['approvals', 'votes', 'TEXT'],
+];
+
+const SCHEMA_VERSION = 2;
+/** Order that blocks every change but lets the agents read. */
+const FREEZE = '!changes';
 const PENDING_LIFETIME = 60 * 60_000;
 const ONCE_LIFETIME = 15 * 60_000;
 
 type Row = Record<string, unknown>;
+
+function readApproval(row: Row): ApprovalRequest {
+  return {
+    ...row,
+    detail: row.detail ? (JSON.parse(row.detail as string) as unknown) : null,
+    votes: row.votes ? (JSON.parse(row.votes as string) as unknown) : [],
+  } as ApprovalRequest;
+}
+
+const stopFields = (target: string): Pick<AuditInput, 'session' | 'action'> =>
+  target === FREEZE ? { action: 'every change' } : { session: target === '*' ? null : target };
 
 export class GuardStore {
   readonly home: string;
@@ -187,6 +233,11 @@ export class GuardStore {
       this.db
         .transaction(() => {
           this.db.exec(SCHEMA);
+          for (const [table, column, type] of COLUMNS) {
+            const known = this.db.pragma(`table_info(${table})`) as { name: string }[];
+            if (!known.some((c) => c.name === column))
+              this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+          }
           this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
         })
         .immediate();
@@ -217,6 +268,7 @@ export class GuardStore {
 
   private chain(previous: string, row: Row): string {
     const { hash: _hash, ...content } = row;
+    if (content.detail === null) delete content.detail;
     return createHmac('sha256', this.key())
       .update(previous)
       .update(JSON.stringify(Object.entries(content).sort(([a], [b]) => (a < b ? -1 : 1))))
@@ -247,12 +299,14 @@ export class GuardStore {
           score: input.score ?? null,
           reason: input.reason ? redact(input.reason).slice(0, 1000) : null,
           signals: JSON.stringify(redactDeep(input.signals ?? [])),
+          detail: input.detail ? JSON.stringify(redactDeep(input.detail)) : null,
         };
         row.hash = this.chain(last.hash, row);
         this.db
           .prepare(
-            `INSERT INTO audit VALUES (@seq, @time, @kind, @actor, @project, @session, @agent, @tool,
-             @action, @decision, @score, @reason, @signals, @hash)`,
+            `INSERT INTO audit (seq, time, kind, actor, project, session, agent, tool, action, decision,
+             score, reason, signals, detail, hash) VALUES (@seq, @time, @kind, @actor, @project, @session,
+             @agent, @tool, @action, @decision, @score, @reason, @signals, @detail, @hash)`,
           )
           .run(row);
         this.writeHead(row.seq as number, row.hash as string);
@@ -351,7 +405,12 @@ export class GuardStore {
       )
       .all(...values, Math.min(filter.limit ?? 100, 10_000)) as Row[];
     return rows.map(
-      (row) => ({ ...row, signals: JSON.parse(row.signals as string) as unknown }) as AuditEntry,
+      (row) =>
+        ({
+          ...row,
+          signals: JSON.parse(row.signals as string) as unknown,
+          detail: row.detail ? (JSON.parse(row.detail as string) as unknown) : null,
+        }) as AuditEntry,
     );
   }
 
@@ -470,8 +529,8 @@ export class GuardStore {
   requestApproval(
     request: Omit<
       ApprovalRequest,
-      'id' | 'created' | 'status' | 'scope' | 'decidedBy' | 'decidedAt'
-    >,
+      'id' | 'created' | 'status' | 'scope' | 'decidedBy' | 'decidedAt' | 'detail' | 'votes'
+    > & { detail?: GovernedApproval },
   ): string {
     const known = this.db
       .prepare(
@@ -482,13 +541,14 @@ export class GuardStore {
     const id = randomUUID().slice(0, 8);
     this.db
       .prepare(
-        `INSERT INTO approvals (id, fingerprint, project, session, agent, tool, action, reason, score, created, status)
-         VALUES (@id, @fingerprint, @project, @session, @agent, @tool, @action, @reason, @score, @created, 'pending')`,
+        `INSERT INTO approvals (id, fingerprint, project, session, agent, tool, action, reason, score, created, status, detail)
+         VALUES (@id, @fingerprint, @project, @session, @agent, @tool, @action, @reason, @score, @created, 'pending', @detail)`,
       )
       .run({
         ...request,
         action: redact(request.action).slice(0, 2000),
         reason: redact(request.reason).slice(0, 1000),
+        detail: request.detail ? JSON.stringify(redactDeep(request.detail)) : null,
         id,
         created: new Date().toISOString(),
       });
@@ -500,18 +560,75 @@ export class GuardStore {
     const rows = this.db
       .prepare(
         `SELECT id, fingerprint, project, session, agent, tool, action, reason, score, created,
-                status, scope, decided_by AS decidedBy, decided_at AS decidedAt
+                status, scope, decided_by AS decidedBy, decided_at AS decidedAt, detail, votes
          FROM approvals
          WHERE (@status IS NULL OR status = @status) AND (status != 'pending' OR created >= @since)
          ORDER BY created DESC LIMIT @limit`,
       )
-      .all({ status: status ?? null, since, limit });
-    return rows as ApprovalRequest[];
+      .all({ status: status ?? null, since, limit }) as Row[];
+    return rows.map(readApproval);
   }
 
+  approval(id: string): ApprovalRequest | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, fingerprint, project, session, agent, tool, action, reason, score, created,
+                status, scope, decided_by AS decidedBy, decided_at AS decidedAt, detail, votes
+         FROM approvals WHERE id = ?`,
+      )
+      .get(id) as Row | undefined;
+    return row ? readApproval(row) : null;
+  }
+
+  /** Last time a person refused this exact action, in milliseconds. */
+  refusedAt(key: string): number | null {
+    const row = this.db
+      .prepare(
+        `SELECT MAX(decided_at) AS at FROM approvals WHERE fingerprint = ? AND status = 'refused'`,
+      )
+      .get(key) as { at: string | null };
+    return row.at ? Date.parse(row.at) : null;
+  }
+
+  /**
+   * Records the answer of a person. When two people are needed, the first yes is only a vote: the
+   * request stays pending until somebody else agrees.
+   */
   decide(id: string, approve: boolean, scope: ApprovalScope, by: string): ApprovalRequest | null {
+    return this.db.transaction(() => this.answer(id, approve, scope, by)).immediate();
+  }
+
+  private answer(
+    id: string,
+    approve: boolean,
+    wanted: ApprovalScope,
+    by: string,
+  ): ApprovalRequest | null {
     const request = this.approvals('pending').find((r) => r.id === id);
     if (!request) return null;
+    const scope = request.detail?.onceOnly ? 'once' : wanted;
+    if (approve && (request.detail?.people ?? 1) > 1) {
+      const votes = request.votes.some((v) => v.by === by)
+        ? request.votes
+        : [...request.votes, { by, at: new Date().toISOString() }];
+      this.db.prepare('UPDATE approvals SET votes = ? WHERE id = ?').run(JSON.stringify(votes), id);
+      if (votes.length < request.detail!.people) {
+        if (votes.length > request.votes.length)
+          this.append({
+            kind: 'approval',
+            actor: by,
+            project: request.project,
+            session: request.session,
+            agent: request.agent,
+            tool: request.tool,
+            action: request.action,
+            reason: `Agreed, ${votes.length} of ${request.detail!.people} people`,
+            detail: { approval: id },
+          });
+        return { ...request, votes };
+      }
+      by = votes.map((v) => v.by).join(' and ');
+    }
     this.db
       .prepare(
         `UPDATE approvals SET status = ?, scope = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'`,
@@ -533,12 +650,13 @@ export class GuardStore {
       action: request.action,
       decision: approve ? 'allow' : 'deny',
       reason: approve ? `Approved (${scope})` : 'Refused',
+      ...(request.detail ? { detail: { approval: id } } : {}),
     });
     return { ...request, status: approve ? 'approved' : 'refused' };
   }
 
   /** Looks for a valid approval of this exact action, and uses it up when it covers one run. */
-  consumeApproval(key: string, session: string): ApprovalScope | null {
+  consumeApproval(key: string, session: string, lifetime = ONCE_LIFETIME): ApprovalScope | null {
     return this.db
       .transaction(() => {
         const row = this.db
@@ -548,7 +666,7 @@ export class GuardStore {
                OR (scope = 'once' AND session = @session AND decided_at >= @since))
              ORDER BY CASE scope WHEN 'always' THEN 0 WHEN 'session' THEN 1 ELSE 2 END LIMIT 1`,
           )
-          .get({ key, session, since: new Date(Date.now() - ONCE_LIFETIME).toISOString() }) as
+          .get({ key, session, since: new Date(Date.now() - lifetime).toISOString() }) as
           { id: string; scope: ApprovalScope } | undefined;
         if (!row) return null;
         if (row.scope === 'once')
@@ -579,19 +697,39 @@ export class GuardStore {
          ON CONFLICT(target) DO UPDATE SET reason = excluded.reason, actor = excluded.actor, time = excluded.time`,
       )
       .run(target, reason, by, new Date().toISOString());
-    this.append({ kind: 'stop', actor: by, session: target === '*' ? null : target, reason });
+    this.append({ kind: 'stop', actor: by, ...stopFields(target), reason });
   }
 
   resume(target: string, by: string): boolean {
     const done = this.db.prepare('DELETE FROM stops WHERE target = ?').run(target).changes > 0;
-    if (done) this.append({ kind: 'resume', actor: by, session: target === '*' ? null : target });
+    if (done) this.append({ kind: 'resume', actor: by, ...stopFields(target) });
     return done;
   }
 
   stops(): StopOrder[] {
     return this.db
-      .prepare('SELECT target, reason, actor AS by, time FROM stops ORDER BY time DESC')
-      .all() as StopOrder[];
+      .prepare(
+        'SELECT target, reason, actor AS by, time FROM stops WHERE target != ? ORDER BY time DESC',
+      )
+      .all(FREEZE) as StopOrder[];
+  }
+
+  // ── Freeze: agents can look, not change ──
+
+  freeze(reason: string, by: string): void {
+    this.stop(FREEZE, reason, by);
+  }
+
+  unfreeze(by: string): boolean {
+    return this.resume(FREEZE, by);
+  }
+
+  frozen(): StopOrder | null {
+    return (
+      (this.db
+        .prepare('SELECT target, reason, actor AS by, time FROM stops WHERE target = ?')
+        .get(FREEZE) as StopOrder | undefined) ?? null
+    );
   }
 
   stopped(session: string): StopOrder | null {
@@ -718,6 +856,34 @@ export class GuardStore {
     return this.db
       .prepare('SELECT COUNT(*) AS waiting, COALESCE(SUM(attempts > 0), 0) AS failing FROM outbox')
       .get() as { waiting: number; failing: number };
+  }
+
+  // ── Values an agent must not change ──
+
+  /** Stores a value with a keyed hash, so that a change made behind our back is noticed. */
+  seal(key: string, value: string): void {
+    this.set(key, JSON.stringify({ value, seal: this.sealOf(key, value) }));
+  }
+
+  /** `null` when it was never stored. Throws when it was changed. */
+  unseal(key: string): string | null {
+    const raw = this.get(key);
+    if (raw === null) return null;
+    let stored: { value?: unknown; seal?: unknown } = {};
+    try {
+      stored = JSON.parse(raw) as typeof stored;
+    } catch {
+      // Reported below.
+    }
+    if (typeof stored.value !== 'string' || stored.seal !== this.sealOf(key, stored.value))
+      throw new Error(`${key} was changed outside Hawkeye`);
+    return stored.value;
+  }
+
+  private sealOf(key: string, value: string): string {
+    return createHmac('sha256', this.key())
+      .update(JSON.stringify([key, value]))
+      .digest('hex');
   }
 
   // ── Small values ──
