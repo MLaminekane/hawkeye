@@ -1,7 +1,7 @@
 {
   "name": "@mklamine/hawkeye-core",
   "version": "0.2.1",
-  "description": "Core SDK for Hawkeye — recording, interception, drift detection, guardrails, memory diff, and autocorrect",
+  "description": "Core SDK for Hawkeye — recording, interception, drift detection, and guardrails",
   "license": "MIT",
   "repository": {
     "type": "git",

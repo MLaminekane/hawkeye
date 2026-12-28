@@ -12,7 +12,7 @@
  */
 
 import { Command } from 'commander';
-import { join, extname } from 'node:path';
+import { join } from 'node:path';
 import { execSync } from 'node:child_process';
 import {
   existsSync,
@@ -51,17 +51,10 @@ import type {
   DriftFlag,
   AutocorrectConfig,
   AutocorrectContext,
-  CorrectionRecord,
   VulnSeverity,
 } from '@mklamine/hawkeye-core';
 import { getDeveloperName } from '../config.js';
-import {
-  analyzeImpact,
-  formatImpactPreview,
-  shouldBlockAction,
-  shouldWarnAction,
-} from '../impact.js';
-import type { ImpactPreview } from '../impact.js';
+import { analyzeImpact, formatImpactPreview } from '../impact.js';
 import { loadPolicy, policyToGuardrailConfig } from '../policy.js';
 
 // ── Cost estimation ──

@@ -50,16 +50,6 @@ export interface IncidentRow {
   snapshot: string;
 }
 
-export interface CorrectionRow {
-  id: string;
-  session_id: string;
-  timestamp: string;
-  trigger: string;
-  assessment: string;
-  corrections: string;
-  dry_run: number;
-}
-
 /**
  * Hook sessions bill an LLM response on its `llm_call` event only, so that summing
  * events gives the real total. The tool event keeps its share as `attributedCostUsd`.
@@ -899,52 +889,6 @@ export class Storage {
             timestamp: string;
             data: string;
           }>);
-      return { ok: true, value: rows };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  // ─── Corrections ───
-
-  insertCorrection(correction: CorrectionRow): Result<string> {
-    try {
-      this.db
-        .prepare(
-          `INSERT INTO corrections (id, session_id, timestamp, trigger, assessment, corrections, dry_run)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          correction.id,
-          correction.session_id,
-          correction.timestamp,
-          correction.trigger,
-          correction.assessment,
-          correction.corrections,
-          correction.dry_run,
-        );
-      return { ok: true, value: correction.id };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  getCorrections(sessionId: string): Result<CorrectionRow[]> {
-    try {
-      const rows = this.db
-        .prepare('SELECT * FROM corrections WHERE session_id = ? ORDER BY timestamp DESC')
-        .all(sessionId) as CorrectionRow[];
-      return { ok: true, value: rows };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  getAllCorrections(limit = 50): Result<CorrectionRow[]> {
-    try {
-      const rows = this.db
-        .prepare('SELECT * FROM corrections ORDER BY timestamp DESC LIMIT ?')
-        .all(limit) as CorrectionRow[];
       return { ok: true, value: rows };
     } catch (e) {
       return { ok: false, error: e as Error };
