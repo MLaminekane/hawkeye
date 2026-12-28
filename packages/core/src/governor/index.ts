@@ -35,6 +35,7 @@ export {
   type PassportRights,
   type SignedPassport,
 } from './passport.js';
+export { summarize, writeReport, type PeriodSummary } from './report.js';
 export { stable } from './stable.js';
 export {
   DEFAULT_GOVERNOR_POLICY,

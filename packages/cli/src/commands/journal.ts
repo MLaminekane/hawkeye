@@ -5,9 +5,16 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import chalk from 'chalk';
 import { Command } from 'commander';
-import { publicKeyText, verifyJournal, writeJournal } from '@mklamine/hawkeye-core/governor';
+import {
+  publicKeyText,
+  summarize,
+  verifyJournal,
+  writeJournal,
+  writeReport,
+} from '@mklamine/hawkeye-core/governor';
 import type { AuditEntry, GuardStore } from '@mklamine/hawkeye-core/protection';
 import { machineKey } from '../governor/machine-key.js';
+import { activePolicy } from '../governor/policy-store.js';
 import { printable } from './control.js';
 import { withGuardStore } from './governor.js';
 
@@ -155,6 +162,37 @@ export const journalCommand = new Command('journal')
               ? chalk.green(`\n  Log intact, ${check.entries} entries.`)
               : chalk.red(`\n  The log was altered: ${check.problem}`),
           );
+        }),
+      ),
+  )
+  .addCommand(
+    new Command('report')
+      .description('sum up a period for somebody who does not read logs')
+      .option('--days <n>', 'length of the period', '7')
+      .option('-o, --output <file>', 'write a Markdown file')
+      .option('--json', 'print the numbers')
+      .action(({ days, output, json }: { days: string; output?: string; json?: boolean }) =>
+        withGuardStore((store) => {
+          const length = Number(days) * 24 * 60 * 60_000;
+          if (!(length > 0)) throw new Error('--days must be more than 0');
+          const to = new Date();
+          const from = new Date(to.getTime() - length);
+          const earlier = new Date(from.getTime() - length);
+          const now = summarize(select(store, { since: from.toISOString() }));
+          if (json) return console.log(JSON.stringify(now, null, 2));
+          const text = writeReport({
+            from: from.toISOString(),
+            to: to.toISOString(),
+            now,
+            before: summarize(
+              select(store, { since: earlier.toISOString(), until: from.toISOString() }),
+            ),
+            problem: store.verify().problem,
+            enforced: activePolicy(store).policy.mode === 'enforce',
+          });
+          if (!output) return process.stdout.write(text);
+          writeFileSync(output, text);
+          console.log(`  ${output} written`);
         }),
       ),
   )

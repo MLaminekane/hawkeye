@@ -220,7 +220,7 @@ function exchangeRequests(
         tool: ask.tool,
         action: ask.action,
         reason: ask.reason,
-        approval: asked,
+        approvalId: asked,
       });
       continue;
     }
