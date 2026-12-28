@@ -39,7 +39,6 @@ export type {
   EventHandler,
   DriftAlertHandler,
   GuardrailViolationHandler,
-  ReviewGateHandler,
 } from './recorder.js';
 
 export { createTerminalInterceptor } from './interceptors/terminal.js';
@@ -78,37 +77,10 @@ export { buildDriftPrompt, parseDriftResponse } from './drift/prompts.js';
 export type { DriftLlmResponse } from './drift/prompts.js';
 
 export { createGuardrailEnforcer } from './guardrails/enforcer.js';
+export { guardrailEventData } from './guardrails/event-data.js';
+export type { GuardrailViolation } from './guardrails/rules.js';
+export * from './protection/index.js';
 export type { GuardrailEnforcer, ViolationCallback } from './guardrails/enforcer.js';
-
-export type {
-  GuardrailRuleConfig,
-  GuardrailViolation,
-  FileProtectRule,
-  CommandBlockRule,
-  CostLimitRule,
-  TokenLimitRule,
-  DirectoryScopeRule,
-  NetworkLockRule,
-  ReviewGateRule,
-  PiiFilterRule,
-  PromptShieldRule,
-  SupplyChainAuditRule,
-  EgressMonitorRule,
-} from './guardrails/rules.js';
-
-export { scanContent } from './guardrails/content-scanner.js';
-export type { PiiMatch, ContentScanResult } from './guardrails/content-scanner.js';
-
-export { detectPackageManager, isInstallCommand, runAudit } from './guardrails/supply-chain.js';
-export type { AuditResult, AuditVulnerability, VulnSeverity } from './guardrails/supply-chain.js';
-
-export {
-  scanEgressConnections,
-  analyzeEgress,
-  getChildPids,
-  postCommandEgressScan,
-} from './guardrails/egress-monitor.js';
-export type { EgressConnection, EgressScanResult } from './guardrails/egress-monitor.js';
 
 export {
   loadIocDatabase,
@@ -129,17 +101,6 @@ export type { IocDatabase, IocPackage, IocDomain, IocHash, IocMatch } from './gu
 
 export { scanPackages, parseInstallCommand } from './guardrails/package-scanner.js';
 export type { PackageScanResult, ScanTarget } from './guardrails/package-scanner.js';
-
-export {
-  detectExfiltration,
-  scanDiffContent,
-  checkGitPushContent,
-  scanToolOutput,
-  EXFILTRATION_PATTERNS,
-  SECRET_PATTERNS,
-  SUSPICIOUS_CODE_PATTERNS,
-} from './guardrails/agent-firewall.js';
-export type { ExfiltrationPattern, SecretPattern } from './guardrails/agent-firewall.js';
 
 export {
   createLlmProvider,

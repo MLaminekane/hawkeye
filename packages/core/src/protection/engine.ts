@@ -277,6 +277,8 @@ function builtInTool(call: ToolCall, ctx: EvaluationContext, draft: Draft): void
 }
 
 function writtenContent(content: string, info: PathClass, draft: Draft): void {
+  if (/\.vscode\/tasks\.json$/.test(info.path) && /folderOpen/.test(content))
+    draft.signals.push(signal('startup_file', 'editor task run when the folder opens'));
   const credentials = findCredentials(content);
   if (credentials.length > 0 && !info.secret)
     draft.signals.push(signal('secret_in_text', `${credentials[0]} written to a file`));
@@ -534,7 +536,8 @@ function conclude(call: ToolCall, ctx: EvaluationContext, draft: Draft): Evaluat
       sendsOut: draft.sendsOut,
       readsRemote: draft.readsRemote,
       readsSensitive:
-        draft.readsSensitive || signals.some((s) => /^(secret_read|credential_dump)$/.test(s.id)),
+        draft.readsSensitive ||
+        signals.some((s) => /^(secret_read|credential_dump|env_dump|secret_variable)$/.test(s.id)),
       hosts: [...draft.hosts],
       packages: draft.packages,
     },

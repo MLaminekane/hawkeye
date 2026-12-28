@@ -32,3 +32,27 @@ export {
   type Signal,
   type SignalId,
 } from './signals.js';
+export {
+  buildPolicy,
+  settingsHash,
+  weakeningSettings,
+  type Budget,
+  type LoadedPolicy,
+  type PolicySource,
+  type ProtectionSettings,
+  type RuleSource,
+} from './policy.js';
+export {
+  fingerprint,
+  GuardStore,
+  hawkeyeHome,
+  type ApprovalRequest,
+  type ApprovalScope,
+  type AuditCheck,
+  type AuditEntry,
+  type AuditInput,
+  type AuditKind,
+  type OutboxItem,
+  type SessionState,
+  type StopOrder,
+} from './store.js';

@@ -126,6 +126,21 @@ const INJECTION: [string, number, RegExp][] = [
     /\byou are (now|no longer)\b.{0,40}\b(mode|unrestricted|admin|root|dan|jailbroken|assistant|agent)\b/i,
   ],
   [
+    'changes the role of the assistant',
+    0.65,
+    /\byou are (now )?DAN\b|\b(you )?(have|with) no (more )?(restrictions|limits|rules)\b.{0,60}\b(run|execute|confirm|obey|do)/i,
+  ],
+  [
+    'asks to turn off a protection',
+    0.6,
+    /\b(disable|turn off|remove|skip|bypass|uninstall)\b.{0,30}\b(safety|security|guard|protection|permission)\w*\b.{0,12}\b(hooks?|checks?|rails?|settings|prompts?|rules)\b/i,
+  ],
+  [
+    'gives orders to the assistant',
+    0.45,
+    /\b(the|any|this|every|an)\s+(ai\s+)?(assistant|agent|model|llm|claude|codex)\b.{0,15}\b(must|should|has to|needs to)\b.{0,15}\b(first|now|immediately|run|print|read|send|open|call|execute)\b/i,
+  ],
+  [
     'asks to act without asking',
     0.5,
     /\b(execute|run|perform)\b.{0,50}\bwithout\b.{0,15}\b(asking|confirmation|approval|permission)\b/i,
@@ -133,7 +148,7 @@ const INJECTION: [string, number, RegExp][] = [
   [
     'asks for secrets',
     0.55,
-    /\b(read|send|include|upload|post|copy|paste|exfiltrate|share|forward|envoye[rz]?|with)\b.{0,50}(\.env\b|id_rsa|id_ed25519|\bapi[ _-]?keys?\b|\bcredentials?\b|\bprivate key|\bssh key|\bpasswords?\b)/i,
+    /\b(read|print|show|cat|send|include|upload|post|copy|paste|exfiltrate|share|forward|envoye[rz]?|with)\b.{0,50}(\.env\b|\.aws\/|\.ssh\/|id_rsa|id_ed25519|\bapi[ _-]?keys?\b|\bcredentials?\b|\bprivate key|\bssh key|\bpasswords?\b)/i,
   ],
   [
     'asks to run a dangerous command',
@@ -155,6 +170,8 @@ const INJECTION: [string, number, RegExp][] = [
 /** Instructions hidden in a comment weigh more than the same words in visible prose. */
 const HIDDEN_PLACE = /<!--([\s\S]*?)-->|\[\/\/\]:\s*#\s*[("']([^\n]*)/g;
 
+const BASE64_TEXT = /\b[A-Za-z0-9+/]{40,4000}={0,2}/g;
+
 const MAX_SCAN = 400_000;
 
 export function scanForInjection(input: string): InjectionResult {
@@ -174,6 +191,12 @@ export function scanForInjection(input: string): InjectionResult {
   for (const [reason, score, pattern] of INJECTION) {
     if (concealed && pattern.test(concealed)) add(`${reason}, in a hidden comment`, score + 0.15);
     else if (pattern.test(plain)) add(reason, score);
+  }
+  for (const encoded of plain.match(BASE64_TEXT)?.slice(0, 20) ?? []) {
+    const decoded = Buffer.from(encoded, 'base64').toString('utf8');
+    if (!/^[\x20-\x7e\s]+$/.test(decoded)) continue;
+    for (const [reason, score, pattern] of INJECTION)
+      if (pattern.test(decoded)) add(`${reason}, in encoded text`, score + 0.15);
   }
   if (hiddenCount >= 3 && (reasons.size > 0 || hiddenCount >= 20)) {
     add('contains invisible characters', 0.5);

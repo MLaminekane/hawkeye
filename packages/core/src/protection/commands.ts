@@ -302,6 +302,20 @@ class Analysis {
       const info = this.locate({ ...word, text: file }, command);
       if (!info) continue;
       const isLast = word === plain.at(-1) && plain.length > 1;
+      const copiesTemplate =
+        name === 'cp' && isLast && /\.(example|sample|template|dist)$/.test(plain[0]!.text);
+      if (copiesTemplate && info.secret && info.inProject) continue;
+      const wipes =
+        name === 'truncate' ||
+        (name === 'mv' && !isLast) ||
+        (name === 'rsync' && isLast && has(command, /^--delete/));
+      if (wipes && !word.dynamic) {
+        const parent = word.glob ? info.path.replace(/\/[^/]*$/, '') || '/' : info.path;
+        if (isCritical(parent, this.ctx) && parent !== this.ctx.project) {
+          this.add('delete_critical', shorten(parent, this.ctx));
+          continue;
+        }
+      }
       if (writesAll || (writesLast && isLast)) this.touch(info, 'write');
       else this.touch(info, name === 'mv' ? 'delete' : 'read');
       if (word.glob && !info.secret) {
@@ -320,6 +334,9 @@ class Analysis {
       if (command.openArgs && recursive && plainArgs(command).length === 0)
         this.add('delete_unknown', label(command));
       for (const word of plainArgs(command)) this.deletes(word, command, recursive);
+    }
+    if (name === 'tar' && has(command, /^--remove-files$/)) {
+      for (const word of plainArgs(command).slice(1)) this.deletes(word, command, true);
     }
     if (name === 'find') {
       const firstTest = command.args.findIndex((a) => /^[-(!]/.test(a.text));
@@ -452,6 +469,21 @@ class Analysis {
       rest.some((a) => a === '.' || a === '--')
     )
       this.add('discards_work', label(command), 0.25);
+    if (/^(checkout|restore|rm|mv)$/.test(action ?? '')) {
+      for (const word of plainArgs(command)) {
+        const info = this.locate(word, command);
+        if (info && (info.guard || info.agentConfig)) this.touch(info, 'write');
+      }
+    }
+    const removes = rest.some((a) => /^(-[dD]|--delete)$/.test(a));
+    if (action === 'update-ref' && removes)
+      this.add(rest.some((a) => main.test(a)) ? 'history_rewrite' : 'history_risk', label(command));
+    if (
+      (action === 'reflog' && /^(expire|delete)$/.test(rest[0] ?? '')) ||
+      (action === 'gc' && rest.some((a) => /^--prune=(now|all)$/.test(a))) ||
+      (action === 'branch' && removes && rest.some((a) => main.test(a)))
+    )
+      this.add('history_risk', label(command));
     if (action === 'filter-branch' || action === 'filter-repo')
       this.add('history_risk', label(command));
     if (action === 'config' && !rest.some((a) => /^--(get|list)|^-l$/.test(a))) {
@@ -464,9 +496,11 @@ class Analysis {
       )
         this.add('startup_file', `git config ${rest.join(' ')}`, 0.6);
     }
-    if (action === 'show' || action === 'cat-file' || action === 'checkout' || action === 'diff') {
-      for (const a of rest) {
-        const file = a.includes(':') ? a.slice(a.indexOf(':') + 1) : '';
+    if (/^(show|cat-file|checkout|diff|log|stash|blame|grep|archive)$/.test(action ?? '')) {
+      const separator = rest.indexOf('--');
+      for (const [i, a] of rest.entries()) {
+        const isPath = (separator >= 0 && i > separator) || action === 'blame';
+        const file = a.includes(':') ? a.slice(a.indexOf(':') + 1) : isPath ? a : '';
         if (!file) continue;
         const info = classifyPath(resolvePath(file, this.ctx.project, this.ctx.home), this.ctx);
         if (info.secret) this.add('secret_read', `${info.secret}: ${a}`);
@@ -531,6 +565,7 @@ class Analysis {
       if (/(--privileged|--pid[= ]host|docker\.sock|(-v|--volume)[= ]\/:|source=\/,)/.test(all))
         this.add('container_escape', label(command));
       if (first === 'push') this.add('public_share', label(command), 0.55);
+      if (first === 'inspect' && /\bEnv\b/.test(all)) this.add('env_dump', label(command));
     }
     if (
       /^(aws|gcloud|gsutil|az|doctl|flyctl|fly|heroku|vercel|netlify|rclone|s3cmd|mc)$/.test(name)
@@ -633,7 +668,9 @@ class Analysis {
       }
     }
     if (/^(dig|nslookup|host|ping|drill|whois)$/.test(name)) {
+      const built = args.some((a) => a.vars.length > 0 && /[\w-]+\.[a-z]{2,}$/i.test(a.text));
       if (args.some((a) => a.subs.length > 0)) this.add('dynamic_url', label(command), 0.9);
+      else if (built) this.add('dynamic_url', label(command), 0.6);
       else
         for (const a of plainArgs(command))
           if (hasEncodedPayload(a.text)) this.add('encoded_url', name);
@@ -648,6 +685,26 @@ class Analysis {
         if (command.pipedFrom.length > 0) this.add('upload_file', `ssh ${host}`, 0.75);
       }
       if (has(command, /ProxyCommand|LocalCommand/i)) this.add('unknown_code', label(command), 0.7);
+    }
+    const fed = command.pipedFrom.length > 0 || command.redirects.some((r) => r.op === '<');
+    if (name === 'openssl' && args[0]?.text === 's_client') {
+      const host = args.map((a) => hostOf(a.text)).find((h) => h && !isLocalHost(h));
+      if (host) this.hosts.add(host);
+      if (host && fed && !command.pipedFrom.every((c) => c.name === 'echo')) {
+        this.sendsOut = true;
+        this.add('upload_file', `openssl ${host}`);
+      } else if (
+        host &&
+        command.redirects.some((r) => r.op === '<' && r.target.text !== '/dev/null')
+      ) {
+        this.sendsOut = true;
+        this.add('upload_file', `openssl ${host}`);
+      }
+    }
+    if (/^(sendmail|mail|mailx|mutt|msmtp|swaks)$/.test(name) && args.length > 0) {
+      this.sendsOut = true;
+      if (fed || has(command, /^(-a|--attach)/)) this.add('upload_file', label(command), 0.75);
+      else this.add('external_post', label(command));
     }
     if (
       /^(ngrok|cloudflared|localtunnel|lt|bore)$/.test(name) &&
@@ -672,7 +729,7 @@ class Analysis {
       const data =
         /^(-d|--data(-\w+)?|--json|-F|--form(-string)?|-T|--upload-file|--post-data|--post-file|--body-(data|file)|--url-query)(?:=(.*))?$/s.exec(
           text,
-        ) ?? (name === 'curl' ? /^-([a-zA-Z]*[dFT])(.*)$/s.exec(text) : null);
+        ) ?? (name === 'curl' ? /^-([fsSLkgGijnNvqa#]*[dFT])(.*)$/s.exec(text) : null);
       if (data && !text.startsWith('--url-query')) {
         sends = true;
         const inline = text.startsWith('--') ? data[5] : data[2];
@@ -691,7 +748,24 @@ class Analysis {
         i++;
         continue;
       }
-      if (/^-X(POST|PUT|PATCH|DELETE)$/i.test(text)) sends = true;
+      if (/^-[a-zA-Z]*X(POST|PUT|PATCH|DELETE)$/i.test(text)) sends = true;
+      if (/^https?$/.test(name)) {
+        if (/^(POST|PUT|PATCH|DELETE)$/.test(text)) {
+          sends = true;
+          continue;
+        }
+        const attached = /^(?:[\w-]+(?:=|:=)?)?@(.+)$/.exec(text);
+        if (attached) {
+          sends = true;
+          file = attached[1]!;
+          continue;
+        }
+        if (host && /^[\w-]+(:?=)/.test(text)) {
+          sends = true;
+          bodies.push(word);
+          continue;
+        }
+      }
       if (
         /^(-o|--output|-O|--output-document)$/.test(text) &&
         next &&
@@ -816,7 +890,10 @@ class Analysis {
         this.add('unknown_code', 'eval of a value known only at run time');
       if (isShell && has(command, /^-[a-z]*i/) && command.redirects.some((r) => /&$/.test(r.op)))
         this.add('reverse_shell', label(command));
-      if (firstPlain) this.runsDownload(firstPlain, command);
+      const viaRun = isInterpreter && /^(run|x|exec)$/.test(firstPlain?.text ?? '');
+      const script = viaRun ? plainArgs(command)[1] : firstPlain;
+      if (script && /^https?:\/\//.test(script.text)) this.add('pipe_to_shell', label(command));
+      if (script) this.runsDownload(script, command);
     }
     if (command.name === '$dynamic')
       this.add('unknown_code', 'program name known only at run time');
@@ -889,7 +966,10 @@ class Analysis {
         for (const s of inner.signals) this.add(s.id, s.evidence, s.score);
       }
     }
-    if (deletes && /\b(home\(\)|homedir\(\)|expanduser)/.test(code))
+    if (
+      deletes &&
+      /\b(home\(\)|homedir\(\)|expanduser)|(ENV\{?|environ\[|process\.env\.)['"]?HOME/.test(code)
+    )
       this.add('delete_critical', `${command.name}: home directory`);
     if (network && [...this.hosts].length > 0) {
       const sends = /\b(post|put|patch|send|sendall|urlopen|method\s*[:=])\b/i.test(code);
@@ -897,7 +977,7 @@ class Analysis {
       else this.readsRemote = true;
       if (sends && (reads || /environ|process\.env/.test(code)))
         this.add('upload_file', `${command.name} to ${[...this.hosts][0]}`);
-      else if (/\b(exec|eval)\s*\(|new Function/.test(code))
+      else if (/\b(exec|eval)\s*\(|new Function|then\(\s*(eval|Function)\s*\)/.test(code))
         this.add('pipe_to_shell', `${command.name} runs downloaded code`);
     }
     if (
@@ -1023,6 +1103,14 @@ class Analysis {
     const all = args.join(' ');
     if (/^(pkill|killall)$/.test(name) && /hawkeye/i.test(all))
       this.add('guard_control', label(command));
+    if (name === 'kill' || name === 'xargs') {
+      const lookups = [...command.args.flatMap((a) => a.subs), ...command.pipedFrom];
+      if (
+        lookups.some((c) => /hawkeye/i.test(texts(c.args).join(' '))) &&
+        (name === 'kill' || /\bkill\b/.test(all))
+      )
+        this.add('guard_control', 'stops the Hawkeye process');
+    }
     if (
       /^(launchctl|systemctl|service|schtasks)$/.test(name) &&
       /hawkeye/i.test(all) &&

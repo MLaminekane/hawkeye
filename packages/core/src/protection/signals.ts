@@ -1,5 +1,7 @@
 /** Catalogue of what the engine can notice. Every decision is explained with these entries. */
 
+import { redact } from './content.js';
+
 export type Decision = 'allow' | 'ask' | 'deny';
 
 export type Category =
@@ -163,13 +165,14 @@ export interface Signal extends SignalInfo {
 
 export function signal(id: SignalId, evidence: string, score?: number): Signal {
   const [category, base, title, refs] = CATALOGUE[id];
+  const shown = redact(evidence);
   return {
     id,
     category,
     title,
     refs: [...refs],
     score: score ?? base,
-    evidence: evidence.length > 160 ? `${evidence.slice(0, 157)}…` : evidence,
+    evidence: shown.length > 160 ? `${shown.slice(0, 157)}…` : shown,
   };
 }
 

@@ -573,10 +573,25 @@ function literalOutput(commands: ShellCommand[]): string | null {
     .join(' ');
 }
 
+const MAX_EXPANSIONS = 256;
+
 function expandBraces(text: string): string[] {
-  const match = /^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/s.exec(text);
-  if (!match) return [text];
-  return match[2]!.split(',').flatMap((part) => expandBraces(`${match[1]}${part}${match[3]}`));
+  let words = [text];
+  for (;;) {
+    const next: string[] = [];
+    let changed = false;
+    for (const word of words) {
+      const match = /^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/s.exec(word);
+      if (!match) next.push(word);
+      else {
+        changed = true;
+        for (const part of match[2]!.split(',')) next.push(`${match[1]}${part}${match[3]}`);
+      }
+      if (next.length > MAX_EXPANSIONS) throw new TooComplex('too many expansions');
+    }
+    if (!changed) return words;
+    words = next;
+  }
 }
 
 /** Options that take a value, per wrapper. */

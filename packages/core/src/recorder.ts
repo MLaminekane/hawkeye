@@ -13,7 +13,9 @@ import {
 } from './interceptors/network.js';
 import { createDriftEngine, type DriftEngine, type DriftCheckResult } from './drift/engine.js';
 import { createGuardrailEnforcer, type GuardrailEnforcer } from './guardrails/enforcer.js';
-import type { GuardrailRuleConfig, GuardrailViolation } from './guardrails/rules.js';
+import { guardrailEventData } from './guardrails/event-data.js';
+import type { LoadedPolicy, RuleSource } from './protection/policy.js';
+import type { GuardrailViolation } from './guardrails/rules.js';
 import { Logger } from './logger.js';
 import type { SessionRow, EventRow } from './storage/sqlite.js';
 import type {
@@ -44,17 +46,14 @@ export interface RecorderOptions {
   drift?: DriftConfig;
   guardrails?: {
     enabled: boolean;
-    rules: GuardrailRuleConfig[];
+    /** Rules of the project, or a policy already built from every source. */
+    rules: RuleSource[] | LoadedPolicy;
   };
 }
 
 export type EventHandler = (event: TraceEvent) => void;
 export type DriftAlertHandler = (result: DriftCheckResult) => void;
 export type GuardrailViolationHandler = (violation: GuardrailViolation) => void;
-export type ReviewGateHandler = (
-  violation: GuardrailViolation,
-  event: TraceEvent,
-) => Promise<'approve' | 'deny' | 'skip'>;
 
 export interface Recorder {
   readonly sessionId: string;
@@ -69,7 +68,6 @@ export interface Recorder {
   onEvent(handler: EventHandler): () => void;
   onDriftAlert(handler: DriftAlertHandler): void;
   onGuardrailViolation(handler: GuardrailViolationHandler): void;
-  onReviewGate(handler: ReviewGateHandler): void;
   getSession(id: string): Result<SessionRow | null>;
   getEvents(sessionId: string, options?: { type?: EventType; limit?: number }): Result<EventRow[]>;
   getSessions(options?: { limit?: number; status?: string }): Result<SessionRow[]>;
@@ -154,8 +152,8 @@ export function createRecorder(options: RecorderOptions): Recorder {
   const eventHandlers: EventHandler[] = [];
   const driftAlertHandlers: DriftAlertHandler[] = [];
   const guardrailViolationHandlers: GuardrailViolationHandler[] = [];
-  let reviewGateHandler: ReviewGateHandler | null = null;
-  const reviewGateAllowlist: Set<string> = new Set();
+  /** Limits are reported once per session, not after every event. */
+  const reportedLimits = new Set<string>();
 
   function recordEvent(
     type: TraceEvent['type'],
@@ -191,120 +189,15 @@ export function createRecorder(options: RecorderOptions): Recorder {
       session.totalTokens = totalTokens;
     }
 
-    // Guardrails check (synchronous, before persisting)
-    if (guardrailEnforcer) {
-      const violations = guardrailEnforcer.evaluate(event);
-      for (const v of violations) {
-        if (v.actionTaken === 'pending_review') {
-          // Check if this pattern is already in the session-level allowlist
-          if (v.matchedPattern && reviewGateAllowlist.has(v.matchedPattern)) {
-            logger.info(`Review gate auto-approved (allowlisted): ${v.matchedPattern}`);
-            continue;
-          }
-
-          // Persist violation as pending_review
-          storage.insertGuardrailViolation(sessionId, event.id, v);
-
-          for (const handler of guardrailViolationHandlers) {
-            handler(v);
-          }
-
-          // If a review gate handler is registered, trigger async approval
-          if (reviewGateHandler) {
-            const handler = reviewGateHandler;
-            handler(v, event)
-              .then((decision) => {
-                if (decision === 'approve') {
-                  // Add pattern to session-level allowlist for future events
-                  if (v.matchedPattern) {
-                    reviewGateAllowlist.add(v.matchedPattern);
-                  }
-                  logger.info(`Review gate approved: ${v.description}`);
-                } else if (decision === 'deny') {
-                  // Mark the event as blocked retroactively
-                  logger.warn(`Review gate denied: ${v.description}`);
-                  // Insert a guardrail_trigger event to record the denial
-                  const denySeq = storage.getNextSequence(sessionId);
-                  storage.insertEvent({
-                    id: uuid(),
-                    sessionId,
-                    timestamp: new Date(),
-                    sequence: denySeq,
-                    type: 'guardrail_trigger',
-                    data: {
-                      ruleName: v.ruleName,
-                      severity: v.severity,
-                      description: v.description,
-                      blockedAction: type,
-                      originalType: type,
-                    } as unknown as TraceEvent['data'],
-                    durationMs: 0,
-                    costUsd: 0,
-                  });
-                } else {
-                  // 'skip' — allow just this once, no allowlist addition
-                  logger.info(`Review gate skipped (one-time allow): ${v.description}`);
-                }
-              })
-              .catch((err) => {
-                logger.error(`Review gate handler error: ${String(err)}`);
-              });
-          } else {
-            // No handler registered — treat as blocked (safe default)
-            logger.warn(`Event blocked by review gate (no handler): ${v.description}`);
-            event.type = 'guardrail_trigger';
-            event.data = {
-              ...(event.data as unknown as Record<string, unknown>),
-              ruleName: v.ruleName,
-              severity: v.severity,
-              description: v.description,
-              blockedAction: type,
-              originalType: type,
-            } as typeof event.data;
-          }
-          continue;
-        }
-
-        // Persist violation
-        storage.insertGuardrailViolation(sessionId, event.id, v);
-
-        for (const handler of guardrailViolationHandlers) {
-          handler(v);
-        }
-
-        if (v.actionTaken === 'blocked') {
-          logger.warn(`Event blocked by guardrail: ${v.description}`);
-          event.type = 'guardrail_trigger';
-          // Enrich data with violation details for dashboard display
-          event.data = {
-            ...(event.data as unknown as Record<string, unknown>),
-            ruleName: v.ruleName,
-            severity: v.severity,
-            description: v.description,
-            blockedAction: type,
-            originalType: type,
-          } as typeof event.data;
-        }
-      }
-
-      // Cost limit check
-      const costViolation = guardrailEnforcer.checkCostLimit(totalCostUsd, session.startedAt);
-      if (costViolation) {
-        storage.insertGuardrailViolation(sessionId, event.id, costViolation);
-        for (const handler of guardrailViolationHandlers) {
-          handler(costViolation);
-        }
-      }
-
-      // Token limit check
-      if (type === 'llm_call' && 'totalTokens' in data) {
-        const tokenViolation = guardrailEnforcer.checkTokenLimit(totalTokens);
-        if (tokenViolation) {
-          storage.insertGuardrailViolation(sessionId, event.id, tokenViolation);
-          for (const handler of guardrailViolationHandlers) {
-            handler(tokenViolation);
-          }
-        }
+    // The event already happened: findings are stored next to it, the event stays as it is.
+    const violations: GuardrailViolation[] = guardrailEnforcer?.evaluate(event) ?? [];
+    if (guardrailEnforcer && costUsd > 0) {
+      const overCost = guardrailEnforcer.checkCostLimit(totalCostUsd, session.startedAt);
+      const overTokens = guardrailEnforcer.checkTokenLimit(totalTokens);
+      for (const violation of [overCost, overTokens]) {
+        if (!violation || reportedLimits.has(violation.ruleName)) continue;
+        reportedLimits.add(violation.ruleName);
+        violations.push(violation);
       }
     }
 
@@ -315,6 +208,11 @@ export function createRecorder(options: RecorderOptions): Recorder {
     }
 
     logger.debug(`Event #${sequence} [${type}] recorded`);
+
+    for (const violation of violations) {
+      storage.insertGuardrailViolation(sessionId, event.id, violation);
+      for (const handler of guardrailViolationHandlers) handler(violation);
+    }
 
     // Notify event subscribers
     for (const handler of eventHandlers) {
@@ -384,10 +282,6 @@ export function createRecorder(options: RecorderOptions): Recorder {
       guardrailViolationHandlers.push(handler);
     },
 
-    onReviewGate(handler: ReviewGateHandler): void {
-      reviewGateHandler = handler;
-    },
-
     start() {
       logger.info(`Starting session ${sessionId}`);
       logger.info(`Objective: ${options.objective}`);
@@ -427,9 +321,8 @@ export function createRecorder(options: RecorderOptions): Recorder {
       }
 
       // Initialize Guardrails
-      if (options.guardrails?.enabled && options.guardrails.rules.length > 0) {
+      if (options.guardrails?.enabled) {
         guardrailEnforcer = createGuardrailEnforcer(options.guardrails.rules, options.workingDir);
-        logger.info(`Guardrails enabled (${options.guardrails.rules.length} rules)`);
       }
 
       // Filesystem interceptor
@@ -458,21 +351,15 @@ export function createRecorder(options: RecorderOptions): Recorder {
 
       // Network interceptor (captures LLM calls and API calls)
       if (options.captureNetwork !== false) {
-        // Extract network_lock config from guardrails if present
-        let networkLockConfig: NetworkLockConfig | undefined;
-        if (options.guardrails?.enabled) {
-          const networkLockRule = options.guardrails.rules.find(
-            (r) => r.type === 'network_lock',
-          ) as import('./guardrails/rules.js').NetworkLockRule | undefined;
-          if (networkLockRule) {
-            networkLockConfig = {
+        const network = guardrailEnforcer?.loaded.policy.network;
+        const networkLockConfig: NetworkLockConfig | undefined = network
+          ? {
               enabled: true,
-              action: networkLockRule.action,
-              allowedHosts: networkLockRule.allowedHosts,
-              blockedHosts: networkLockRule.blockedHosts,
-            };
-          }
-        }
+              action: network.decision === 'warn' ? 'warn' : 'block',
+              allowedHosts: network.allowedHosts,
+              blockedHosts: network.blockedHosts,
+            }
+          : undefined;
 
         networkInterceptor = createNetworkInterceptor(
           (llmEvent: LlmEvent) => {
@@ -484,29 +371,19 @@ export function createRecorder(options: RecorderOptions): Recorder {
           {
             capturePrompts: options.capturePrompts,
             networkLockRules: networkLockConfig,
-            onNetworkBlock: (hostname: string, url: string, reason: string) => {
-              // Record a guardrail_trigger event for the blocked request
-              recordEvent('guardrail_trigger', {
+            onNetworkBlock: (_hostname: string, url: string, reason: string) => {
+              const violation: GuardrailViolation = {
                 ruleName: 'network_lock',
                 severity: 'block',
                 description: reason,
-                blockedAction: `api_call: ${url}`,
-                originalType: 'api_call',
-              } as unknown as TraceEvent['data']);
-
-              // Persist guardrail violation
-              if (guardrailEnforcer) {
-                const violation = {
-                  ruleName: 'network_lock',
-                  severity: 'block' as const,
-                  description: reason,
-                  actionTaken: 'blocked' as const,
-                };
-                storage.insertGuardrailViolation(sessionId, uuid(), violation);
-                for (const handler of guardrailViolationHandlers) {
-                  handler(violation);
-                }
-              }
+                actionTaken: 'blocked',
+              };
+              recordEvent(
+                'guardrail_block',
+                guardrailEventData(violation, url, 'api_call') as unknown as TraceEvent['data'],
+              );
+              storage.insertGuardrailViolation(sessionId, uuid(), violation);
+              for (const handler of guardrailViolationHandlers) handler(violation);
             },
           },
         );

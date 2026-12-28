@@ -37,7 +37,7 @@ const SECRET_NAMES: Rules = [
 
 /** Relative to the home directory. */
 const SECRET_HOME: Rules = [
-  [/^\.ssh\/(?!.*\.pub$|known_hosts|config$|authorized_keys$).+/, 'SSH key'],
+  [/^\.ssh(\/(?!.*\.pub$|known_hosts|config$|authorized_keys$).*)?$/, 'SSH key'],
   [/^\.aws(\/|$)/, 'AWS credentials'],
   [/^\.(gnupg|password-store|azure)(\/|$)/, 'credentials store'],
   [/^\.kube\/config/, 'Kubernetes credentials'],
