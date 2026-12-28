@@ -324,10 +324,10 @@ export function createMcpServer(storage: Storage, cwd?: string): McpServer {
       // Check cost limits from config
       const config = loadConfigSafe(workingDir);
       const costRule = config.guardrails.find(
-        (r: GuardrailRuleSetting) => r.type === 'cost_limit' && r.enabled,
+        (r) => r.type === 'cost_limit' && r.enabled,
       );
       const tokenRule = config.guardrails.find(
-        (r: GuardrailRuleSetting) => r.type === 'token_limit' && r.enabled,
+        (r) => r.type === 'token_limit' && r.enabled,
       );
 
       const costLimit = costRule?.config?.maxUsdPerSession as number | undefined;
@@ -380,7 +380,7 @@ export function createMcpServer(storage: Storage, cwd?: string): McpServer {
     },
     async ({ action_type, target }) => {
       const config = loadConfigSafe(workingDir);
-      const enabledRules = config.guardrails.filter((r: GuardrailRuleSetting) => r.enabled);
+      const enabledRules = config.guardrails.filter((r) => r.enabled);
       const violations: Array<{ rule: string; type: string; severity: string; reason: string }> =
         [];
 
@@ -960,7 +960,7 @@ function loadConfigSafe(cwd: string) {
   // Return minimal defaults
   return {
     drift: { warningThreshold: 60, criticalThreshold: 30 },
-    guardrails: [] as GuardrailRuleSetting[],
+    guardrails: [],
   };
 }
 
