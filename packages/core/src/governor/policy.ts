@@ -412,6 +412,33 @@ export function readGovernorPolicy(raw: unknown): PolicyReading {
     if (policy.admission.ignore.includes('*'))
       warnings.push('admission.ignore contains *: only the users in admission.agents are governed');
   }
+  if (top.contain !== undefined && top.contain !== null) {
+    const c = fields(top.contain, 'contain', Object.keys(policy.contain));
+    const words = (name: 'hosts' | 'unmetered' | 'write' | 'secrets'): string[] =>
+      Array.isArray(c[name]) && c[name].length === 0
+        ? []
+        : (strings(c[name], `contain.${name}`) ?? policy.contain[name]);
+    if (c.unlisted !== undefined && c.unlisted !== 'deny' && c.unlisted !== 'approve')
+      errors.push('contain.unlisted must be deny or approve');
+    policy.contain = {
+      hosts: words('hosts'),
+      unlisted: c.unlisted === 'approve' ? 'approve' : 'deny',
+      uploadMB: number(c.uploadMB, 'contain.uploadMB', policy.contain.uploadMB, 1_000_000),
+      unmetered: words('unmetered'),
+      write: words('write'),
+      secrets: words('secrets'),
+    };
+    for (const name of ['hosts', 'unmetered'] as const)
+      for (const host of policy.contain[name])
+        if (!/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?$/i.test(host))
+          errors.push(
+            `contain.${name}: "${host}" is not a host. Use example.com, *.example.com or example.com:8080`,
+          );
+    for (const name of ['write', 'secrets'] as const)
+      for (const path of policy.contain[name])
+        if (!/^(~\/|\/)[^"\\\n]+$/.test(path))
+          errors.push(`contain.${name}: "${path}" must start with / or ~/`);
+  }
   return { policy, errors, warnings };
 }
 

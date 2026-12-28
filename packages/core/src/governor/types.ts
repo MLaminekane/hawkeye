@@ -93,6 +93,21 @@ export interface GovernorPolicy {
     /** Users that are not governed: people, or a deployment system. */
     ignore: string[];
   };
+  /** Used by `hawkeye run --contain`, where the system itself limits the agent. */
+  contain: {
+    /** Hosts the agent may reach. `*.example.com`, or `example.com:8080` for another port. */
+    hosts: string[];
+    /** What happens for any other host. */
+    unlisted: 'deny' | 'approve';
+    /** Sent to one host during one run, before it is cut. */
+    uploadMB: number;
+    /** Hosts without that limit: the model receives the whole conversation at each turn. */
+    unmetered: string[];
+    /** Folders the agent may change, besides the project and the caches. */
+    write: string[];
+    /** Files and folders it may not read, besides the usual credentials. */
+    secrets: string[];
+  };
 }
 
 /** Used until a person applies a policy: watches and records, blocks nothing. */
@@ -143,4 +158,28 @@ export const DEFAULT_GOVERNOR_POLICY: GovernorPolicy = {
   changesPerHour: null,
   slack: null,
   admission: { agents: {}, ignore: [] },
+  contain: {
+    hosts: [
+      '*.anthropic.com',
+      '*.claude.ai',
+      'claude.ai',
+      'claude.com',
+      '*.claude.com',
+      'api.openai.com',
+      'chatgpt.com',
+      'auth.openai.com',
+      'registry.npmjs.org',
+      'pypi.org',
+      'files.pythonhosted.org',
+      'github.com',
+      'api.github.com',
+      'codeload.github.com',
+      '*.githubusercontent.com',
+    ],
+    unlisted: 'deny',
+    uploadMB: 20,
+    unmetered: ['api.anthropic.com', 'api.openai.com', 'chatgpt.com'],
+    write: [],
+    secrets: [],
+  },
 };

@@ -447,22 +447,39 @@ export const runCommand = new Command('run')
   .argument('<command...>', 'agent and its arguments')
   .option('--agent <name>', 'name used by the policy and the journal')
   .option('--intent <text>', 'what the agent is supposed to do, shown to the approver')
+  .option('--contain', 'macOS: let the system block credentials, other folders and other hosts')
   .passThroughOptions()
-  .action(async (words: string[], options: { agent?: string; intent?: string }) => {
-    refuseInsideAgent();
-    if (installedShims().length === 0) installShims();
-    process.env.PATH = governedPath();
-    process.env.HAWKEYE_AGENT = options.agent ?? inferAgentName(words[0]!);
-    process.env.HAWKEYE_SESSION = randomUUID();
-    if (options.intent) process.env.HAWKEYE_INTENT = options.intent;
-    console.error(chalk.dim(`  Governed: ${installedShims().join(', ')}`));
-    try {
-      process.exitCode = await perform(words[0]!, words.slice(1));
-    } catch (error) {
-      console.error(chalk.red(`  ${words[0]}: ${(error as Error).message}`));
-      process.exitCode = 127;
-    }
-  });
+  .action(
+    async (words: string[], options: { agent?: string; intent?: string; contain?: boolean }) => {
+      refuseInsideAgent();
+      if (installedShims().length === 0) installShims();
+      if (options.contain) {
+        try {
+          const { runContained } = await import('../contain/run.js');
+          process.exitCode = await runContained(words, {
+            agent: options.agent ?? inferAgentName(words[0]!),
+            ...(options.intent ? { intent: options.intent } : {}),
+            say: (text) => console.error(chalk.dim(`  ${text}`)),
+          });
+        } catch (error) {
+          console.error(chalk.red(`  ${(error as Error).message}`));
+          process.exitCode = 1;
+        }
+        return;
+      }
+      process.env.PATH = governedPath();
+      process.env.HAWKEYE_AGENT = options.agent ?? inferAgentName(words[0]!);
+      process.env.HAWKEYE_SESSION = randomUUID();
+      if (options.intent) process.env.HAWKEYE_INTENT = options.intent;
+      console.error(chalk.dim(`  Governed: ${installedShims().join(', ')}`));
+      try {
+        process.exitCode = await perform(words[0]!, words.slice(1));
+      } catch (error) {
+        console.error(chalk.red(`  ${words[0]}: ${(error as Error).message}`));
+        process.exitCode = 127;
+      }
+    },
+  );
 
 // ── freeze ──
 

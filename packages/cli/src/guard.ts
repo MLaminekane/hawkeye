@@ -726,7 +726,10 @@ function secretsInPush(request: GuardRequest, project: string): Signal[] {
     try {
       const diff = execFileSync(
         'git',
-        ['diff', '--unified=0', '--no-color', '--no-ext-diff', `${base}..HEAD`],
+        // The project chose its git settings: none of them may start a program here.
+        // prettier-ignore
+        ['-c', 'core.fsmonitor=false', 'diff', '--unified=0', '--no-color', '--no-ext-diff',
+          '--no-textconv', `${base}..HEAD`],
         {
           cwd: project,
           encoding: 'utf8',

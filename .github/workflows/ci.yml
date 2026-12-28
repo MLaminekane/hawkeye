@@ -90,3 +90,63 @@ jobs:
 
       - name: Intrusion scenarios
         run: node scripts/intrusion/run.mjs
+
+  contained:
+    # The sandbox of macOS. Everywhere else these tests are skipped.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Attacks from inside a contained session
+        run: pnpm --filter hawkeye-ai exec vitest run src/__tests__/contain.e2e.test.ts
+
+      - name: Intrusion scenarios
+        run: node scripts/intrusion/run.mjs
+
+  real-tools:
+    # A real API server, the real kubectl and the real OpenTofu, on the runner only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Download the tools and check them
+        run: |
+          mkdir -p real && cd real
+          curl -fsSLo k8s.tgz https://github.com/kubernetes-sigs/controller-tools/releases/download/envtest-v1.38.0/envtest-v1.38.0-linux-amd64.tar.gz
+          curl -fsSLo tofu.tgz https://github.com/opentofu/opentofu/releases/download/v1.13.14/tofu_1.13.14_linux_amd64.tar.gz
+          echo "ee813fab60c2e8bcfbabf09a725f7078738fcacecefb1fb2e2e5a50799631311ee17503830f502033fc345098023c7d492420332898d573667e68417073a17c9  k8s.tgz" | sha512sum -c -
+          echo "6edc1135bf241ebed97821e0e818fdc0ce4e374e1650af6591002811b3a8b09c  tofu.tgz" | sha256sum -c -
+          tar -xzf k8s.tgz && tar -xzf tofu.tgz tofu
+
+      - name: The governor in front of them
+        run: node scripts/real-tools/run.mjs
+        env:
+          KUBE_ASSETS: ${{ github.workspace }}/real/controller-tools/envtest
+          KUBECTL: ${{ github.workspace }}/real/controller-tools/envtest/kubectl
+          TOFU: ${{ github.workspace }}/real/tofu

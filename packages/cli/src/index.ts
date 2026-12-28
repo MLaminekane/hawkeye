@@ -65,6 +65,12 @@ Run hawkeye <command> --help for command-specific options.`);
 }
 
 const userArgs = process.argv.slice(2);
+if (process.env.HAWKEYE_BROKER && (userArgs[0] === 'hook-handler' || userArgs[0] === 'shim')) {
+  // In a contained session, Hawkeye itself is out of reach: ask the part that runs outside.
+  const { askBroker } = await import('./contain/client.js');
+  const hook = userArgs[0] === 'hook-handler';
+  process.exit(await askBroker(hook ? 'hook' : 'shim', userArgs.slice(1), hook ? 2 : 77));
+}
 if (userArgs[0] === 'hook-handler') {
   // Runs before every tool call: load nothing else.
   const { startHook } = await import('./hook/start.js');

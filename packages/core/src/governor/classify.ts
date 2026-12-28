@@ -204,7 +204,8 @@ function kubectl(args: string[]): Result {
   out.start(KUBE_VERBS[verb]);
 
   const dry = flag(parsed, 'dry-run') ?? (parsed.flags.get('dry-run') === true ? 'client' : '');
-  if (out.effect !== 'unknown' && /^(client|server|true)$/.test(dry)) {
+  // Even a dry run sends the credential to the server.
+  if (out.effect !== 'unknown' && !out.hints.server && /^(client|server|true)$/.test(dry)) {
     out.effect = 'read';
     out.reasons = ['dry run'];
     return out;
@@ -253,6 +254,8 @@ function kubectl(args: string[]): Result {
   }
   if (out.files.some((f) => /^https?:/.test(f)) && out.effect !== 'read')
     out.raise('unknown', 'applies a file from the network');
+  if (out.hints.server)
+    out.raise('exposure', 'sends your credential to a server named on the command line');
   if (out.hints.impersonates) out.reasons.push(`acts as ${out.hints.impersonates}`);
   return out;
 }

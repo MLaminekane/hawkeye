@@ -282,6 +282,14 @@ async function kubernetes() {
     check(run.code !== 0, 'accepted');
     server = serve();
   });
+  if (process.platform === 'darwin')
+    await test('in a contained session, the real kubectl has no credential, and the shim still works', () => {
+      const inside = (...command) => lab.person(['run', '--contain', '--', ...command]);
+      const around = inside(KUBECTL, 'get', 'namespaces');
+      check(around.code !== 0, `read without the shim: ${around.stdout}`);
+      const run = inside('kubectl', 'get', 'namespaces', '-o', 'name');
+      check(/namespace\/production/.test(run.stdout), run.stderr);
+    });
   await test('the journal is intact', () => {
     const run = lab.person(['journal', 'verify']);
     check(run.code === 0, run.stdout + run.stderr);
