@@ -1,5 +1,7 @@
 /** What the security page needs: state of the protection, decisions, approvals and stops. */
 
+import { approverNames } from '../governor/approvers.js';
+import { activePolicy } from '../governor/policy-store.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
@@ -73,6 +75,7 @@ export class GuardApi {
       audit: this.verify(),
       outbox: store.outboxSize(),
       stops: store.stops(),
+      frozen: store.frozen(),
       approvals: store.approvals('pending'),
       recent: store.entries({
         since,
@@ -164,8 +167,27 @@ export class GuardApi {
       if (typeof body.approve !== 'boolean') return bad('approve must be true or false');
       if (scope !== 'once' && scope !== 'session' && scope !== 'always')
         return bad('Unknown scope');
+      const { detail } = store.approval(approval[1]!) ?? {};
+      if (detail && body.approve) {
+        const names = approverNames(store, activePolicy(store).policy);
+        if (names.length > 0 && !names.includes(who.name))
+          return bad(`${who.name} is not one of the approvers: ${names.join(', ')}`, 403);
+        if (detail.confirm && body.confirm !== detail.confirm)
+          return bad(`Type ${detail.confirm} to allow this action`);
+      }
       const done = store.decide(approval[1]!, body.approve, scope as ApprovalScope, who.name);
       return done ? ok({ ok: true }) : bad('This request was already decided or has expired', 404);
+    }
+    if (path === '/api/freeze') {
+      const reason = typeof body.reason === 'string' ? body.reason.slice(0, 300) : '';
+      store.freeze(reason || 'frozen from the dashboard', who.name);
+      return ok({ ok: true });
+    }
+    if (path === '/api/unfreeze') {
+      const names = approverNames(store, activePolicy(store).policy);
+      if (names.length > 0 && !names.includes(who.name))
+        return bad(`${who.name} is not one of the approvers: ${names.join(', ')}`, 403);
+      return store.unfreeze(who.name) ? ok({ ok: true }) : bad('Nothing is frozen', 404);
     }
     if (path === '/api/stop') {
       const target = body.target;

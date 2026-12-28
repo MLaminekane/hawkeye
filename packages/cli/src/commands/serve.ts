@@ -53,7 +53,7 @@ const SECURITY_HEADERS = {
 
 /** What an operator may do. Every other change needs an administrator. */
 const OPERATOR_ACTIONS =
-  /^\/api\/(approvals\/[0-9a-f]{8}|stop|resume|ingest|sessions\/[^/]+\/end)$/;
+  /^\/api\/(approvals\/[0-9a-f]{8}|stop|resume|freeze|unfreeze|ingest|sessions\/[^/]+\/end)$/;
 
 const isLoopback = (host: string): boolean => ['127.0.0.1', '::1', 'localhost'].includes(host);
 

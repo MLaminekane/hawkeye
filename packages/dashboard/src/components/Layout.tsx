@@ -58,7 +58,8 @@ function SignIn({ expired }: { expired: boolean }) {
 function StopBar() {
   const { data, can, run } = useProtection();
   const everything = data?.stops.find((s) => s.target === '*');
-  if (!everything) return null;
+  if (!everything)
+    return data?.frozen ? <FreezeBar by={data.frozen.by} reason={data.frozen.reason} /> : null;
   return (
     <div role="alert" className="border-b border-hawk-red/40 bg-hawk-red/15">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm text-hawk-text sm:px-6">
@@ -67,6 +68,22 @@ function StopBar() {
         </span>
         {can('operator') && (
           <Button onClick={() => void run(() => api.resume('*'))}>Let them continue</Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FreezeBar({ by, reason }: { by: string; reason: string }) {
+  const { can, run } = useProtection();
+  return (
+    <div role="alert" className="border-b border-hawk-amber/40 bg-hawk-amber/15">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm text-hawk-text sm:px-6">
+        <span>
+          <strong>Every change is frozen</strong> by {by}: {reason}. Agents can still read.
+        </span>
+        {can('operator') && (
+          <Button onClick={() => void run(() => api.unfreeze())}>Allow changes again</Button>
         )}
       </div>
     </div>
@@ -116,6 +133,14 @@ function Shell() {
           </div>
           <div className="ml-auto flex items-center gap-2">
             <ThemeButton />
+            {can('operator') && !stopped && !data?.frozen && (
+              <ConfirmButton
+                question="Refuse every change?"
+                onConfirm={() => void run(() => api.freeze())}
+              >
+                Freeze changes
+              </ConfirmButton>
+            )}
             {can('operator') && !stopped && (
               <ConfirmButton
                 question="Refuse every action?"

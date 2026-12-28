@@ -127,13 +127,47 @@ function Approvals({ list }: { list: Approval[] }) {
   );
 }
 
+/** Where the command would act and what its dry run showed. */
+function Governed({
+  detail,
+  votes,
+}: {
+  detail: NonNullable<Approval['detail']>;
+  votes: { by: string }[];
+}) {
+  const facts = Object.entries(detail.facts).map(([name, value]) => `${name} ${value}`);
+  return (
+    <div className="space-y-2 text-sm text-hawk-text">
+      <p className="break-words">
+        <span className="font-medium">
+          {detail.effect} in {detail.environment}
+        </span>
+        {facts.length > 0 && <span className="text-hawk-text2"> ({facts.join(', ')})</span>}
+      </p>
+      {detail.preview && (
+        <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words border-l-2 border-hawk-border pl-3 font-mono text-sm text-hawk-text">
+          {detail.preview}
+        </pre>
+      )}
+      <p className="text-hawk-text2">
+        {detail.intent ? `Declared intent, not verified: ${detail.intent}` : 'No declared intent.'}
+        {detail.people > 1 &&
+          ` ${detail.people} different people must agree${votes.length > 0 ? `, ${votes.map((v) => v.by).join(', ')} did` : ''}.`}
+      </p>
+    </div>
+  );
+}
+
 /** The choices to allow stay closed: reading comes before clicking. */
 function Request({ item }: { item: Approval }) {
   const { can, run } = useProtection();
   const [busy, setBusy] = useState(false);
+  const [word, setWord] = useState('');
+  const { detail } = item;
+  const confirmed = !detail?.confirm || word.trim() === detail.confirm;
   const decide = async (approve: boolean, scope?: 'once' | 'session' | 'always') => {
     setBusy(true);
-    await run(() => api.decide(item.id, approve, scope));
+    await run(() => api.decide(item.id, approve, scope, word.trim()));
     setBusy(false);
   };
   return (
@@ -155,25 +189,42 @@ function Request({ item }: { item: Approval }) {
           {item.action}
         </pre>
         <p className="text-sm text-hawk-text">{item.reason}</p>
+        {detail && <Governed detail={detail} votes={item.votes ?? []} />}
         <p className="text-xs text-hawk-text3">
           {item.agent}, {toolName(item.tool)}, risk {item.score.toFixed(2)},{' '}
           <span className="break-all font-mono">{item.project}</span>
         </p>
         {can('operator') && (
           <>
+            {detail?.confirm && (
+              <label className="block text-sm text-hawk-text">
+                Type <span className="font-mono font-medium">{detail.confirm}</span> to allow it
+                <input
+                  className="mt-1 block w-full max-w-xs rounded border border-hawk-border bg-hawk-surface px-2 py-1 font-mono text-sm text-hawk-text"
+                  value={word}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(e) => setWord(e.target.value)}
+                />
+              </label>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button look="danger" disabled={busy} onClick={() => void decide(false)}>
                 Keep it blocked
               </Button>
-              <Button disabled={busy} onClick={() => void decide(true)}>
+              <Button disabled={busy || !confirmed} onClick={() => void decide(true)}>
                 Allow once
               </Button>
-              <Button disabled={busy} onClick={() => void decide(true, 'session')}>
-                Allow for this session
-              </Button>
-              <Button disabled={busy} onClick={() => void decide(true, 'always')}>
-                Always allow in this project
-              </Button>
+              {!detail?.onceOnly && (
+                <>
+                  <Button disabled={busy} onClick={() => void decide(true, 'session')}>
+                    Allow for this session
+                  </Button>
+                  <Button disabled={busy} onClick={() => void decide(true, 'always')}>
+                    Always allow in this project
+                  </Button>
+                </>
+              )}
             </div>
             <p className="text-xs text-hawk-text2">
               It covers this exact action only. Then tell the agent to try again.

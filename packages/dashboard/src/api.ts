@@ -169,6 +169,19 @@ export interface Approval {
   reason: string;
   score: number;
   created: string;
+  /** Only for commands held by the governor. */
+  detail?: {
+    effect: string;
+    environment: string;
+    facts: Record<string, string>;
+    resources: string[];
+    preview: string;
+    intent: string | null;
+    people: number;
+    onceOnly: boolean;
+    confirm: string | null;
+  } | null;
+  votes?: { by: string; at: string }[];
 }
 
 export interface StopOrder {
@@ -214,6 +227,8 @@ export interface OverviewData {
   audit: { ok: boolean; entries: number; problem: string | null };
   outbox: { waiting: number; failing: number };
   stops: StopOrder[];
+  /** Every change is blocked, reading is not. */
+  frozen?: StopOrder | null;
   approvals: Approval[];
   recent: AuditEntry[];
   sessions: ActiveSession[];
@@ -329,8 +344,14 @@ export const api = {
     fetchJson<OverviewData>(`${API_BASE}/overview?${query({ days, scope })}`),
   audit: (filter: AuditQuery) => fetchJson<AuditEntry[]>(`${API_BASE}/audit?${query(filter)}`),
   health: () => fetchJson<HealthCheck[]>(`${API_BASE}/doctor`),
-  decide: (id: string, approve: boolean, scope: 'once' | 'session' | 'always' = 'once') =>
-    postJson<{ ok: boolean }>(`${API_BASE}/approvals/${id}`, { approve, scope }),
+  decide: (
+    id: string,
+    approve: boolean,
+    scope: 'once' | 'session' | 'always' = 'once',
+    confirm?: string,
+  ) => postJson<{ ok: boolean }>(`${API_BASE}/approvals/${id}`, { approve, scope, confirm }),
+  freeze: () => postJson<{ ok: boolean }>(`${API_BASE}/freeze`, {}),
+  unfreeze: () => postJson<{ ok: boolean }>(`${API_BASE}/unfreeze`, {}),
   stop: (target: string, reason?: string) =>
     postJson<{ ok: boolean }>(`${API_BASE}/stop`, { target, reason }),
   resume: (target: string) => postJson<{ ok: boolean }>(`${API_BASE}/resume`, { target }),

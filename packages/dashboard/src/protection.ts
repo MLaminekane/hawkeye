@@ -60,6 +60,13 @@ export function headline(data: OverviewData): Headline {
       command: 'hawkeye monitor --test-alert',
     });
 
+  if (data.frozen)
+    problems.push({
+      tone: 'warn',
+      text: `Every change is frozen by ${data.frozen.by}: ${data.frozen.reason}. Agents can still read.`,
+      command: 'hawkeye unfreeze',
+    });
+
   if (data.stops.some((s) => s.target === '*'))
     return { tone: 'bad', title: 'Everything is stopped', problems };
   if (problems.some((p) => p.tone === 'bad'))
@@ -86,6 +93,7 @@ const OUTCOMES: Record<string, { tone: Tone; label: string }> = {
   policy: { tone: 'neutral', label: 'Settings' },
   access: { tone: 'neutral', label: 'Access' },
   mcp: { tone: 'warn', label: 'MCP tool' },
+  result: { tone: 'neutral', label: 'Result' },
   retention: { tone: 'neutral', label: 'Clean-up' },
   error: { tone: 'bad', label: 'Error' },
 };
