@@ -1,33 +1,15 @@
 /** hawkeye journal: what the agents did, in a form somebody else can verify. */
 
-import {
-  createPrivateKey,
-  createPublicKey,
-  generateKeyPairSync,
-  type KeyObject,
-} from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createPublicKey } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { join } from 'node:path';
 import chalk from 'chalk';
 import { Command } from 'commander';
 import { publicKeyText, verifyJournal, writeJournal } from '@mklamine/hawkeye-core/governor';
 import type { AuditEntry, GuardStore } from '@mklamine/hawkeye-core/protection';
+import { machineKey } from '../governor/machine-key.js';
 import { printable } from './control.js';
 import { withGuardStore } from './governor.js';
-
-/** Signs the exports of this machine. Created on first use. */
-function machineKey(home: string): KeyObject {
-  const file = join(home, 'journal.key');
-  if (!existsSync(file)) {
-    const { privateKey } = generateKeyPairSync('ed25519');
-    writeFileSync(file, privateKey.export({ type: 'pkcs8', format: 'pem' }), {
-      mode: 0o600,
-      flag: 'wx',
-    });
-  }
-  return createPrivateKey(readFileSync(file, 'utf8'));
-}
 
 interface Filter {
   since?: string;

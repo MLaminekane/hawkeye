@@ -214,6 +214,7 @@ async function afterTool(context: HookContext): Promise<Answer> {
         agent,
       });
       guard?.recordCost(session, costUsd);
+      await guard?.chargePassport(session, costUsd);
       if (guard && drift?.flag === 'critical') onCriticalDrift(guard, context, drift);
     } finally {
       storage.close();

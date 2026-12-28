@@ -126,6 +126,10 @@ export class Broker {
         /^\w{1,40}$/.test(args[3]!)
         ? null
         : 'not a hook';
+    if (kind === 'passport')
+      return args[0] === 'delegate' && env?.HAWKEYE_PASSPORT
+        ? null
+        : 'only a delegation is possible';
     if (kind !== 'shim') return 'unknown request';
 
     const [tool = '', dash, ...rest] = args;
@@ -158,6 +162,8 @@ export class Broker {
     // Would load code, or write where the agent decides.
     for (const name of ['NODE_OPTIONS', 'CLAUDE_ENV_FILE', 'HAWKEYE_TOOL_PROFILE'])
       delete out[name];
+    const passport = request.env?.HAWKEYE_PASSPORT;
+    if (typeof passport === 'string') out.HAWKEYE_PASSPORT = passport.slice(0, 100);
     if (request.kind === 'shim') {
       out.HAWKEYE_TOOL_PROFILE = toolProfile;
       for (const [name, value] of Object.entries(request.env ?? {})) {
@@ -174,7 +180,7 @@ export class Broker {
     first: Buffer,
     send: (value: object) => void,
   ): void {
-    const command = request.kind === 'hook' ? 'hook-handler' : 'shim';
+    const command = request.kind === 'hook' ? 'hook-handler' : request.kind;
     const child = spawn(process.execPath, [CLI_ENTRY, command, ...request.args], {
       cwd: realPath(request.cwd),
       env: this.environment(request),

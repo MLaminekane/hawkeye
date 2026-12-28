@@ -1275,6 +1275,8 @@ class Analysis {
         (/^(hooks|service)$/.test(verb) && sub === 'status') ||
         (verb === 'policy' && /^(show|check|validate|test)$/.test(sub)) ||
         (verb === 'governor' && /^(status|lint|simulate|history|show)$/.test(sub)) ||
+        // A delegation can only narrow what the agent already has.
+        (verb === 'passport' && /^(|list|show|delegate)$/.test(sub)) ||
         (verb === 'audit' && /^(|list|verify|export)$/.test(sub)) ||
         (verb === 'approve' && args.includes('--list')) ||
         (verb === 'shield' && /^(check|scan|status|list|stats)$/.test(sub));
@@ -1282,7 +1284,9 @@ class Analysis {
       if (!reads) this.add('guard_control', `hawkeye ${args.join(' ')}`);
     }
     if (
-      Object.keys(command.assigns).some((k) => /^(HAWKEYE_|CLAUDE_CONFIG_DIR$|CODEX_HOME$)/.test(k))
+      Object.keys(command.assigns).some((k) =>
+        /^(HAWKEYE_(?!PASSPORT$)|CLAUDE_CONFIG_DIR$|CODEX_HOME$)/.test(k),
+      )
     )
       this.add('guard_control', `sets ${Object.keys(command.assigns).join(', ')}`);
 

@@ -128,6 +128,8 @@ export interface SessionState extends SessionTaint {
   budgetSteps?: number;
   /** Last time a governor shim ran for this session: its shell really uses them. */
   shimAt?: number;
+  /** Id of the passport this session first showed. Hiding it later changes nothing. */
+  passport?: string;
 }
 
 export interface OutboxItem {

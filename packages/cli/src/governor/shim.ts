@@ -27,6 +27,7 @@ import { approverNames } from './approvers.js';
 import { perform } from './exec.js';
 import { lookAhead, readContent, type Look } from './look.js';
 import { findPlace } from './place.js';
+import { sessionPassport, type Holder } from './passports.js';
 import { activePolicy } from './policy-store.js';
 import { realBinary } from './shims.js';
 
@@ -169,6 +170,14 @@ class Run {
       store.updateSession(who.session, (state) => ({ ...state, shimAt: Date.now() }));
 
     const { policy, version, altered } = activePolicy(store);
+    const passport = this.passport();
+    // A person ended it, or its time is over: this holds even while the policy only observes.
+    if (passport?.problem && call.effect !== 'read') {
+      const reason = passport.problem;
+      store.append({ kind: 'decision', ...this.entry({ decision: 'deny', reason }) });
+      guard.alert('blocked', { ...this.entry({ decision: 'deny', reason }) });
+      return refuse({ reason, effect: call.effect, next: `Reading still works. ${NO_DETOUR}` });
+    }
     if (altered) {
       const entry = this.entry({ reason: `Governor policy: ${altered}. Strict defaults apply` });
       store.append({ kind: 'error', ...entry });
@@ -178,7 +187,7 @@ class Run {
     const content = await readContent(call, args, binary);
     this.look = { preview: '', proof: content.proof };
 
-    const limits = Object.keys(policy.agents).length > 0;
+    const limits = Object.keys(policy.agents).length > 0 || passport !== null;
     const ruleOnReads = policy.rules.some((r) => !r.effects || r.effects.includes('read'));
     const needsPlace =
       call.effect !== 'read' || limits || ruleOnReads || policy.defaults.read !== 'allow';
@@ -191,6 +200,7 @@ class Run {
         classification: call,
         target,
         agent: who.agent,
+        passport: passport?.passport ?? null,
         frozen: store.frozen(),
         newPlace: this.newPlace(facts),
         recentChanges: {
@@ -227,6 +237,13 @@ class Run {
       source: verdict.source,
       policy: version ? version.number : 0,
       ...(who.intent ? { intent: who.intent } : {}),
+      ...(passport
+        ? {
+            passport: passport.passport.id,
+            mandate: passport.passport.mandate,
+            owner: passport.passport.owner,
+          }
+        : {}),
       ...(this.look.preview ? { preview: this.look.preview.slice(0, 4000) } : {}),
     };
     const record = (
@@ -312,7 +329,7 @@ class Run {
         facts: target.facts,
         resources: call.resources.slice(0, 50),
         preview: this.look.preview.slice(0, 4000),
-        intent: who.intent,
+        intent: who.intent ?? passport?.passport.mandate ?? null,
         people,
         onceOnly: serious,
         confirm: serious ? confirmWord(call, target) : null,
@@ -372,11 +389,13 @@ class Run {
     const problem =
       now.verdict.decision === 'deny'
         ? now.verdict.reason
-        : store.stopped(who.session)
-          ? 'this session was stopped'
-          : same
-            ? null
-            : 'the files changed after the approval';
+        : this.passport()?.problem
+          ? 'the passport of the agent ended meanwhile'
+          : store.stopped(who.session)
+            ? 'this session was stopped'
+            : same
+              ? null
+              : 'the files changed after the approval';
     if (problem) {
       record('deny', problem, approval ? { approval } : {});
       return refuse({ reason: problem, ...base, next: NO_DETOUR });
@@ -389,6 +408,23 @@ class Run {
     );
     say('hawkeye: approved');
     return this.execute(content.input);
+  }
+
+  /** Its agent is the one that works, whatever the environment says. */
+  private passport(): Holder | null {
+    let holder: Holder | null;
+    try {
+      holder = sessionPassport(this.guard.store, this.who.session);
+    } catch (error) {
+      throw new Error(
+        `passport refused, ${error instanceof Error ? error.message : String(error)}`,
+        {
+          cause: error,
+        },
+      );
+    }
+    if (holder) this.who.agent = holder.passport.agent;
+    return holder;
   }
 
   /** The account, the server or the host: what a name cannot hide. */

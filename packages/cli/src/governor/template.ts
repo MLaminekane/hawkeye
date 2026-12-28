@@ -49,6 +49,9 @@ approvals:
 # agents:
 #   claude-code: { tools: [kubectl, terraform], environments: [staging, development], changesPerHour: 30 }
 
+# required: an agent without \`hawkeye passport issue\` can only read.
+# passports: optional
+
 # All agents together.
 # changesPerHour: 100
 

@@ -113,6 +113,23 @@ console.log(JSON.stringify(out));`,
     }
   });
 
+  it('carries the passport of the agent, and lets it delegate', () => {
+    open();
+    const token = lab
+      .person(['passport', 'issue', 'claude-code', '--mandate', 'look', '--effects', 'read'])
+      .stdout.trim();
+    const cli = `'${process.execPath}' '${lab.cli}'`;
+    const run = lab.person([
+      ...['run', '--contain', '--passport', token, '--', '/bin/sh', '-c'],
+      `${cli} passport delegate helper --mandate part --effects read; ${cli} passport revoke x; echo "code $?"
+       kubectl --context kind-demo scale deploy/a --replicas=2`,
+    ]);
+    expect(run.stdout).toMatch(/^hkp_[0-9a-f]{8}_/);
+    expect(run.stdout).toContain('code 77');
+    expect(run.stderr).toContain('is not allowed to run a command that changes something');
+    expect(run.code).toBe(77);
+  });
+
   it('answers the hook from outside, and refuses when it cannot', () => {
     open();
     const call = JSON.stringify({

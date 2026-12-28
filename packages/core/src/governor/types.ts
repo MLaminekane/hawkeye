@@ -83,6 +83,8 @@ export interface GovernorPolicy {
     twoPeople: string[];
   };
   agents: Record<string, AgentLimits>;
+  /** `required`: without a passport, an agent can only read. */
+  passports: 'optional' | 'required';
   /** For every agent together. `null` for no limit. */
   changesPerHour: number | null;
   slack: { channel: string; approvers: Record<string, string> } | null;
@@ -155,6 +157,7 @@ export const DEFAULT_GOVERNOR_POLICY: GovernorPolicy = {
     twoPeople: ['production'],
   },
   agents: {},
+  passports: 'optional',
   changesPerHour: null,
   slack: null,
   admission: { agents: {}, ignore: [] },

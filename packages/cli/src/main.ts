@@ -26,6 +26,7 @@ import {
 } from './commands/governor.js';
 import { honeytokensCommand, inspectAppCommand, inventoryCommand } from './commands/watch.js';
 import { journalCommand } from './commands/journal.js';
+import { passportCommand } from './commands/passport.js';
 import { compareCommand } from './commands/compare.js';
 import { endCommand } from './commands/end.js';
 import { exportCommand } from './commands/export.js';
@@ -89,6 +90,7 @@ program
   mcpToolsCommand,
   monitorCommand,
   otelExportCommand,
+  passportCommand,
   policyCommand,
   recordCommand,
   replayCommand,

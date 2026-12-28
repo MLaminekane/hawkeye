@@ -5,9 +5,11 @@
  */
 
 import { globMatch } from './args.js';
+import { passportLimits, type Passport } from './passport.js';
 import {
   DEFAULT_GOVERNOR_POLICY,
   EFFECTS,
+  type AgentLimits,
   type Classification,
   type Effect,
   type GovernorDecision,
@@ -78,6 +80,8 @@ export interface GovernorRequest {
   frozen?: { by: string; reason: string } | null;
   /** Account, server or host this agent never changed before, when it already worked elsewhere. */
   newPlace?: string | null;
+  /** Passport of the agent, `null` when it has none. Left out where passports do not exist. */
+  passport?: Passport | null;
 }
 
 export interface GovernorVerdict {
@@ -123,8 +127,18 @@ export function govern(policy: GovernorPolicy, request: GovernorRequest): Govern
   if (frozen && effect !== 'read')
     return verdict('deny', 'freeze', `every change is frozen by ${frozen.by}: ${frozen.reason}`);
 
+  const { passport } = request;
+  if (passport === null && policy.passports === 'required' && effect !== 'read')
+    return verdict('deny', 'passports', `${agent} has no passport, and the policy requires one`);
+
   const limits = Object.entries(policy.agents).find(([name]) => globMatch(agent, name))?.[1];
-  if (limits) {
+  const all: [string, AgentLimits][] = [
+    ...(limits ? [[`limits of ${agent}`, limits] as [string, AgentLimits]] : []),
+    ...(passport
+      ? [[`passport ${passport.id}`, passportLimits(passport, tool)] as [string, AgentLimits]]
+      : []),
+  ];
+  for (const [source, limits] of all) {
     const outside =
       limits.tools && !limits.tools.includes(tool)
         ? `use ${tool}`
@@ -133,8 +147,7 @@ export function govern(policy: GovernorPolicy, request: GovernorRequest): Govern
           : limits.effects && !limits.effects.includes(effect)
             ? `run a command that ${WORDS[effect]}`
             : null;
-    if (outside)
-      return verdict('deny', `limits of ${agent}`, `${agent} is not allowed to ${outside}`);
+    if (outside) return verdict('deny', source, `${agent} is not allowed to ${outside}`);
   }
   if (effect !== 'read' && recentChanges) {
     if (limits?.changesPerHour !== undefined && recentChanges.agent >= limits.changesPerHour)
@@ -400,6 +413,11 @@ export function readGovernorPolicy(raw: unknown): PolicyReading {
       channel: String(s.channel ?? ''),
       approvers: Object.fromEntries(Object.entries(people).map(([id, who]) => [id, String(who)])),
     };
+  }
+  if (top.passports !== undefined) {
+    if (top.passports === 'optional' || top.passports === 'required')
+      policy.passports = top.passports;
+    else errors.push('passports must be optional or required');
   }
   if (top.admission !== undefined && top.admission !== null) {
     const a = fields(top.admission, 'admission', ['agents', 'ignore']);

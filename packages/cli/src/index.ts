@@ -42,6 +42,8 @@ Govern the infrastructure:
   run               start an agent behind the governor
   freeze, unfreeze  block every change, let agents read
   approvers         people who can say yes, each with a code
+  passport          a mandate for an agent: owner, rights, budget, end
+  admission         check every change a Kubernetes cluster receives
   journal           read, export and verify what happened
 
 Watch:
@@ -65,11 +67,12 @@ Run hawkeye <command> --help for command-specific options.`);
 }
 
 const userArgs = process.argv.slice(2);
-if (process.env.HAWKEYE_BROKER && (userArgs[0] === 'hook-handler' || userArgs[0] === 'shim')) {
+const BROKERED = { 'hook-handler': 'hook', shim: 'shim', passport: 'passport' } as const;
+if (process.env.HAWKEYE_BROKER && Object.hasOwn(BROKERED, userArgs[0] ?? '')) {
   // In a contained session, Hawkeye itself is out of reach: ask the part that runs outside.
   const { askBroker } = await import('./contain/client.js');
-  const hook = userArgs[0] === 'hook-handler';
-  process.exit(await askBroker(hook ? 'hook' : 'shim', userArgs.slice(1), hook ? 2 : 77));
+  const kind = BROKERED[userArgs[0] as keyof typeof BROKERED];
+  process.exit(await askBroker(kind, userArgs.slice(1), kind === 'hook' ? 2 : 77));
 }
 if (userArgs[0] === 'hook-handler') {
   // Runs before every tool call: load nothing else.

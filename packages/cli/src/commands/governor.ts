@@ -447,12 +447,17 @@ export const runCommand = new Command('run')
   .argument('<command...>', 'agent and its arguments')
   .option('--agent <name>', 'name used by the policy and the journal')
   .option('--intent <text>', 'what the agent is supposed to do, shown to the approver')
+  .option('--passport <token>', 'mandate given by `hawkeye passport issue`')
   .option('--contain', 'macOS: let the system block credentials, other folders and other hosts')
   .passThroughOptions()
   .action(
-    async (words: string[], options: { agent?: string; intent?: string; contain?: boolean }) => {
+    async (
+      words: string[],
+      options: { agent?: string; intent?: string; contain?: boolean; passport?: string },
+    ) => {
       refuseInsideAgent();
       if (installedShims().length === 0) installShims();
+      if (options.passport) process.env.HAWKEYE_PASSPORT = options.passport;
       if (options.contain) {
         try {
           const { runContained } = await import('../contain/run.js');

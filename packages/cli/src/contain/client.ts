@@ -9,7 +9,7 @@ export const FORBIDDEN =
 
 export interface BrokerRequest {
   token: string;
-  kind: 'hook' | 'shim';
+  kind: 'hook' | 'shim' | 'passport';
   args: string[];
   cwd: string;
   env: Record<string, string>;
@@ -28,7 +28,8 @@ export function askBroker(
     const socket = connect({ path, allowHalfOpen: true });
     const env = Object.fromEntries(
       Object.entries(process.env).filter(
-        ([name]) => PLACE.test(name) || FORBIDDEN.test(name) || name === 'HAWKEYE_INTENT',
+        ([name]) =>
+          PLACE.test(name) || FORBIDDEN.test(name) || /^HAWKEYE_(INTENT|PASSPORT)$/.test(name),
       ),
     );
     socket.on('connect', () => {

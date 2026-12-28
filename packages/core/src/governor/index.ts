@@ -25,6 +25,16 @@ export {
   type GovernorVerdict,
   type PolicyReading,
 } from './policy.js';
+export {
+  chainProblem,
+  passportLimits,
+  readRights,
+  signPassport,
+  widerThan,
+  type Passport,
+  type PassportRights,
+  type SignedPassport,
+} from './passport.js';
 export { stable } from './stable.js';
 export {
   DEFAULT_GOVERNOR_POLICY,

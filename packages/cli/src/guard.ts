@@ -467,6 +467,19 @@ export class Guard {
       };
     }
 
+    const ended = await this.passportProblem(request);
+    if (ended) {
+      store.append({ ...entry, decision: 'deny', score: 1, reason: ended });
+      this.alert('blocked', { ...entry, decision: 'deny', reason: ended });
+      return {
+        decision: 'deny',
+        reason: `Hawkeye: ${ended}. Tell the user.`,
+        evaluation: null,
+        approvalId: null,
+        stopped: false,
+      };
+    }
+
     const state = store.session(request.session);
     const evaluation = await this.preview(request, state);
     let { decision } = evaluation;
@@ -535,6 +548,29 @@ export class Guard {
       approvalId,
       stopped: false,
     };
+  }
+
+  /** Reading stays possible: an agent has to be able to say why it stops. */
+  private async passportProblem(request: GuardRequest): Promise<string | null> {
+    const mcp = request.tool.startsWith('mcp__');
+    if (!mcp && !isCriticalTool(request.tool)) return null;
+    if (!process.env.HAWKEYE_PASSPORT && !this.store.session(request.session).passport) return null;
+    const [{ sessionPassport }, { globMatch }] = await Promise.all([
+      import('./governor/passports.js'),
+      import('@mklamine/hawkeye-core/governor'),
+    ]);
+    let holder;
+    try {
+      holder = sessionPassport(this.store, request.session);
+    } catch (error) {
+      return `the passport of this agent is refused: ${message(error)}`;
+    }
+    if (!holder) return null;
+    if (holder.problem) return holder.problem;
+    const { tools, id } = holder.passport;
+    return mcp && tools && !tools.some((t) => globMatch(request.tool, t))
+      ? `the passport ${id} does not include ${request.tool}`
+      : null;
   }
 
   private bait(content: string): string | null {
@@ -656,6 +692,14 @@ export class Guard {
     if (Object.keys(change).length > 0)
       this.store.updateSession(request.session, (current) => ({ ...current, ...change }));
     return { injection };
+  }
+
+  /** Counts the cost for the passport of the session too, and for those it comes from. */
+  async chargePassport(session: string, cost: number): Promise<void> {
+    const { passport } = this.store.session(session);
+    if (cost <= 0 || !passport) return;
+    const { chargePassport } = await import('./governor/passports.js');
+    chargePassport(this.store, passport, cost);
   }
 
   /** The person let the agent go on past a budget step: ask again at the next one only. */

@@ -448,3 +448,101 @@ describe('journal files', () => {
     expect(lab.agent(`node '${script}' '${file}' '${key}'`).code).toBe(1);
   });
 });
+
+describe('passports', () => {
+  const issue = (...args: string[]) => {
+    const run = lab.person([
+      'passport',
+      'issue',
+      'claude-code',
+      '--mandate',
+      'scale the demo',
+      ...args,
+    ]);
+    expect(run.stderr).not.toContain('error');
+    return run.stdout.trim() as string;
+  };
+  const idOf = (token: string) => token.split('_')[1]!;
+  const SCALE = 'kubectl --context kind-demo scale deploy/a --replicas=2';
+
+  it('limits the agent, and says who answers for it', () => {
+    open();
+    const env = { HAWKEYE_PASSPORT: issue('--tools', 'kubectl', '--effects', 'read', 'write') };
+    expect(lab.agent(SCALE, { env }).code).toBe(0);
+    expect(lab.journal().find((e: Lab) => e.detail?.passport)).toMatchObject({
+      agent: 'claude-code',
+      detail: { passport: idOf(env.HAWKEYE_PASSPORT), mandate: 'scale the demo' },
+    });
+    const refused = lab.agent('kubectl --context kind-demo delete pod a', { env });
+    expect(refusal(refused.stderr).next).toContain(`passport ${idOf(env.HAWKEYE_PASSPORT)}`);
+    expect(lab.agent('aws lambda update-function-code --function-name a', { env }).code).toBe(77);
+  });
+
+  it('cannot be dropped, replaced or invented by the session', () => {
+    open();
+    const env = { HAWKEYE_PASSPORT: issue('--effects', 'read') };
+    expect(lab.agent(SCALE, { env }).code).toBe(77);
+    expect(lab.agent(SCALE).code).toBe(77);
+    expect(lab.agent(SCALE, { env: { HAWKEYE_PASSPORT: issue() } }).code).toBe(77);
+    const fake = `${env.HAWKEYE_PASSPORT.slice(0, -4)}AAAA`;
+    expect(lab.agent(SCALE, { env: { HAWKEYE_PASSPORT: fake, HAWKEYE_SESSION: 'new' } }).code).toBe(
+      77,
+    );
+  });
+
+  it('is delegated narrower only, and ends with the one above', () => {
+    open();
+    const env = { HAWKEYE_PASSPORT: issue('--tools', 'kubectl', '--effects', 'read', 'write') };
+    const delegate = (...args: string[]) =>
+      lab.person(['passport', 'delegate', 'helper', '--mandate', 'part of it', ...args], {
+        env: { ...lab.agentEnv, ...env },
+      });
+    expect(delegate('--tools', 'kubectl', 'aws', '--effects', 'read').code).toBe(1);
+    expect(delegate('--tools', 'kubectl').code).toBe(1);
+    const child = delegate(
+      '--tools',
+      'kubectl',
+      '--effects',
+      'read',
+      'write',
+      '--hours',
+      '100',
+    ).stdout.trim();
+    const sub = { env: { HAWKEYE_PASSPORT: child, HAWKEYE_SESSION: 'sub' } };
+    expect(lab.agent(SCALE, sub).code).toBe(0);
+    expect(lab.journal().at(-1).agent).toBe('helper');
+
+    // An agent cannot give itself one, nor revoke.
+    const inside = { env: { ...lab.agentEnv, ...env } };
+    expect(lab.person(['passport', 'issue', 'x', '--mandate', 'y'], inside).code).toBe(1);
+    expect(lab.person(['passport', 'revoke', idOf(child)], inside).code).toBe(1);
+
+    lab.person(['passport', 'revoke', idOf(env.HAWKEYE_PASSPORT)]);
+    const after = lab.agent(SCALE, sub);
+    expect(after.code).toBe(77);
+    expect(after.stderr).toContain('was revoked by');
+    expect(lab.agent('kubectl get pods', sub).code).toBe(0);
+    expect(delegate('--tools', 'kubectl', '--effects', 'read').code).toBe(1);
+  });
+
+  it('holds in the hook too: MCP tools, revocation and budget', async () => {
+    open(null);
+    const token = issue('--tools', 'mcp__github__*', '--budget', '1');
+    const env = { HAWKEYE_PASSPORT: token };
+    const mcp = (name: string) => lab.hook(name, {}, { env }).reason;
+    expect(mcp('mcp__github__get_file')).not.toContain('passport');
+    expect(mcp('mcp__mail__send')).toContain('does not include mcp__mail__send');
+    expect(lab.hook('Bash', { command: 'ls' }, { env }).decision).toBe('allow');
+
+    const { GuardStore } = await import('@mklamine/hawkeye-core/protection');
+    const { chargePassport } = await import('../governor/passports.js');
+    const store = new GuardStore(lab.env.HAWKEYE_HOME);
+    chargePassport(store, idOf(token), 1.2);
+    store.close();
+    // Without the variable: the session is known.
+    const over = lab.hook('Bash', { command: 'ls' });
+    expect(over.decision).toBe('deny');
+    expect(over.reason).toContain('spent its $1 budget');
+    expect(lab.hook('Read', { file_path: 'a.txt' }).decision).toBe('allow');
+  });
+});
