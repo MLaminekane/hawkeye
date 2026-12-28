@@ -93,6 +93,7 @@ export function createLab({ policy = null } = {}) {
   const lab = {
     root,
     path,
+    cli: CLI,
     env: base,
     agentEnv,
     shims,

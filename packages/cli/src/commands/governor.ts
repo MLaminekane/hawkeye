@@ -11,7 +11,7 @@ import {
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import chalk from 'chalk';
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import {
   publicKeyText,
   readGovernorPolicy,
@@ -394,6 +394,33 @@ const shims = new Command('shims')
     }),
   );
 
+const slack = new Command('slack')
+  .description('ask the approvers on Slack. Leave it running, away from the agents')
+  .addOption(new Option('--api <url>').hideHelp())
+  .action(({ api }: { api?: string }) => {
+    refuseInsideAgent();
+    return withGuardStore(async (store) => {
+      const { HAWKEYE_SLACK_BOT_TOKEN: botToken, HAWKEYE_SLACK_APP_TOKEN: appToken } = process.env;
+      if (!botToken || !appToken)
+        throw new Error(
+          'Set HAWKEYE_SLACK_BOT_TOKEN (xoxb-…) and HAWKEYE_SLACK_APP_TOKEN (xapp-…)',
+        );
+      if (!activePolicy(store).policy.slack)
+        throw new Error('The policy in force has no `slack` section');
+      const { runSlack } = await import('../governor/slack.js');
+      const stop = new AbortController();
+      for (const name of ['SIGINT', 'SIGTERM'] as const) process.once(name, () => stop.abort());
+      await runSlack(store, {
+        botToken,
+        appToken,
+        signal: stop.signal,
+        log: (text) =>
+          console.log(`  ${new Date().toISOString().slice(11, 19)}  ${printable(text)}`),
+        ...(api ? { api } : {}),
+      });
+    });
+  });
+
 export const governorCommand = new Command('governor')
   .description('decide what agents may do with kubectl, terraform, aws and others')
   .addCommand(status, { isDefault: true });
@@ -409,6 +436,7 @@ for (const command of [
   keygen,
   signCommand,
   trustSigner,
+  slack,
 ])
   governorCommand.addCommand(command);
 

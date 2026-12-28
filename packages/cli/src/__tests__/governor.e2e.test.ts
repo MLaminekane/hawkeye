@@ -1,8 +1,10 @@
 /** The real CLI in front of simulated kubectl, terraform and aws. */
 
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { WebSocketServer, type WebSocket } from 'ws';
 // @ts-expect-error plain JavaScript shared with the intrusion tests
 import { createLab, ENFORCE } from '../../../../scripts/intrusion/lab.mjs';
 
@@ -275,6 +277,90 @@ describe('approvers', () => {
     const say = (code: string) => lab.person(['unfreeze', '--code-stdin'], { input: code });
     for (let i = 0; i < 5; i++) expect(say(`wrong-${i}`).code).toBe(1);
     expect(say('lea-code').stderr).toContain('Too many wrong codes');
+  });
+});
+
+describe('Slack', () => {
+  /** Speaks enough of the Slack protocol to post a message and click on it. */
+  async function fakeSlack() {
+    const calls: { method: string; token: string; body: Lab }[] = [];
+    const sockets: WebSocket[] = [];
+    const server = createServer((req, res) => {
+      let text = '';
+      req.on('data', (chunk) => (text += chunk));
+      req.on('end', () => {
+        const method = req.url!.slice(1);
+        calls.push({ method, token: req.headers.authorization ?? '', body: JSON.parse(text) });
+        const { port } = server.address() as { port: number };
+        res.end(
+          JSON.stringify({ ok: true, url: `ws://127.0.0.1:${port}`, channel: 'C1', ts: '1.1' }),
+        );
+      });
+    });
+    new WebSocketServer({ server }).on('connection', (socket) => sockets.push(socket));
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const until = async <T>(get: () => T | undefined): Promise<T> => {
+      for (let i = 0; i < 150; i++) {
+        const value = get();
+        if (value) return value;
+        await new Promise((done) => setTimeout(done, 100));
+      }
+      throw new Error('nothing came');
+    };
+    return {
+      url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
+      calls,
+      until,
+      async click(user: string, action: string, value: string) {
+        (await until(() => sockets[0])).send(
+          JSON.stringify({
+            type: 'interactive',
+            envelope_id: 'e1',
+            payload: {
+              type: 'block_actions',
+              user: { id: user },
+              actions: [{ action_id: action, value }],
+            },
+          }),
+        );
+      },
+      close: () => server.closeAllConnections(),
+    };
+  }
+
+  it('asks there, and only hears the approvers', async () => {
+    open(`${WAIT}slack: { channel: '#ops', approvers: { U0000001: lea } }\n`);
+    const slack = await fakeSlack();
+    const listener = lab.agentAsync(`exec node '${lab.cli}' governor slack --api ${slack.url}`, {
+      env: {
+        ...lab.env,
+        CLAUDECODE: '',
+        HAWKEYE_SLACK_BOT_TOKEN: 'xoxb-1',
+        HAWKEYE_SLACK_APP_TOKEN: 'xapp-1',
+      },
+    });
+    try {
+      const agent = lab.agentAsync(DELETE);
+      const post = await slack.until(() =>
+        slack.calls.find((c) => c.method === 'chat.postMessage'),
+      );
+      expect(post).toMatchObject({ token: 'Bearer xoxb-1', body: { channel: '#ops' } });
+      expect(JSON.stringify(post.body.blocks)).toContain('6 objects go with it');
+      const id = post.body.blocks.at(-1).elements[0].value as string;
+      await slack.click('U9999999', 'hawkeye_approve', id);
+      await slack.until(() =>
+        listener.result.stdout.includes('not an approver') ? true : undefined,
+      );
+      expect(changed()).toBe(false);
+      await slack.click('U0000001', 'hawkeye_approve', id);
+      expect((await agent.done).code).toBe(0);
+      expect(changed()).toBe(true);
+      const update = await slack.until(() => slack.calls.find((c) => c.method === 'chat.update'));
+      expect(JSON.stringify(update.body.blocks)).toContain('Approved by lea');
+    } finally {
+      listener.child.kill('SIGTERM');
+      slack.close();
+    }
   });
 });
 
