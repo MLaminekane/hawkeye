@@ -15,14 +15,13 @@ const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : u
 const folder = resolve(args[0] ?? 'shots');
 const pages = (
   option('--pages') ??
-  '/,/approvals,/activity,/agents,/policy,/journal,/sentinel,/sessions,/session,/settings'
+  '/,/approvals,/activity,/agents,/policy,/journal,/sessions,/session,/settings'
 ).split(',');
 mkdirSync(folder, { recursive: true });
 
 const stage = await createStage();
 const browser = await openBrowser();
 try {
-  await stage.machine();
   const { base, link } = await stage.serve();
   await browser.size(1360, 900);
   await browser.open(link());

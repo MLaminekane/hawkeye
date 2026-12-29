@@ -84,18 +84,9 @@ export interface RoomFacts {
     | { role: 'member'; name: string; last: string | null; problem: string | null }
     | null;
   monitor: boolean;
-  machine: {
-    /** The monitor reads processes, connections and startup files. */
-    watching: boolean;
-    /** Share of the last 24 hours. `null`: never watched. */
-    watched: number | null;
-    /** Incidents nobody answered, the most serious first. */
-    open: { title: string; urgent: boolean }[];
-  };
   alerts: number;
   outboxFailing: number;
   honeytokens: number;
-  inventoryAccepted: boolean;
   /** Commands let through during the last seven days that the policy would have held. */
   wouldHold: number;
   /** Last time a person lifted a freeze or a stop. */
@@ -283,15 +274,6 @@ export function coverage(facts: RoomFacts): Coverage {
           admission.count > 0
             ? `${plural(admission.count, 'change')} checked by admission control in 7 days.`
             : 'No cluster asked in 7 days.',
-      },
-      {
-        id: 'machine',
-        label: 'Other programs of this machine',
-        // Never `held`: nothing is stopped here without a person.
-        state: facts.machine.watching ? 'watched' : 'none',
-        detail: facts.machine.watching
-          ? `Programs, connections and startup files are read all the time${facts.machine.watched !== null && facts.machine.watched < 0.99 ? `, ${Math.floor(facts.machine.watched * 100)}% of the last 24 hours` : ''}. What looks wrong is reported, never stopped by itself.`
-          : 'Nobody watches. “This machine” can look once, when you ask.',
       },
     ],
     blind: [
@@ -533,8 +515,8 @@ export function posture(facts: RoomFacts): PostureItem[] {
     label: 'Monitor',
     state: facts.monitor ? 'on' : 'partial',
     detail: facts.monitor
-      ? `Running: it watches the hooks${facts.machine.watching ? ' and this machine' : ''}, and retries the alerts.`
-      : 'Not running. The hooks still protect; nobody notices if they disappear, or if a program of this machine turns bad.',
+      ? `Running: it watches the hooks, and retries the alerts.`
+      : 'Not running. The hooks still protect; nobody notices if they disappear.',
     // In a terminal first: a service that stays is another decision.
     command: 'hawkeye monitor',
   });
@@ -571,16 +553,6 @@ export function nextStep(facts: RoomFacts): NextStep {
       title: 'Find out who changed the journal',
       why: 'Somebody with access to this account rewrote it. Export what is left before anything else.',
       page: '/journal',
-    };
-  const urgent = facts.machine.open.filter((i) => i.urgent);
-  if (urgent.length > 0)
-    return {
-      title:
-        urgent.length === 1
-          ? 'Look at a program or a connection that looks wrong'
-          : `Look at ${urgent.length} things that look wrong on this machine`,
-      why: `${urgent[0]!.title}. The page says why, and when it is harmless.`,
-      page: '/sentinel',
     };
   if (facts.pending > 0)
     return {
@@ -645,14 +617,8 @@ export function nextStep(facts: RoomFacts): NextStep {
   if (!facts.monitor)
     return {
       title: 'Start the monitor',
-      why: 'It watches this machine, notices when a hook disappears and retries the alerts.',
+      why: 'It notices when a hook disappears and retries the alerts.',
       command: 'hawkeye monitor',
-    };
-  if (!facts.inventoryAccepted)
-    return {
-      title: 'Record the normal state of this machine',
-      why: 'Later changes of ports, MCP servers and startup items then stand out.',
-      page: '/sentinel',
     };
   return {
     title: 'Nothing to do',

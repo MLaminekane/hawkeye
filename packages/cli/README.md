@@ -71,7 +71,6 @@ Codex runs the hooks only after you trust them with `/hooks`.
 | `hawkeye service install`      | Keep the monitor running (macOS, Linux)                    |
 | `hawkeye monitor --test-alert` | Send a test to every alert target                          |
 | `hawkeye honeytokens plant`    | Fake credentials that stop the session that reads them     |
-| `hawkeye inventory`            | What changed on this machine since you accepted it         |
 
 ### Sessions
 

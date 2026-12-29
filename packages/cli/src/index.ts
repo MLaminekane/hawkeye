@@ -53,9 +53,7 @@ Watch:
   access            decide who can use the dashboard
   audit             read, verify and export the audit log
   monitor           watch, retry alerts and feed a SIEM
-  machine           suspicious programs, connections and agents
   honeytokens       fake credentials that stop whoever reads them
-  inventory         what changed on this machine
   service           keep the monitor running in the background
 
 Sessions:

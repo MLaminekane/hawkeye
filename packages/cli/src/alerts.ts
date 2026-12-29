@@ -22,7 +22,6 @@ const TITLES: Record<string, string> = {
   audit_broken: 'Audit log does not verify',
   mcp_changed: 'MCP tool changed or suspicious',
   stopped: 'Sessions stopped',
-  machine: 'Something suspicious on this machine',
   test: 'Test alert',
 };
 

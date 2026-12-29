@@ -7,7 +7,6 @@
  */
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
@@ -226,35 +225,6 @@ try {
     }
     // The same words without the question still belong to a person.
     assert.notEqual(lab.hook('Bash', { command: 'hawkeye governor apply' }).decision, 'allow');
-  });
-
-  await journey('a suspicious program is explained, paused, let go on and closed', async () => {
-    const { child } = await stage.machine();
-    const from = lastSeq();
-    const state = () => execFileSync('ps', ['-o', 'state=', '-p', String(child.pid)]).toString();
-    await page.open(`${base}/`);
-    await page.sees('Look at a program or a connection that looks wrong');
-    await page.open(`${base}/sentinel`);
-    await page.sees('Something to look at');
-    await page.sees('It sits in a hidden folder.');
-    await page.sees('When it is harmless.');
-    await page.click('Pause', 'article');
-    await page.click('Yes', 'article');
-    await page.sees('Let it go on');
-    assert.match(state(), /^T/, 'the program is stopped, not ended');
-    await page.click('Let it go on', 'article');
-    await page.sees('It is dealt with');
-    assert.doesNotMatch(state(), /^T/);
-    await page.click('It is dealt with', 'article');
-    await page.sees('Everything has an answer.');
-    // Answered is not gone: the page does not call the machine clean.
-    await page.sees('Nothing new');
-    const written = since(from).filter((e) => e.kind === 'machine');
-    assert.deepEqual(
-      written.map((e) => e.reason),
-      ['Program paused', 'Program allowed to go on', 'Closed'],
-    );
-    assert.ok(written.every((e) => e.actor === PERSON));
   });
 
   await journey('a viewer reads everything and changes nothing', async () => {

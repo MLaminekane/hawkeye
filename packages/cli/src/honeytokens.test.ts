@@ -9,7 +9,6 @@ import {
   removeHoneytokens,
   touchesHoneytoken,
 } from './honeytokens.js';
-import { compareInventory } from './inventory.js';
 
 let root: string;
 beforeEach(() => (root = mkdtempSync(join(tmpdir(), 'hawkeye-watch-'))));
@@ -41,12 +40,3 @@ describe('honeytokens', () => {
   });
 });
 
-describe('compareInventory', () => {
-  it('tells what is new, changed and gone', () => {
-    expect(
-      compareInventory({ P: { a: '1', b: '1', c: '1' } }, { P: { a: '1', b: '2', d: '1' } }).map(
-        (c) => `${c.kind} ${c.name}`,
-      ),
-    ).toEqual(['changed b', 'gone c', 'new d']);
-  });
-});

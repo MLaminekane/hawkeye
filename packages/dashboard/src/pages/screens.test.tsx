@@ -12,10 +12,7 @@ import type {
   GlobalStatsData,
   GovernorData,
   HomeData,
-  Incident,
-  MachineData,
   PassportRow,
-  SentinelData,
   SystemData,
   Waiting,
 } from '../api';
@@ -28,8 +25,6 @@ import { Covered, State } from './home';
 import { Verdict } from './journal';
 import { Guardrails, InForce, Setup } from './policy';
 import { Impact } from './policy/Editor';
-import { Inventory } from './sentinel';
-import { Agents, IncidentCard, Programs, Summary } from './sentinel/Safety';
 import { Totals } from './sessions';
 import { LocalModel } from './settings/Model';
 import { AlertState } from './settings/Notifications';
@@ -386,107 +381,6 @@ describe('journal', () => {
     expect(draw(<Verdict check={{ ...check, ok: true, problem: null }} />)).toMatch(
       /Intact .*9 entries/,
     );
-  });
-});
-
-describe('checks', () => {
-  it('does not call a machine normal before a person looked', () => {
-    const data = { scan: null, reference: false } as SentinelData;
-    expect(draw(<Inventory data={data} onDone={nothing} />)).toContain('Nobody looked');
-    const scan = {
-      time: at(0),
-      inventory: { Containers: {}, 'MCP servers': { github: 'npx 12' } },
-      changes: [{ section: 'MCP servers', name: 'github', kind: 'new' as const, after: 'npx 12' }],
-      problems: ['Containers: docker is not installed'],
-    };
-    const seen = draw(<Inventory data={{ ...data, scan, reference: true }} onDone={nothing} />);
-    expect(seen).toMatch(/This is normal.* New .*MCP servers .*github/);
-    expect(seen).toMatch(/Containers .*None found/);
-    expect(seen).toMatch(/Not read .*docker is not installed/);
-  });
-});
-
-describe('safety of the machine', () => {
-  const machine: MachineData = {
-    watch: { running: false, first: null, last: null, watched: null, since: null, holes: [] },
-    sources: null,
-    callers: null,
-    findings: null,
-    incidents: [],
-  };
-  const data = (change: Partial<MachineData>): SentinelData => ({
-    machine: { ...machine, ...change },
-    known: [],
-    alerts: 0,
-    accepted: null,
-    scan: null,
-    reference: false,
-    honeytokens: { planted: 0, missing: 0, touched: 0 },
-    destinations: [],
-    contained: [],
-  });
-  const findings = { time: at(0), programs: [], agents: [], guards: null, rights: false };
-  const incident: Incident = {
-    id: 'aabbccdd',
-    rule: 'shell-network',
-    severity: 'critical',
-    title: 'sh is connected to 203.0.113.9:4444',
-    why: 'A shell does not do that.',
-    normal: 'A script can.',
-    facts: { program: '/bin/sh' },
-    steps: [{ text: 'See what it is.', command: 'lsof -p 30' }],
-    process: { pid: 30, path: '/bin/sh' },
-    key: 'x',
-    first: at(-60),
-    last: at(0),
-    times: 1,
-    status: 'open',
-    closed: null,
-    paused: null,
-    entry: 4,
-  };
-
-  it('never says safe when nobody looked, or when a source failed', () => {
-    expect(draw(<Summary data={data({})} />)).toMatch(/Not checked .*Nobody watches/);
-    const failed = [{ id: 'connections', state: 'failed' as const, detail: 'x' }];
-    expect(draw(<Summary data={data({ findings, sources: failed })} />)).toMatch(
-      /Checked in part .*Connections: could not be read/,
-    );
-    expect(draw(<Summary data={data({ findings, sources: [] })} />)).toMatch(
-      /Nothing suspicious found .*does not prove/,
-    );
-    expect(draw(<Summary data={data({ findings, sources: [], incidents: [incident] })} />)).toMatch(
-      /Something to look at .*1 thing .*looks wrong/,
-    );
-  });
-
-  it('explains an incident, and offers each answer to those who may give it', () => {
-    const card = <IncidentCard item={incident} onDone={nothing} />;
-    expect(draw(card)).toMatch(
-      /Look now.*When it is harmless.*What to do.*Pause.*dealt with.*I know/,
-    );
-    expect(draw(card, {}, 'operator')).not.toContain('I know this');
-    expect(draw(card, {}, 'viewer')).not.toMatch(/Pause|dealt with/);
-    const paused = { ...incident, paused: { by: 'lea', at: at(0) } };
-    expect(draw(<IncidentCard item={paused} onDone={nothing} />)).toMatch(/Paused.*Let it go on/);
-  });
-
-  it('says what a signature proves, and who started an agent', () => {
-    expect(draw(<Programs machine={{ ...machine, findings }} />)).toMatch(
-      /not what it does.*Suspicious .*None found.*record your screen .*is not known/,
-    );
-    const agent = {
-      name: 'claude',
-      pid: 1,
-      chain: ['zsh', 'Terminal'],
-      neverAsks: true,
-      checked: false,
-      verdict: 'fine' as const,
-      reasons: [],
-    };
-    expect(
-      draw(<Agents machine={{ ...machine, findings: { ...findings, agents: [agent] } }} />),
-    ).toMatch(/claude .*Never asks .*Not checked by Hawkeye .*Terminal → zsh/);
   });
 });
 

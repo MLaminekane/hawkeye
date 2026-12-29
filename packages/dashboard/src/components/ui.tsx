@@ -129,28 +129,6 @@ export function Panel({
 }
 
 /** Leads to the page that says everything. */
-/** A line that opens. The arrow says it, and turns. */
-export function Fold({
-  title,
-  aside,
-  children,
-}: {
-  title: ReactNode;
-  aside?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <details className="row">
-      <summary className="flex cursor-pointer items-center gap-3 px-5 py-2.5 text-sm text-hawk-text hover:bg-hawk-surface2/60 focus-visible:-outline-offset-3">
-        <Icon name="chevron" className="chevron h-4 w-4 text-hawk-text2" />
-        <span className="min-w-0 flex-1">{title}</span>
-        <span className="tabular-nums text-hawk-text2">{aside}</span>
-      </summary>
-      {children}
-    </details>
-  );
-}
-
 export function More({ to, children }: { to: string; children: ReactNode }) {
   return (
     <Link to={to} className="link inline-flex items-center gap-0.5">

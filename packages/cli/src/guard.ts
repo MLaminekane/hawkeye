@@ -33,7 +33,7 @@ import {
 } from '@mklamine/hawkeye-core/protection';
 import { question, safeOnDisk } from './named-deletion.js';
 import { lookupPackages } from './osv.js';
-import { honeytokens, touchesHoneytoken } from './watch/honeytokens.js';
+import { honeytokens, touchesHoneytoken } from './honeytokens.js';
 
 export const CLI_ENTRY = join(import.meta.dirname, 'index.js');
 export const version = (
@@ -108,10 +108,6 @@ interface RawConfig {
   /** Organisation or user file only. */
   retentionDays?: number;
   heartbeatUrl?: string;
-  /** The monitor also reads processes, connections and startup files. On unless it is false. */
-  watchMachine?: boolean;
-  /** Access logs of a web server on this machine. */
-  webLogs?: string[];
 }
 
 const ORGANISATION_FILE =
@@ -160,8 +156,6 @@ export interface MachineConfig {
   alerts: AlertTarget[];
   retentionDays: number | null;
   heartbeatUrl: string | null;
-  watchMachine: boolean;
-  webLogs: string[];
 }
 
 /** Settings of the background monitor. The organisation wins over the user. */
@@ -170,10 +164,7 @@ export function loadMachineConfig(home = hawkeyeHome()): MachineConfig {
     alerts: [],
     retentionDays: null,
     heartbeatUrl: null,
-    watchMachine: true,
-    webLogs: [],
   };
-  let watch: boolean | null = null;
   for (const [origin, file] of machineFiles(home)) {
     let raw: RawConfig | null = null;
     try {
@@ -186,11 +177,7 @@ export function loadMachineConfig(home = hawkeyeHome()): MachineConfig {
     if (typeof raw.retentionDays === 'number' && raw.retentionDays >= 1)
       result.retentionDays ??= raw.retentionDays;
     if (typeof raw.heartbeatUrl === 'string') result.heartbeatUrl ??= raw.heartbeatUrl;
-    if (typeof raw.watchMachine === 'boolean') watch ??= raw.watchMachine;
-    if (Array.isArray(raw.webLogs))
-      result.webLogs.push(...raw.webLogs.filter((file) => typeof file === 'string'));
   }
-  result.watchMachine = watch ?? true;
   return result;
 }
 

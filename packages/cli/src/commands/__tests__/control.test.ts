@@ -14,7 +14,6 @@ import { activePolicy } from '../../governor/policy-store.js';
 import { signSource, trustSignerKey } from '../../governor/signed.js';
 import { createToken, type Role } from '../../server/access.js';
 import { withDeadline } from '../../server/control-api.js';
-import { destinations } from '../../server/proof-api.js';
 import { createDashboard, listen } from '../serve.js';
 
 let root: string;
@@ -87,8 +86,7 @@ describe('who may do what', () => {
   it('needs a role for every change', async () => {
     for (const path of ['/api/policy/apply', '/api/policy/restore', '/api/passports'])
       expect((await post(path, {}, 'operator')).status, path).toBe(403);
-    for (const path of ['/api/sentinel/accept', '/api/alerts/test'])
-      expect((await post(path, {}, 'operator')).status, path).toBe(403);
+    expect((await post('/api/alerts/test', {}, 'operator')).status).toBe(403);
     for (const path of ['/api/policy/check', '/api/explain', '/api/passports/00000000/revoke'])
       expect((await post(path, {}, 'viewer')).status, path).toBe(403);
     expect((await fetch(`${base}/api/home`)).status).toBe(401);
@@ -321,11 +319,6 @@ describe('proofs', () => {
     expect((await get('/api/journal/report?days=7')).text).toContain('#');
   });
 
-  it('only accepts the scan that the person read', async () => {
-    expect((await post('/api/sentinel/accept', { scan: 'x' })).status).toBe(409);
-    expect((await get('/api/sentinel')).reference).toBe(false);
-  });
-
   it('keeps facts on this machine unless the person agrees', async () => {
     writeFileSync(
       join(project, '.hawkeye', 'config.json'),
@@ -338,15 +331,4 @@ describe('proofs', () => {
   });
 });
 
-describe('small helpers', () => {
-  it('finds the hosts of the journal', () => {
-    const at = { time: '2026-01-01', decision: 'deny' };
-    expect(
-      destinations([
-        { ...at, tool: 'network', action: 'connect api.example.test' },
-        { ...at, tool: 'Bash', action: 'curl https://API.example.test/x', decision: 'allow' },
-        { ...at, tool: 'Bash', action: 'ls' },
-      ]),
-    ).toEqual([{ host: 'api.example.test', times: 2, refused: 1, last: '2026-01-01' }]);
-  });
-});
+describe('small helpers', () => {});

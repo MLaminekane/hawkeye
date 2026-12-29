@@ -148,11 +148,10 @@ The laptop sends its requests and its journal there. It receives the answers, th
 - Someone who controls the whole account of the laptop can still leave the team or stop the monitor. `hawkeye team list` shows the last contact.
 - People sign in with links and roles. There is no SSO.
 
-## Traps and inventory
+## Traps
 
 ```bash
 hawkeye honeytokens plant        # fake credentials. The session that reads one is stopped
-hawkeye inventory                # new ports, startup files, global packages, MCP servers, agent settings
 ```
 
 ## What it blocks, and what it only detects
@@ -232,10 +231,7 @@ hawkeye access token --name ci --role viewer      # for a script
 
 The hooks protect without any background process. The monitor adds what a hook cannot do: retry alerts, copy the log to another machine, notice that the hooks were removed, verify the log and apply retention.
 
-It also watches the machine itself: suspicious programs, connections, startup files, SSH logins, and the visitors of your website if you give it the log. It reports and never stops anything by itself. It is not an antivirus: see [what it reads, what it finds and what it misses](docs/MACHINE.md).
-
 ```bash
-hawkeye machine             # one look, now
 hawkeye monitor             # watch while this terminal stays open
 hawkeye service install     # macOS and Linux: starts at login, restarts if it stops
 hawkeye service status

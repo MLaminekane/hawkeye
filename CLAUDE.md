@@ -25,7 +25,6 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `scripts/intrusion`: attack scenarios on a simulated machine, `lab.mjs` builds it. `scripts/demo`: records and films the demo
 - `scripts/attack-sim`: simulated attacks sent to the real hook. `scripts/load-test.mjs`: many agents at once
 - `scripts/dashboard`: `journeys.mjs` uses the dashboard in a real Chrome, `shots.mjs` takes the captures.
-- `scripts/machine-watch/lab.mjs`: the watch in front of a harmless shell, or of this machine as it is. Rules and limits: `docs/MACHINE.md`
 - `scripts/real-tools`: a real Kubernetes API server and OpenTofu. `scripts/homebrew-formula.mjs`: formula of a published version
 
 ## Most Important Files
@@ -48,7 +47,6 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/cli/src/team/`: `protocol.ts` reads what a machine says, `server.ts` believes none of it, `member.ts` obeys the pinned server
 - `packages/cli/src/commands/explain.ts`: text of a model, for a person only
 - `packages/core/src/governor/journal.ts`: signed export. `scripts/verify-journal.mjs` checks it without our code: change both
-- `packages/cli/src/watch/machine/`: the machine itself. `sources.ts` reads and says when it cannot, `signals.ts`, `web.ts` and `programs.ts` judge, `incidents.ts` keeps what a person answers, `index.ts` repeats and writes the holes
 - `packages/cli/src/monitor.ts`, `alerts.ts`: background work
 - `packages/cli/src/config.ts`: project settings
 - `packages/core/src/llm/models.ts`, `cost-registry.ts`: model names, defaults and prices. Update both
@@ -75,7 +73,6 @@ Two databases, two purposes: `.hawkeye/traces.db` belongs to the project, `~/.ha
 - A destructive, exposing or unknown infrastructure command can never be allowed by a policy without a person.
 - Text of a language model never reaches a decision, a policy or an approval.
 - An entry of another machine is stored with the kind `team`, never as one of ours.
-- The machine watch only reads. It never pauses, ends or changes anything without a person, and an empty answer of a source is a failure, not a clean result.
 - Redact secrets before storing or sending text.
 - Say what is only detected. Never write that Hawkeye blocks everything.
 

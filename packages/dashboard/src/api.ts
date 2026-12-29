@@ -441,98 +441,6 @@ export interface JournalCheck {
   time: string;
 }
 
-export type Severity = 'critical' | 'high' | 'medium' | 'low';
-export type Verdict = 'suspicious' | 'look' | 'unsigned' | 'fine';
-
-export interface Incident {
-  id: string;
-  rule: string;
-  severity: Severity;
-  title: string;
-  why: string;
-  /** When this is harmless. */
-  normal: string;
-  facts: Record<string, string>;
-  steps: { text: string; command?: string }[];
-  process: { pid: number; path: string } | null;
-  /** `*` counts many that are alike. */
-  key: string;
-  first: string;
-  last: string;
-  times: number;
-  status: 'open' | 'closed';
-  closed: { by: string; at: string; note: string } | null;
-  paused: { by: string; at: string } | null;
-  entry: number;
-}
-
-export interface Program {
-  path: string;
-  name: string;
-  maker: 'system' | 'apple' | 'identified' | 'none' | 'unknown';
-  by: string | null;
-  startsAlone: boolean;
-  outside: boolean;
-  verdict: Verdict;
-  reasons: string[];
-}
-
-export interface AgentUse {
-  name: string;
-  pid: number;
-  chain: string[];
-  neverAsks: boolean;
-  checked: boolean | null;
-  verdict: Verdict;
-  reasons: string[];
-}
-
-export interface MachineData {
-  watch: {
-    running: boolean;
-    first: string | null;
-    last: string | null;
-    /** From 0 to 1. `null`: never watched. */
-    watched: number | null;
-    since: string | null;
-    holes: { from: string; to: string; why: 'off' | 'asleep' }[];
-  };
-  sources: { id: string; state: 'ok' | 'limited' | 'off' | 'failed'; detail: string }[] | null;
-  callers: { name: string; path: string; hosts: number; ports: number[] }[] | null;
-  findings: {
-    time: string;
-    programs: Program[];
-    agents: AgentUse[];
-    guards: { id: string; label: string; on: boolean | null; detail: string }[] | null;
-    rights: boolean;
-  } | null;
-  incidents: Incident[];
-}
-
-export interface SentinelData {
-  machine: MachineData;
-  known: { rule: string; key: string; by: string; until: string; note: string }[];
-  /** Addresses told about an incident. */
-  alerts: number;
-  accepted: { by: string; at: string } | null;
-  scan: {
-    problems: string[];
-    time: string;
-    inventory: Record<string, Record<string, string>>;
-    changes: {
-      section: string;
-      name: string;
-      kind: 'new' | 'changed' | 'gone';
-      before?: string;
-      after?: string;
-    }[];
-  } | null;
-  reference: boolean;
-  honeytokens: { planted: number; missing: number; touched: number };
-  destinations: { host: string; times: number; refused: number; last: string }[];
-  contained: { time: string; agent: string | null; session: string; project: string }[];
-}
-
 export interface SystemData {
   version: string;
   home: string;
@@ -767,16 +675,6 @@ export const api = {
       `${API_BASE}/explain`,
       body,
     ),
-  sentinel: () => fetchJson<SentinelData>(`${API_BASE}/sentinel`),
-  scan: () => postJson<{ ok: boolean }>(`${API_BASE}/sentinel/scan`, {}),
-  answer: (
-    id: string,
-    action: 'close' | 'known' | 'pause' | 'continue',
-    more: { note?: string; days?: number } = {},
-  ) => postJson<{ ok: boolean }>(`${API_BASE}/incidents/${id}/${action}`, more),
-  forgetKnown: (rule: string, key: string) =>
-    postJson<{ ok: boolean }>(`${API_BASE}/incidents/forget`, { rule, key }),
-  acceptScan: (scan: string) => postJson<{ ok: boolean }>(`${API_BASE}/sentinel/accept`, { scan }),
   system: () => fetchJson<SystemData>(`${API_BASE}/system`),
   testAlerts: () => postJson<{ ok: boolean }>(`${API_BASE}/alerts/test`, {}),
   health: () => fetchJson<HealthCheck[]>(`${API_BASE}/doctor`),

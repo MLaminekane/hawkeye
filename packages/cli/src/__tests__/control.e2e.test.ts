@@ -308,10 +308,9 @@ describe('alerts', () => {
   it('go to a log platform through the monitor, in order and once, even after an outage', async () => {
     let up = false;
     const siem = await receiver(() => (up ? 200 : 503));
-    // The programs of the real machine have no place in this test.
     box.env.LOG_TOKEN = 'from-environment';
     const headers = { 'x-token': '$LOG_TOKEN' };
-    machine({ alerts: [{ type: 'siem', url: siem.url, headers }], watchMachine: false });
+    machine({ alerts: [{ type: 'siem', url: siem.url, headers }] });
     box.bash('rm -rf ~');
     startMonitor();
     await until(() => siem.bodies.length >= 1);

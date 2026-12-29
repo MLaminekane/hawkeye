@@ -9,7 +9,6 @@ import { ApprovalsPage } from './pages/approvals';
 import { HomePage } from './pages/home';
 import { JournalPage } from './pages/journal';
 import { PolicyPage } from './pages/policy';
-import { SentinelPage } from './pages/sentinel';
 import { SessionsPage } from './pages/sessions';
 import { SettingsPage } from './pages/settings';
 import { Loading } from './components/ui';
@@ -36,7 +35,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <Route path="/agents" element={<AgentsPage />} />
             <Route path="/policy" element={<PolicyPage />} />
             <Route path="/journal" element={<JournalPage />} />
-            <Route path="/sentinel" element={<SentinelPage />} />
             {/* The address written in the alerts of older versions. */}
             <Route path="/log" element={<OldLog />} />
             <Route path="/sessions" element={<SessionsPage />} />
