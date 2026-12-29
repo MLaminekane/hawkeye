@@ -50,27 +50,6 @@ export interface SessionUsage {
   guessed_models: string[];
 }
 
-export interface SessionStatsData {
-  total_events: number;
-  command_count: number;
-  file_count: number;
-  llm_count: number;
-  api_count: number;
-  git_count: number;
-  error_count: number;
-  guardrail_count: number;
-  total_cost_usd: number;
-  total_duration_ms: number;
-}
-
-export interface SessionComparisonData {
-  session: SessionData;
-  stats: SessionStatsData;
-  durationMs: number;
-  filesChanged: string[];
-  topCostFiles: Array<{ path: string; cost: number }>;
-}
-
 export interface EventData {
   id: string;
   session_id: string;
@@ -927,9 +906,6 @@ export const api = {
     postJson<{ ok: boolean; path?: string; error?: string }>(`${API_BASE}/revert`, {
       event_id: eventId,
     }),
-
-  compareSessions: (ids: string[]) =>
-    fetchJson<SessionComparisonData[]>(`${API_BASE}/compare?ids=${ids.join(',')}`),
 
   getPolicies: () => fetchJson<PolicyData | null>(`${API_BASE}/policies`),
 

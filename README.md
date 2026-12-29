@@ -220,7 +220,7 @@ A project can make the rules stricter. It cannot weaken them, or send alerts som
 - **Journal**: check that it is intact, signed export, report of the week
 - **This machine**: programs that look wrong, who starts your agents, what is connected outside. Each finding says why, when it is harmless and what to do
 - **Applications**, **Intrusion tests**: what is installed, and what still gets through
-- **Sessions**, **Compare**: replay, files, cost and drift. What nobody measured is written "Not measured", never 0
+- **Sessions**: replay, files, cost and drift. What nobody measured is written "Not measured", never 0
 - **Settings**: rules, approvals, alerts, local model, team, data
 
 Sources of every number: [docs/DASHBOARD.md](docs/DASHBOARD.md).

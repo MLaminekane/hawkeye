@@ -321,27 +321,6 @@ export async function handleApi(
       return;
     }
 
-    // GET /api/compare?ids=id1,id2,id3
-    const compareMatch = url.match(/^\/api\/compare\?(.*)$/);
-    if (compareMatch) {
-      const params = new URLSearchParams(compareMatch[1]);
-      const ids = (params.get('ids') || '').split(',').filter(Boolean);
-      if (ids.length < 2) {
-        res.writeHead(400);
-        res.end(JSON.stringify({ error: 'Need at least 2 session IDs (ids=id1,id2)' }));
-        return;
-      }
-      const result = storage.compareSessions(ids);
-      if (result.ok) {
-        res.writeHead(200);
-        res.end(JSON.stringify(result.value));
-      } else {
-        res.writeHead(500);
-        res.end(JSON.stringify({ error: result.error.message }));
-      }
-      return;
-    }
-
     // GET /api/stats — Global statistics
     if (url === '/api/stats') {
       const result = storage.getGlobalStats();

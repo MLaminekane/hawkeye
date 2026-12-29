@@ -7,7 +7,6 @@ import { ActivityPage } from './pages/activity';
 import { AgentsPage } from './pages/agents';
 import { ApprovalsPage } from './pages/approvals';
 import { AppsPage } from './pages/apps';
-import { ComparePage } from './pages/compare';
 import { HomePage } from './pages/home';
 import { IntrusionPage } from './pages/intrusion';
 import { JournalPage } from './pages/journal';
@@ -53,7 +52,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                 </Suspense>
               }
             />
-            <Route path="/compare" element={<ComparePage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

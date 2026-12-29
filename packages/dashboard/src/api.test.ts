@@ -80,16 +80,6 @@ describe('dashboard api', () => {
     });
   });
 
-  it('requests session comparison data with the selected ids', async () => {
-    const comparison = [{ session: { id: 'a' } }];
-    fetchMock.mockResolvedValue(createJsonResponse(comparison));
-
-    const { api } = await loadApiModule();
-
-    await expect(api.compareSessions(['a', 'b'])).resolves.toEqual(comparison);
-    expect(fetchMock).toHaveBeenCalledWith('/api/compare?ids=a,b', { cache: 'no-store' });
-  });
-
   it('throws a readable error when a request fails', async () => {
     fetchMock.mockResolvedValue(createJsonResponse({ error: 'unavailable' }, 503));
 

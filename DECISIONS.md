@@ -134,3 +134,4 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 Décision de Lamine : garder le contrôle des agents, les approbations, le journal, les sessions et les réglages. Le reste part, une partie par commit, et chaque commit s'annule avec `git revert`.
 
 85. **Plus de grand menu dans le terminal.** `hawkeye` sans commande affiche l'aide. Le menu refaisait en 3 900 lignes ce que les commandes et le tableau de bord font déjà, et il savait aussi préparer des sessions (`/new`), ce qui n'est plus le rôle de Hawkeye.
+86. **Plus de page Compare.** Comparer deux sessions reste possible avec `hawkeye compare`.

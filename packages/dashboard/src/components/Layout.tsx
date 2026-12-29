@@ -36,10 +36,7 @@ const MENU: { title: string; pages: Page[] }[] = [
   },
   {
     title: 'Analysis',
-    pages: [
-      { to: '/sessions', label: 'Sessions', icon: 'sessions' },
-      { to: '/compare', label: 'Compare', icon: 'compare' },
-    ],
+    pages: [{ to: '/sessions', label: 'Sessions', icon: 'sessions' }],
   },
   { title: 'Setup', pages: [{ to: '/settings', label: 'Settings', icon: 'settings' }] },
 ];

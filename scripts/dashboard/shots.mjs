@@ -15,7 +15,7 @@ const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : u
 const folder = resolve(args[0] ?? 'shots');
 const pages = (
   option('--pages') ??
-  '/,/approvals,/activity,/agents,/policy,/journal,/intrusion,/apps,/sentinel,/sessions,/session,/compare,/settings'
+  '/,/approvals,/activity,/agents,/policy,/journal,/intrusion,/apps,/sentinel,/sessions,/session,/settings'
 ).split(',');
 mkdirSync(folder, { recursive: true });
 
@@ -27,12 +27,11 @@ try {
   await browser.size(1360, 900);
   await browser.open(link());
   const sessions = await browser.evaluate(async () => (await fetch('/api/sessions')).json());
-  const ids = sessions.map((s) => s.id).join(',');
   for (const page of pages) {
     // The page of one session: its address is only known now.
     const path = page === '/session' ? `/session/${sessions.at(-1).id}` : page;
     const name = page === '/' ? 'home' : page.slice(1).replace(/\W+/g, '-');
-    await browser.open(`${base}${path}${path === '/compare' ? `?ids=${ids}` : ''}`);
+    await browser.open(`${base}${path}`);
     for (const theme of ['light', 'dark']) {
       await browser.theme(theme);
       await browser.shot(join(folder, `${name}-${theme}.png`));
