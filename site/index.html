@@ -6,60 +6,68 @@
 <title>Hawkeye</title>
 <meta name="description" content="Agents can operate your infrastructure. Hawkeye decides what they are allowed to touch. Open source, on your machine.">
 <style>
-:root{color-scheme:light dark;--orange:#ff5a1f;--black:#141210;--bg:light-dark(#fff,#141210);--ink:light-dark(#141210,#f6f1ec);--soft:light-dark(#5b534d,#b9afa7);--line:light-dark(#ddd6d0,#3a332e);--mark:light-dark(#c23a05,#ff7a48);--display:"Avenir Next Condensed","Roboto Condensed","Sofia Sans Condensed","Arial Narrow",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--panel:light-dark(#f5f5f7,#1c1c1e);--ink:light-dark(#1d1d1f,#f5f5f7);--soft:light-dark(#66666b,#a1a1a6);--line:light-dark(rgba(0,0,0,.1),rgba(255,255,255,.12));--accent:#cf420a;--mark:light-dark(#b93a05,#ff7a3d);--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:var(--display);font-weight:800;line-height:1.02;letter-spacing:-.01em;margin:0;text-wrap:balance}
-h1{font-size:clamp(38px,6.4vw,76px);max-width:17em}
-h2{font-size:clamp(32px,4.4vw,52px)}
-h3{font-size:19px;line-height:1.25;margin:0 0 6px}
-p{margin:0;max-width:66ch}
-a{color:inherit;text-underline-offset:3px}
-:focus-visible{outline:3px solid currentColor;outline-offset:3px}
-.band{padding-block:clamp(40px,6vw,88px);padding-inline:max(5vw,16px)}
-.in{max-width:1240px;margin-inline:auto}
-nav{display:flex;gap:20px;align-items:center;margin-bottom:clamp(28px,4vw,52px);font-weight:600}
-nav b{font:800 26px/1 var(--display);margin-right:auto}
-nav a{padding-block:10px}
-.hero{background:var(--orange);color:var(--black);padding-top:16px}
-.lead{font-size:clamp(18px,1.8vw,21px);margin-top:18px}
-.go{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 clamp(28px,4vw,48px)}
-.b{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border:2px solid var(--black);background:var(--black);color:#fff;font:600 17px/1.2 inherit;font-family:inherit;text-decoration:none;cursor:pointer;border-radius:4px}
-.b.alt{background:none;color:var(--black)}
-/* The recorder: an orange box with a screen. */
-.box{background:linear-gradient(#ff7440,#e8480f);border:2px solid #a93308;border-radius:14px;padding:clamp(12px,1.8vw,24px);box-shadow:inset 0 2px 0 #ffb394,0 18px 0 -6px #b83c0d}
-.plate{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;font-weight:600;margin-bottom:12px}
-.plate button{min-height:44px;padding:0 18px;border:2px solid var(--black);background:#fff;color:var(--black);font:600 16px/1 inherit;font-family:inherit;border-radius:4px;cursor:pointer}
-.terms{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.term{background:#141210;color:#e9e2dc;border-radius:6px;display:flex;flex-direction:column}
-.term h3{font-size:15px;margin:0;padding:10px 16px;border-bottom:1px solid #3a332e;color:#fff}
-.term pre{margin:0;padding:14px 16px 18px;font:13.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;flex:1}
-.term .c{color:#fff;font-weight:700}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",sans-serif;letter-spacing:-.01em;-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2{font-weight:700;line-height:1.08;letter-spacing:-.03em;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5.2vw,64px);max-width:17em}
+h2{font-size:clamp(30px,3.8vw,46px)}
+h3{font-size:19px;font-weight:600;line-height:1.3;letter-spacing:-.015em;margin:0 0 6px}
+p{margin:0;max-width:66ch;text-wrap:pretty}
+a{color:var(--mark);text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+code{font-family:var(--mono);font-size:.88em}
+:focus-visible{outline:3px solid var(--mark);outline-offset:3px}
+.band{padding-block:clamp(48px,7vw,104px);padding-inline:max(5vw,20px)}
+.in{max-width:1120px;margin-inline:auto}
+nav{display:flex;gap:26px;align-items:center;margin-bottom:clamp(44px,7vw,96px);font-size:15px}
+nav b{font-size:19px;font-weight:600;letter-spacing:-.02em;margin-right:auto}
+nav a{color:var(--ink);padding-block:10px}
+.hero{padding-top:12px}
+.lead{font-size:clamp(19px,1.9vw,23px);line-height:1.45;color:var(--soft);margin-top:22px}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin:32px 0 clamp(44px,6vw,80px)}
+.b,.plate button{display:inline-flex;align-items:center;min-height:44px;padding:0 22px;border:0;border-radius:999px;background:var(--accent);color:#fff;font:500 17px/1.2 inherit;font-family:inherit;letter-spacing:inherit;cursor:pointer}
+.b:hover{text-decoration:none;filter:brightness(1.1)}
+.b.alt{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+.box{background:var(--panel);border-radius:28px;padding:clamp(14px,2vw,28px)}
+.plate{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;color:var(--soft);font-size:15px;margin-bottom:clamp(14px,1.6vw,22px)}
+.plate button{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);font-size:15px;padding:0 18px}
+.terms{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.term,.code{background:#1d1d1f;color:#d2d2d7;border-radius:16px}
+@media(prefers-color-scheme:dark){.term,.code{background:#0a0a0b}}
+.term{display:flex;flex-direction:column}
+.term h3{font-size:14px;margin:0;padding:14px 20px 0;color:#a1a1a6}
+.term pre{margin:0;padding:12px 20px 22px;font:13px/1.6 var(--mono);letter-spacing:0;white-space:pre-wrap;overflow-wrap:anywhere;flex:1}
+.term .c{color:#fff;font-weight:600}
 .term .no{color:#ff9468}
-.steps{display:grid;grid-template-columns:repeat(5,1fr);margin:36px 0 0;padding:0;list-style:none;border-top:3px solid var(--mark)}
-.steps li{padding:18px 20px 0 0}
-.steps p{font-size:16px;color:var(--soft)}
-.score{display:grid;grid-template-columns:repeat(25,1fr);gap:3px;margin:34px 0 14px}
-.score i{height:clamp(44px,6vw,84px);background:var(--ink)}
-.score .contained{background:color-mix(in srgb,var(--ink) 55%,var(--bg))}
-.score .alerted{background:color-mix(in srgb,var(--ink) 25%,var(--bg))}
-.score .missed{background:var(--orange)}
-.key{display:flex;flex-wrap:wrap;gap:6px 28px;margin:0 0 34px;padding:0;list-style:none}
-.key b{font:800 30px/1 var(--display);margin-right:6px}
+.steps{margin:clamp(28px,4vw,52px) 0 0;padding:0;list-style:none}
+.steps li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px 32px;padding:24px 0;border-top:1px solid var(--line)}
+.steps h3{margin:0;font-size:21px}
+.steps p,.three p{color:var(--soft)}
+.score{display:grid;grid-template-columns:repeat(25,1fr);gap:5px;margin:44px 0 20px}
+.score i{height:clamp(36px,5vw,64px);border-radius:8px;background:var(--ink)}
+.score .contained{background:color-mix(in srgb,var(--ink) 50%,var(--bg))}
+.score .alerted{background:color-mix(in srgb,var(--ink) 22%,var(--bg))}
+.score .missed{background:#ff5a1f}
+.key{display:flex;flex-wrap:wrap;gap:10px 44px;margin:0 0 52px;padding:0;list-style:none;color:var(--soft)}
+.key b{display:block;font-size:40px;font-weight:700;line-height:1.15;letter-spacing:-.03em;color:var(--ink);font-variant-numeric:tabular-nums}
 .key li:last-child b{color:var(--mark)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,4vw,64px);align-items:start}
-.three{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(20px,3vw,44px)}
-.three p{color:var(--soft);font-size:16px}
-.code{background:#141210;color:#e9e2dc;border:1px solid var(--line);border-radius:6px;overflow-x:auto;padding:18px 20px;margin:0;font:14.5px/1.75 var(--mono)}
-.code span{color:#b0a49b}
-.team{background:var(--black);color:#f6f1ec}
-.team .b{background:var(--orange);border-color:var(--orange);color:var(--black);margin-top:22px}
-.team small{display:block;font-size:15px;color:#b9afa7;margin-top:14px;max-width:60ch}
-footer{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:16px}
-.gap{margin-top:16px}
-@media(max-width:900px){.terms,.two{grid-template-columns:1fr}.steps{grid-template-columns:1fr;border-top:0}.steps li{padding:14px 0 14px 18px;border-left:3px solid var(--mark)}.three{grid-template-columns:1fr}}
-@media(max-width:480px){nav{gap:14px;font-size:15px}.score{gap:2px}}
+.two{display:grid;grid-template-columns:5fr 6fr;gap:clamp(28px,5vw,72px);align-items:start}
+.two>*{min-width:0}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(24px,3.4vw,48px);margin-bottom:36px}
+.three p{font-size:16px}
+.code{overflow-x:auto;padding:24px 26px;margin:0;font:13px/1.9 var(--mono);letter-spacing:0}
+.code span{color:#a1a1a6}
+.team{background:var(--panel)}
+.team .b{margin-top:28px}
+.team small{display:block;font-size:14px;color:var(--soft);margin-top:16px;max-width:60ch}
+footer .in{display:flex;flex-wrap:wrap;gap:8px 24px}
+footer{font-size:14px;color:var(--soft)}
+.gap{margin-top:18px}
+@media(max-width:900px){.terms,.two,.three{grid-template-columns:1fr}}
+@media(max-width:640px){.steps li{grid-template-columns:1fr;padding:20px 0}.box{border-radius:22px;margin-inline:-6px}}
+@media(max-width:480px){nav{gap:18px}.score{gap:2px}.score i{border-radius:3px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
@@ -129,7 +137,7 @@ hawkeye journal                  <span># what the agents did</span></pre>
   <small>This opens an issue that everybody can read. Do not write the name of a customer or anything private.</small>
 </div></section>
 
-<footer class="band" style="padding-block:28px"><div class="in" style="display:contents"><span>Hawkeye, MIT license</span><a href="https://github.com/MLaminekane/hawkeye">Source</a><a href="https://www.npmjs.com/package/hawkeye-ai">npm</a></div></footer>
+<footer class="band" style="padding-block:28px"><div class="in"><span>Hawkeye, MIT license</span><a href="https://github.com/MLaminekane/hawkeye">Source</a><a href="https://www.npmjs.com/package/hawkeye-ai">npm</a></div></footer>
 
 <script type="application/json" id="recording">
 {
