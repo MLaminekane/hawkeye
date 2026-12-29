@@ -24,7 +24,7 @@ import {
 } from '../../components/ui';
 import { ago, count, moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
-import { costText } from '../sessions/measures';
+import { costText, scoreText, shortId } from '../sessions/measures';
 import { missing, newDraft, standing, startCommand, toPassport } from './passport';
 
 export function AgentsPage() {
@@ -397,9 +397,20 @@ function Working({ data }: { data: OverviewData }) {
                 {session.objective}
               </Link>
               <span className="block text-xs text-hawk-text2">
-                Last action {ago(session.lastActivityAt)}. Cost:{' '}
-                {costText(session.costUsd > 0 ? session.costUsd : null).toLowerCase()}. On track:{' '}
-                {session.drift === null ? 'not measured' : `${Math.round(session.drift)}/100`}
+                {[
+                  session.agent,
+                  session.branch,
+                  `started ${moment(session.startedAt)}`,
+                  shortId(session.hawkeyeId),
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </span>
+              <span className="block text-xs text-hawk-text2">
+                Last action {ago(session.lastActivityAt)}.{' '}
+                {session.actions !== null && `${count(session.actions, 'action')}. `}Cost,
+                estimated: {costText(session.costUsd).toLowerCase()}. On track:{' '}
+                {scoreText(session.drift).toLowerCase()}
               </span>
             </span>
             {stopped.has(session.id)

@@ -13,12 +13,13 @@ import {
   Panel,
   Tag,
 } from '../../components/ui';
-import { ago, count, moment } from '../../protection';
+import { count, moment } from '../../protection';
 import { useProtection } from '../../state';
 import {
   costText,
   NOT_MEASURED,
   scoreText,
+  shortId,
   tokensText,
   totalsSource,
   usageSource,
@@ -144,7 +145,14 @@ export function SessionsPage() {
                     {session.objective}
                   </Link>
                   <span className="block truncate text-xs text-hawk-text2">
-                    {[session.agent, session.developer, session.git_branch, ago(session.started_at)]
+                    {[
+                      session.agent,
+                      session.developer,
+                      session.git_branch,
+                      moment(session.started_at),
+                      session.forked_from && 'copy',
+                      shortId(session.id),
+                    ]
                       .filter((word) => word && word !== 'unknown')
                       .join(', ')}
                   </span>

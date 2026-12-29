@@ -9,7 +9,14 @@ import { ending, sortRequests } from './approvals/order';
 import { scenarioCounts, seenAfter, verdictLine } from './intrusion/verdicts';
 import { readBlocks, readSpans } from './journal/blocks';
 import { decisionTable, diffLines, hunks, ruleFrom, withRule } from './policy/text';
-import { costText, scoreText, tokensText, totalsSource, usageSource } from './sessions/measures';
+import {
+  costText,
+  scoreText,
+  tokensText,
+  totalsSource,
+  usageSource,
+  recorded,
+} from './sessions/measures';
 import { ruleText } from './settings/rules';
 import { alertState, bytes, localState, readPart } from './settings/status';
 
@@ -268,6 +275,7 @@ describe('numbers of the sessions', () => {
     last_at: null,
     left_out: 0,
     counted_twice: false,
+    guessed_models: [] as string[],
   };
   const stats = {
     total_sessions: 4,
@@ -291,6 +299,23 @@ describe('numbers of the sessions', () => {
     // 78 dollars and no token: the number that started all this.
     expect(source({ responses: 0, cost_usd: 78 })).toContain('cannot be checked');
     expect(source({ counted_twice: true, left_out: 2 })).toMatch(/twice.*2 counts/);
+    expect(source({ guessed_models: ['new-model'] })).toMatch(/new-model has no known price/);
+  });
+
+  it('says what the steps of a recording are, so that two counts do not look wrong', () => {
+    const counts = {
+      events: 538,
+      actions: 341,
+      commands: 120,
+      writes: 8,
+      files: 6,
+      blocked: 0,
+      errors: 3,
+    };
+    const text = recorded({ counts, usage: { ...usage, responses: 180, left_out: 1 } });
+    expect(text).toBe(
+      '538 steps recorded: 341 actions, 181 counts of model usage, 3 errors and 13 notes.',
+    );
   });
 
   it('says what a total is about', () => {

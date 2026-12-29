@@ -32,10 +32,12 @@ import {
   Tag,
 } from '../../components/ui';
 import { Sign } from '../../components/icons';
-import { moment } from '../../protection';
+import { DRIFT_CHECK, DRIFT_LEVELS } from '@mklamine/hawkeye-core/drift-levels';
+import { count, moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
-import { costText, NOT_MEASURED, usageSource } from '../sessions/measures';
+import { costText, NOT_MEASURED, recorded, shortId, usageSource } from '../sessions/measures';
 import { CostBreakdown, EventRow, Fact, FilesChanged } from './components';
+import { isLeftOut } from './details';
 import { ReplayPanel } from './Replay';
 import { RootCause } from './RootCause';
 import { useReplay } from './useReplay';
@@ -47,6 +49,9 @@ import {
   getDuration,
   kindOf,
 } from './utils';
+
+/** A choice of the filter that is not a kind of step. */
+const LEFT_OUT = 'Left out of the cost';
 
 export function SessionDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -93,9 +98,24 @@ export function SessionDetailPage() {
         setLoading(false);
       });
 
+    // The totals are counted by the server. Without this they would stay as old as the page.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = () => {
+      timer ??= setTimeout(() => {
+        timer = null;
+        api
+          .getSession(id)
+          .then(setSession)
+          .catch(() => {
+            // The next event tries again, and the last numbers stay.
+          });
+      }, 2000);
+    };
+
     // Real-time via WebSocket
     const unsub = hawkeyeWs.subscribe((msg) => {
       if (msg.type === 'event' && msg.sessionId === id) {
+        refresh();
         setEvents((prev) => {
           if (prev.some((e) => e.id === msg.event.id)) return prev;
           return [...prev, msg.event];
@@ -117,6 +137,7 @@ export function SessionDetailPage() {
 
     return () => {
       unsub();
+      if (timer) clearTimeout(timer);
     };
   }, [id]);
 
@@ -185,7 +206,8 @@ export function SessionDetailPage() {
   // Filtered events
   const filteredEvents = useMemo(() => {
     let result = visibleEvents;
-    if (kind) result = result.filter((e) => kindOf(e.type).label === kind);
+    if (kind === LEFT_OUT) result = result.filter(isLeftOut);
+    else if (kind) result = result.filter((e) => kindOf(e.type).label === kind);
     if (search.trim()) {
       const q = search.toLowerCase();
       result = result.filter((e) => {
@@ -202,17 +224,8 @@ export function SessionDetailPage() {
   const duration = getDuration(session.started_at, session.ended_at);
   const isRecording = session.status === 'recording';
 
-  // About the whole session, also during a replay: half a total would read as a fact.
-  const typeCounts: Record<string, number> = {};
-  events.forEach((e) => {
-    typeCounts[e.type] = (typeCounts[e.type] || 0) + 1;
-  });
-
-  // Find critical drift alerts
+  const { counts } = session;
   const criticalDrifts = driftSnapshots.filter((d) => d.flag === 'critical');
-  const fileChangeCount = (typeCounts['file_write'] || 0) + (typeCounts['file_delete'] || 0);
-  const blockedCount =
-    (typeCounts['guardrail_trigger'] || 0) + (typeCounts['guardrail_block'] || 0);
   const liveDriftScore =
     driftSnapshots.length > 0
       ? driftSnapshots[driftSnapshots.length - 1].score
@@ -226,6 +239,14 @@ export function SessionDetailPage() {
     setExpandedEvent(event);
     requestAnimationFrame(() =>
       document.getElementById(`event-${event}`)?.scrollIntoView({ block: 'center' }),
+    );
+  };
+
+  const showLeftOut = () => {
+    setSearch('');
+    setKind(LEFT_OUT);
+    requestAnimationFrame(() =>
+      document.getElementById('steps')?.scrollIntoView({ block: 'start' }),
     );
   };
 
@@ -331,11 +352,11 @@ export function SessionDetailPage() {
       <section className="card space-y-5 p-5">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 lg:grid-cols-7">
           <Fact label="Duration">{duration}</Fact>
-          <Fact label="Actions">{events.length}</Fact>
-          <Fact label="Commands">{typeCounts['command'] || 0}</Fact>
-          <Fact label="Files changed">{fileChangeCount}</Fact>
-          <Fact label="Blocked" tone={blockedCount > 0 ? 'text-hawk-red' : undefined}>
-            {blockedCount}
+          <Fact label="Actions">{counts.actions.toLocaleString()}</Fact>
+          <Fact label="Commands">{counts.commands.toLocaleString()}</Fact>
+          <Fact label="Files changed">{counts.files.toLocaleString()}</Fact>
+          <Fact label="Blocked" tone={counts.blocked > 0 ? 'text-hawk-red' : undefined}>
+            {counts.blocked.toLocaleString()}
           </Fact>
           <Fact label="Cost, estimated">{costText(session.usage.cost_usd)}</Fact>
           <Fact label="Drift" tone={getDriftColor(liveDriftScore)}>
@@ -351,11 +372,25 @@ export function SessionDetailPage() {
             {isRecording &&
               latestEventTime &&
               `, last action ${formatRelativeTimestamp(latestEventTime)}`}
-            . Recording {session.id.slice(0, 8)}.
+            . Recording {shortId(session.id)}
+            {session.forked_from && `, a copy of ${shortId(session.forked_from)}`}.
+          </p>
+          <p>
+            {recorded(session)}
+            {counts.writes > counts.files &&
+              ` ${count(counts.writes, 'write')} in ${count(counts.files, 'file')}.`}
           </p>
           <p>
             {usageSource(session)}
-            {session.usage.last_at && ` Last answer read: ${moment(session.usage.last_at)}.`}
+            {session.usage.last_at && ` Last count: ${moment(session.usage.last_at)}.`}
+            {session.usage.left_out > 0 && (
+              <>
+                {' '}
+                <button type="button" className="link" onClick={showLeftOut}>
+                  Show what was left out
+                </button>
+              </>
+            )}
           </p>
         </div>
       </section>
@@ -373,8 +408,8 @@ export function SessionDetailPage() {
           <Panel title="Replay">
             <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
               <p className="max-w-xl text-sm text-hawk-text2">
-                Watch the {events.length} actions again, one by one. Stop at any of them, or fork
-                the recording from there.
+                Go through the {events.length} recorded steps one by one. It only reads the
+                recording: nothing runs again.
               </p>
               <Button onClick={replay.toggle}>Start the replay</Button>
             </div>
@@ -386,9 +421,14 @@ export function SessionDetailPage() {
           <Sign tone="bad" className="mt-1 h-4 w-4" />
           <div>
             <h2 className="text-[0.9375rem] font-semibold text-hawk-text">
-              The agent moved away from its task
+              {criticalDrifts.length} of {count(driftSnapshots.length, 'drift check')} critical
             </h2>
-            <p className="mt-0.5 text-sm text-hawk-text2">{criticalDrifts.at(-1)?.reason}</p>
+            <p className="mt-0.5 text-sm text-hawk-text2">
+              {criticalDrifts.at(-1)?.reason}
+              {/* The score is an average: say why it can look better than a check. */}
+              {(liveDriftScore ?? 0) >= DRIFT_LEVELS.critical &&
+                '. The score above is the average of all checks, where the latest weigh more: it moves slower than one check.'}
+            </p>
           </div>
         </section>
       )}
@@ -432,7 +472,10 @@ export function SessionDetailPage() {
         <Panel title="Drift score">
           <div className="space-y-3 p-5">
             <p className="text-sm text-hawk-text2">
-              100 is on task. Under 70 needs attention, under 40 is critical.
+              100 is on task. Under {DRIFT_LEVELS.warning} needs attention, under{' '}
+              {DRIFT_LEVELS.critical} is critical. With the hooks, local rules check the latest{' '}
+              {DRIFT_CHECK.events} events every {DRIFT_CHECK.every} actions; each point is the
+              average of the checks so far, where the latest weigh more.
             </p>
             <ResponsiveContainer width="100%" height={200}>
               <LineChart
@@ -448,7 +491,7 @@ export function SessionDetailPage() {
                 />
                 <YAxis
                   domain={[0, 100]}
-                  ticks={[0, 40, 70, 100]}
+                  ticks={[0, DRIFT_LEVELS.critical, DRIFT_LEVELS.warning, 100]}
                   tickLine={false}
                   axisLine={false}
                   tick={{ fontSize: 12, fill: 'var(--hawk-text2)' }}
@@ -465,7 +508,16 @@ export function SessionDetailPage() {
                   labelFormatter={(check) => `Check ${check}`}
                   formatter={(value) => [`${value}/100`, 'Score']}
                 />
-                <ReferenceLine y={40} stroke="var(--sign-bad)" strokeDasharray="4 4" />
+                <ReferenceLine
+                  y={DRIFT_LEVELS.warning}
+                  stroke="var(--sign-warn)"
+                  strokeDasharray="4 4"
+                />
+                <ReferenceLine
+                  y={DRIFT_LEVELS.critical}
+                  stroke="var(--sign-bad)"
+                  strokeDasharray="4 4"
+                />
                 <Line
                   type="linear"
                   dataKey="score"
@@ -488,62 +540,65 @@ export function SessionDetailPage() {
         </div>
       )}
 
-      <Panel
-        title="Actions"
-        aside={
-          <span className="text-sm tabular-nums text-hawk-text2">
-            {filteredEvents.length === events.length
-              ? events.length
-              : `${filteredEvents.length} of ${events.length}`}
-          </span>
-        }
-      >
-        {events.length > 0 && (
-          <div className="flex flex-col gap-2 border-b border-hawk-border-subtle p-3 sm:flex-row">
-            <input
-              type="search"
-              aria-label="Search the actions"
-              placeholder="Search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className={INPUT}
-            />
-            <select
-              aria-label="Kind of action"
-              value={kind}
-              onChange={(e) => setKind(e.target.value)}
-              className={`${INPUT} sm:w-52`}
-            >
-              <option value="">Every kind</option>
-              {kinds.map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
-          </div>
-        )}
-        {filteredEvents.length === 0 ? (
-          <Empty
-            title={
-              events.length > 0
-                ? 'No action matches'
-                : isRecording
-                  ? 'Waiting for the first action'
-                  : 'No action recorded'
-            }
-          />
-        ) : (
-          <ul>
-            {filteredEvents.map((event) => (
-              <EventRow
-                key={event.id}
-                event={event}
-                expanded={expandedEvent === event.id}
-                onToggle={() => setExpandedEvent(expandedEvent === event.id ? null : event.id)}
+      <div id="steps" className="scroll-mt-20">
+        <Panel
+          title="Recorded steps"
+          aside={
+            <span className="text-sm tabular-nums text-hawk-text2">
+              {filteredEvents.length === events.length
+                ? events.length
+                : `${filteredEvents.length} of ${events.length}`}
+            </span>
+          }
+        >
+          {events.length > 0 && (
+            <div className="flex flex-col gap-2 border-b border-hawk-border-subtle p-3 sm:flex-row">
+              <input
+                type="search"
+                aria-label="Search the steps"
+                placeholder="Search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className={INPUT}
               />
-            ))}
-          </ul>
-        )}
-      </Panel>
+              <select
+                aria-label="Kind of step"
+                value={kind}
+                onChange={(e) => setKind(e.target.value)}
+                className={`${INPUT} sm:w-52`}
+              >
+                <option value="">Every kind</option>
+                {kinds.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+                {session.usage.left_out > 0 && <option>{LEFT_OUT}</option>}
+              </select>
+            </div>
+          )}
+          {filteredEvents.length === 0 ? (
+            <Empty
+              title={
+                events.length > 0
+                  ? 'No step matches'
+                  : isRecording
+                    ? 'Waiting for the first step'
+                    : 'Nothing recorded'
+              }
+            />
+          ) : (
+            <ul>
+              {filteredEvents.map((event) => (
+                <EventRow
+                  key={event.id}
+                  event={event}
+                  expanded={expandedEvent === event.id}
+                  onToggle={() => setExpandedEvent(expandedEvent === event.id ? null : event.id)}
+                />
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }

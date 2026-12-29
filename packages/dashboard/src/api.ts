@@ -7,6 +7,7 @@ export interface SessionData {
   model: string | null;
   working_dir: string;
   git_branch: string | null;
+  git_commit_before: string | null;
   started_at: string;
   ended_at: string | null;
   status: string;
@@ -15,7 +16,23 @@ export interface SessionData {
   total_actions: number;
   final_drift_score: number | null;
   developer: string | null;
+  /** The session this one is a copy of. */
+  forked_from: string | null;
+  counts: SessionCounts;
   usage: SessionUsage;
+}
+
+/** Counted by the server, once for every page. An action is only one kind of event. */
+export interface SessionCounts {
+  events: number;
+  actions: number;
+  commands: number;
+  /** Times a file was written, deleted or renamed. */
+  writes: number;
+  /** Different files among them. */
+  files: number;
+  blocked: number;
+  errors: number;
 }
 
 /** What the transcript of the agent says it used. `null` when nothing was read. */
@@ -29,6 +46,8 @@ export interface SessionUsage {
   left_out: number;
   /** Older versions wrote the same cost twice. It is counted once. */
   counted_twice: boolean;
+  /** Models without a known price, counted at the price of another one. */
+  guessed_models: string[];
 }
 
 export interface SessionStatsData {
@@ -553,9 +572,13 @@ export interface ActiveSession {
   id: string;
   hawkeyeId: string;
   objective: string;
+  agent: string | null;
+  branch: string | null;
+  startedAt: string;
   lastActivityAt: string;
-  /** `0` also means that the agent wrote no usage: the page then says `Not measured`. */
-  costUsd: number;
+  /** The same numbers as in the session itself. */
+  actions: number | null;
+  costUsd: number | null;
   drift: number | null;
 }
 
@@ -693,6 +716,8 @@ export interface GlobalStatsData {
   total_tokens: number;
   cached_tokens: number;
   corrected_sessions: number;
+  /** Copies made by a fork. The totals count their original only. */
+  copied_sessions: number;
   first_session: string | null;
   last_session: string | null;
 }

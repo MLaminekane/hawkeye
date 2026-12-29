@@ -7,7 +7,7 @@ import type { Replay } from './useReplay';
 /** Where an action sits on the track, as a share of its width. */
 const place = (position: number, total: number) => `${((position - 1) / (total - 1)) * 100}%`;
 
-/** The session again, one action after the other. */
+/** The recording again, one step after the other. Nothing runs. */
 export function ReplayPanel({
   replay,
   events,
@@ -31,7 +31,7 @@ export function ReplayPanel({
         <div>
           <div className="flex items-baseline justify-between gap-3 pb-2 text-sm tabular-nums">
             <span className="font-medium text-hawk-text">
-              Action {shown} of {total}
+              Step {shown} of {total}
             </span>
             <span className="text-hawk-text2">{time}</span>
           </div>
@@ -41,7 +41,7 @@ export function ReplayPanel({
             max={total}
             value={shown}
             aria-label="Position in the session"
-            aria-valuetext={`Action ${shown} of ${total}, ${kindOf(now.type).label}, ${time}`}
+            aria-valuetext={`Step ${shown} of ${total}, ${kindOf(now.type).label}, ${time}`}
             onChange={(e) => replay.seek(Number(e.target.value))}
             className="block w-full"
           />
@@ -79,7 +79,7 @@ export function ReplayPanel({
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            aria-label="Previous action"
+            aria-label="Previous step"
             disabled={shown <= 1}
             onClick={() => replay.seek(shown - 1)}
             className="w-10 px-0"
@@ -91,7 +91,7 @@ export function ReplayPanel({
             {playing ? 'Pause' : 'Play'}
           </Button>
           <Button
-            aria-label="Next action"
+            aria-label="Next step"
             disabled={shown >= total}
             onClick={() => replay.seek(shown + 1)}
             className="w-10 px-0"
@@ -108,17 +108,18 @@ export function ReplayPanel({
             <Button aria-pressed={marks.has(shown)} onClick={replay.mark}>
               {marks.has(shown) ? 'Do not pause here' : 'Pause here'}
             </Button>
-            <Button
-              disabled={forking}
-              title="Copies the recording up to this action into a new session"
-              onClick={() => onFork(shown - 1)}
-            >
-              {forking ? 'Forking…' : 'Fork from here'}
+            <Button disabled={forking} onClick={() => onFork(shown - 1)}>
+              {forking ? 'Copying…' : 'Copy up to here'}
             </Button>
           </span>
         </div>
-        <p className="hidden text-xs text-hawk-text2 sm:block">
-          Keyboard: arrows to step, Space to play, B to pause at this action.
+        <p className="text-sm text-hawk-text2">
+          This plays the recording. Nothing runs again, and no file changes. “Copy up to here” makes
+          a second recording that stops at this step: it does not start an agent.
+          <span className="hidden sm:inline">
+            {' '}
+            Keyboard: arrows to step, Space to play, B to pause at this step.
+          </span>
         </p>
       </div>
     </Panel>

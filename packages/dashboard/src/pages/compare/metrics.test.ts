@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionComparisonData } from '../../api';
-import { comparable, METRICS, toCsv, winners } from './metrics';
+import { comparable, conditions, METRICS, toCsv, winners } from './metrics';
 
 const run = (
   objective: string,
@@ -13,6 +13,7 @@ const run = (
     model: null,
     working_dir: '/tmp/project',
     git_branch: 'main',
+    git_commit_before: null,
     started_at: '2026-03-29T10:00:00.000Z',
     ended_at: '2026-03-29T10:05:00.000Z',
     status: 'completed',
@@ -21,6 +22,8 @@ const run = (
     total_actions: 12,
     final_drift_score: null,
     developer: null,
+    forked_from: null,
+    counts: { events: 24, actions: 12, commands: 5, writes: 3, files: 2, blocked: 2, errors: 1 },
     usage: {
       responses: 4,
       tokens: 1200,
@@ -29,6 +32,7 @@ const run = (
       last_at: null,
       left_out: 0,
       counted_twice: false,
+      guessed_models: [],
       ...usage,
     },
   },
@@ -80,18 +84,40 @@ describe('what was not measured', () => {
     for (const { id, source } of METRICS) expect(source, id).not.toBe('');
   });
 
-  it('compares only finished sessions', () => {
-    const live = run('a');
-    live.session.status = 'recording';
-    expect(comparable([run('a'), run('b')])).toBe(true);
-    expect(comparable([run('a'), live])).toBe(false);
+  it('names a best value only for the same finished task in the same project', () => {
+    const other = (change: Partial<SessionComparisonData['session']>, objective = 'a') => {
+      const made = run(objective);
+      Object.assign(made.session, { id: 'session-2' }, change);
+      return made;
+    };
+    const state = (second: SessionComparisonData, id: string, first = run('a')) =>
+      conditions([first, second]).find((c) => c.id === id)!.state;
+
+    expect(comparable([run('a'), other({})])).toBe(true);
+    for (const [id, second] of [
+      ['finished', other({ status: 'recording' })],
+      ['task', other({}, 'b')],
+      ['project', other({ working_dir: '/tmp/other' })],
+      ['separate', other({ forked_from: 'session-1' })],
+    ] as const) {
+      expect(state(second, id), id).toBe('no');
+      expect(comparable([run('a'), second]), id).toBe(false);
+    }
+    // Two sessions that nobody named do not have the same task for all that.
+    const unnamed = 'Claude Code Session';
+    expect(state(other({}, unnamed), 'task', run(unnamed))).toBe('unknown');
+    expect(comparable([run(unnamed), other({}, unnamed)])).toBe(false);
+    // Worth knowing, but it does not forbid the comparison.
+    expect(state(other({}), 'start')).toBe('unknown');
+    expect(state(other({ git_branch: 'next' }), 'start')).toBe('no');
+    expect(comparable([run('a'), other({ git_branch: 'next' })])).toBe(true);
   });
 });
 
 describe('toCsv', () => {
   it('writes one column for each metric, empty when unknown', () => {
     const [header, row] = toCsv([run('Fix "it", now')]).split('\n');
-    expect(header!.split(',')).toHaveLength(6 + METRICS.length);
+    expect(header!.split(',')).toHaveLength(7 + METRICS.length);
     expect(row).toContain('"Fix ""it"", now"');
     expect(row!.endsWith('1.25,300000,,2,1,12,5,2,1200,900')).toBe(true);
   });

@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { api, type EventData } from '../../api';
 import { Icon, Sign } from '../../components/icons';
-import { Button, Choice, ConfirmButton, Empty, Facts, Panel } from '../../components/ui';
+import { Button, Choice, ConfirmButton, Empty, Facts, Panel, Tag } from '../../components/ui';
+import { count } from '../../protection';
 import { costText, NOT_MEASURED } from '../sessions/measures';
+import { detailsOf, read, type Details } from './details';
 import {
   computeSimpleDiff,
   formatBytes,
@@ -12,14 +14,6 @@ import {
   shortenPath,
   type DiffLine,
 } from './utils';
-
-const read = (event: EventData): Record<string, unknown> => {
-  try {
-    return JSON.parse(event.data) as Record<string, unknown>;
-  } catch {
-    return {};
-  }
-};
 
 export function Fact({
   label,
@@ -60,46 +54,69 @@ export function EventRow({
 }) {
   const time = new Date(event.timestamp).toLocaleTimeString('en-GB');
   const parsed = read(event);
-  const { summary, detail } = getEventInfo(event.type, parsed);
   const isRule = event.type === 'guardrail_trigger' || event.type === 'guardrail_block';
   const hasDiff =
     (event.type === 'file_write' || event.type === 'guardrail_trigger') &&
     (parsed.contentBefore != null || parsed.contentAfter != null || parsed.diff != null);
+  const details = isRule ? null : detailsOf(event, parsed);
+  // An arrow is a promise: a line with nothing more to show does not have one.
+  const opens = isRule || hasDiff || details !== null;
+  const open = expanded && opens;
+
+  const line = (
+    <>
+      <span className="shrink-0 text-[0.8125rem] tabular-nums text-hawk-text2">{time}</span>
+      <Kind type={event.type} />
+      <span
+        className={`order-last w-full min-w-0 text-sm text-hawk-text sm:order-none sm:w-auto sm:flex-1 ${
+          open ? 'break-words' : 'truncate'
+        }`}
+      >
+        {getEventInfo(event.type, parsed)}
+      </span>
+      <span className="ml-auto flex shrink-0 items-center gap-4 text-[0.8125rem] tabular-nums text-hawk-text2">
+        {parsed.leftOut === true && <Tag tone="warn">Left out</Tag>}
+        {event.cost_usd > 0 && <span>{costText(event.cost_usd)}</span>}
+        {event.drift_score != null && (
+          <span className="flex items-center gap-1.5">
+            {event.drift_flag === 'critical' && <Sign tone="bad" className="h-3.5 w-3.5" />}
+            {event.drift_flag === 'warning' && <Sign tone="warn" className="h-3.5 w-3.5" />}
+            Drift {event.drift_score}/100
+          </span>
+        )}
+        {opens ? (
+          <Icon
+            name="chevron"
+            className={`chevron h-5 w-5 text-hawk-text ${open ? 'rotate-90' : ''}`}
+          />
+        ) : (
+          <span className="w-5" />
+        )}
+      </span>
+    </>
+  );
+  const shape = 'flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 sm:flex-nowrap';
 
   return (
-    <li id={`event-${event.id}`} className="row">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={onToggle}
-        className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-left transition-colors hover:bg-hawk-text/4 focus-visible:-outline-offset-2 sm:flex-nowrap"
-      >
-        <span className="shrink-0 text-[0.8125rem] tabular-nums text-hawk-text2">{time}</span>
-        <Kind type={event.type} />
-        <span
-          className={`order-last w-full min-w-0 text-sm text-hawk-text sm:order-none sm:w-auto sm:flex-1 ${
-            expanded ? 'break-words' : 'truncate'
-          }`}
+    <li id={`event-${event.id}`} className={`row ${expanded ? 'bg-hawk-text/4' : ''}`}>
+      {opens ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className={`${shape} text-left transition-colors hover:bg-hawk-text/4 focus-visible:-outline-offset-2`}
         >
-          {summary}
-        </span>
-        <span className="ml-auto flex shrink-0 items-center gap-4 text-[0.8125rem] tabular-nums text-hawk-text2">
-          {event.cost_usd > 0 && <span>{costText(event.cost_usd)}</span>}
-          {event.drift_score != null && (
-            <span className="flex items-center gap-1.5">
-              {event.drift_flag === 'critical' && <Sign tone="bad" className="h-3.5 w-3.5" />}
-              {event.drift_flag === 'warning' && <Sign tone="warn" className="h-3.5 w-3.5" />}
-              Drift {event.drift_score}/100
-            </span>
-          )}
-          <Icon name="chevron" className={`chevron h-4 w-4 ${expanded ? 'rotate-90' : ''}`} />
-        </span>
-      </button>
+          {line}
+        </button>
+      ) : (
+        <div className={shape}>{line}</div>
+      )}
 
-      {expanded && (
+      {open && (
         <div className="space-y-3 px-5 pb-4">
-          {isRule && <Rule parsed={parsed} />}
-          {hasDiff ? (
+          {isRule && <Rule parsed={parsed} blocked={event.type === 'guardrail_block'} />}
+          {details && <Recorded details={details} missing={!hasDiff} />}
+          {hasDiff && (
             <FileDiff
               before={parsed.contentBefore as string | undefined}
               after={parsed.contentAfter as string | undefined}
@@ -108,18 +125,28 @@ export function EventRow({
               eventId={event.id}
               canRevert={event.type === 'file_write' && parsed.path != null}
             />
-          ) : detail && !isRule ? (
-            <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-hawk-surface2 px-4 py-3 font-mono text-xs leading-5 text-hawk-text">
-              {detail}
-            </pre>
-          ) : (
-            !isRule && (
-              <p className="text-sm text-hawk-text2">Nothing more was recorded for this action.</p>
-            )
           )}
         </div>
       )}
     </li>
+  );
+}
+
+/** What the recording holds, then what it does not hold and why. */
+export function Recorded({ details, missing }: { details: Details; missing: boolean }) {
+  return (
+    <>
+      {details.facts.length > 0 && <Facts rows={details.facts} />}
+      {details.text && (
+        <div>
+          <p className="pb-1.5 text-sm text-hawk-text2">{details.text.title}</p>
+          <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-hawk-surface2 px-4 py-3 font-mono text-xs leading-5 text-hawk-text">
+            {details.text.body}
+          </pre>
+        </div>
+      )}
+      {missing && details.missing && <p className="text-sm text-hawk-text2">{details.missing}</p>}
+    </>
   );
 }
 
@@ -148,7 +175,7 @@ export function CostBreakdown({ events }: { events: EventData[] }) {
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium text-hawk-text">{model}</span>
                 <span className="block text-[0.8125rem] tabular-nums text-hawk-text2">
-                  {calls} {calls === 1 ? 'answer' : 'answers'},{' '}
+                  {count(calls, 'count')},{' '}
                   {tokens > 0 ? `${tokens.toLocaleString('en-US')} tokens` : 'tokens not measured'}
                 </span>
               </span>
@@ -170,25 +197,34 @@ export function FilesChanged({
   events: EventData[];
   onOpen: (id: string) => void;
 }) {
-  const files = new Map<string, { event: EventData; size: unknown }>();
+  const files = new Map<string, { event: EventData; size: unknown; times: number }>();
   for (const event of events) {
-    if (event.type !== 'file_write' && event.type !== 'file_delete') continue;
+    if (!['file_write', 'file_delete', 'file_rename'].includes(event.type)) continue;
     const data = read(event);
-    if (data.path) files.set(String(data.path), { event, size: data.sizeAfter });
+    if (!data.path) continue;
+    const times = (files.get(String(data.path))?.times ?? 0) + 1;
+    files.set(String(data.path), { event, size: data.sizeAfter ?? data.sizeBytes, times });
   }
+  const writes = [...files.values()].reduce((sum, { times }) => sum + times, 0);
 
   return (
     <Panel
       title="Files changed"
       aside={
-        files.size > 0 && <span className="text-sm tabular-nums text-hawk-text2">{files.size}</span>
+        files.size > 0 && (
+          <span className="text-sm tabular-nums text-hawk-text2">
+            {count(files.size, 'file')}, {count(writes, 'write')}
+          </span>
+        )
       }
     >
       {files.size === 0 ? (
-        <Empty title="No file changed">Hawkeye saw no write and no deletion.</Empty>
+        <Empty title="No file changed">
+          Hawkeye saw no file tool write, delete or rename. A command can still have changed files.
+        </Empty>
       ) : (
         <ul className="max-h-72 overflow-auto">
-          {[...files].map(([path, { event, size }]) => (
+          {[...files].map(([path, { event, size, times }]) => (
             <li key={path} className="row">
               <button
                 type="button"
@@ -200,9 +236,12 @@ export function FilesChanged({
                 <span className="shrink-0 text-[0.8125rem] tabular-nums text-hawk-text2">
                   {event.type === 'file_delete'
                     ? 'Deleted'
-                    : typeof size === 'number'
-                      ? formatBytes(size)
-                      : 'Written'}
+                    : event.type === 'file_rename'
+                      ? 'Renamed'
+                      : typeof size === 'number' && size > 0
+                        ? formatBytes(size)
+                        : 'Written'}
+                  {times > 1 && `, ${times} times`}
                 </span>
               </button>
             </li>
@@ -213,9 +252,12 @@ export function FilesChanged({
   );
 }
 
-function Rule({ parsed }: { parsed: Record<string, unknown> }) {
+function Rule({ parsed, blocked }: { parsed: Record<string, unknown>; blocked: boolean }) {
   const text = (value: unknown) => (value ? String(value) : null);
-  const stopped = String(parsed.severity || parsed.actionTaken || 'block') === 'block';
+  // The same reading as the counts of the server.
+  const stopped =
+    blocked ||
+    ['block', 'blocked'].includes(String(parsed.actionTaken ?? parsed.severity ?? 'block'));
   return (
     <Facts
       rows={[

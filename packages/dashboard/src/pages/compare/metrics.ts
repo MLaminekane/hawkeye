@@ -36,7 +36,7 @@ export const METRICS: Metric[] = [
   {
     id: 'duration',
     label: 'Duration',
-    source: 'From the first event to the last, waiting included',
+    source: 'From the start of the recording to its end, waiting included',
     value: (run) => run.durationMs,
     text: time,
   },
@@ -52,7 +52,7 @@ export const METRICS: Metric[] = [
     id: 'blocked',
     label: 'Blocked actions',
     source: 'Recorded events',
-    value: (run) => run.stats.guardrail_count,
+    value: (run) => run.session.counts.blocked,
     text: whole,
   },
   {
@@ -60,28 +60,28 @@ export const METRICS: Metric[] = [
     label: 'Errors',
     source: 'Recorded events',
     best: 'low',
-    value: (run) => run.stats.error_count,
+    value: (run) => run.session.counts.errors,
     text: whole,
   },
   {
     id: 'actions',
     label: 'Actions',
-    source: 'Recorded events: commands, files, calls',
-    value: (run) => run.session.total_actions,
+    source: 'What the agent did or tried. Usage, errors and notes are not actions',
+    value: (run) => run.session.counts.actions,
     text: whole,
   },
   {
     id: 'commands',
     label: 'Commands',
     source: 'Recorded events',
-    value: (run) => run.stats.command_count,
+    value: (run) => run.session.counts.commands,
     text: whole,
   },
   {
     id: 'files',
     label: 'Files changed',
-    source: 'Different files',
-    value: (run) => run.filesChanged.length,
+    source: 'Different files, whatever the number of writes',
+    value: (run) => run.session.counts.files,
     text: whole,
   },
   {
@@ -100,9 +100,103 @@ export const METRICS: Metric[] = [
   },
 ];
 
-/** While one still runs, its numbers are not final and nobody wins. */
+export interface Condition {
+  id: string;
+  label: string;
+  /** `unknown` when nothing in the recordings can tell. It is never taken for a yes. */
+  state: 'yes' | 'no' | 'unknown';
+  detail: string;
+  /** Without it, no value can be called the best. The others are only worth knowing. */
+  needed: boolean;
+}
+
+/** Names given by Hawkeye when the agent did not say what it was asked. */
+const NO_TASK = /^((claude code|codex) session|untitled)?$/i;
+
+/** What two recordings must share before their numbers say something about the agents. */
+export function conditions(runs: SessionComparisonData[]): Condition[] {
+  const sessions = runs.map((run) => run.session);
+  const different = <T>(value: (session: (typeof sessions)[number]) => T): T[] => [
+    ...new Set(sessions.map(value)),
+  ];
+  const running = sessions.filter((s) => s.status === 'recording' || s.status === 'paused').length;
+  const tasks = different((s) => s.objective.trim().toLowerCase().replace(/\s+/g, ' '));
+  const unnamed = tasks.some((task) => NO_TASK.test(task));
+  const folders = different((s) => s.working_dir);
+  const branches = different((s) => s.git_branch);
+  const commits = different((s) => s.git_commit_before);
+  const origins = sessions.map((s) => s.forked_from ?? s.id);
+  const copies = new Set(origins).size < origins.length;
+  const unread = sessions.filter((s) => s.usage.cost_usd === null).length;
+  const corrected = sessions.filter(
+    (s) => s.usage.left_out > 0 || s.usage.guessed_models.length > 0,
+  ).length;
+  return [
+    {
+      id: 'finished',
+      label: 'All finished',
+      state: running === 0 ? 'yes' : 'no',
+      detail: running === 0 ? 'The numbers are final.' : `${running} not finished yet.`,
+      needed: true,
+    },
+    {
+      id: 'task',
+      label: 'Same task',
+      state: tasks.length > 1 ? 'no' : unnamed ? 'unknown' : 'yes',
+      detail:
+        tasks.length > 1
+          ? 'The objectives are different.'
+          : unnamed
+            ? 'The agent did not say what it was asked: the name is the one Hawkeye gives.'
+            : 'The objectives are written the same way. Hawkeye does not compare the results.',
+      needed: true,
+    },
+    {
+      id: 'project',
+      label: 'Same project',
+      state: folders.length === 1 ? 'yes' : 'no',
+      detail: folders.length === 1 ? folders[0]! : `${folders.length} different folders.`,
+      needed: true,
+    },
+    {
+      id: 'separate',
+      label: 'Separate recordings',
+      state: copies ? 'no' : 'yes',
+      detail: copies ? 'One is a copy of another, made by a fork.' : 'None is a copy of another.',
+      needed: true,
+    },
+    {
+      id: 'start',
+      label: 'Same starting point',
+      state: commits.length > 1 || branches.length > 1 ? 'no' : commits[0] ? 'yes' : 'unknown',
+      detail:
+        branches.length > 1
+          ? `Branches ${branches.map((b) => b ?? 'not known').join(' and ')}.`
+          : commits.length > 1
+            ? 'They began on different commits.'
+            : commits[0]
+              ? `Commit ${commits[0].slice(0, 7)}.`
+              : `${branches[0] ? `Branch ${branches[0]}, but the` : 'The'} commit at the start was not recorded.`,
+      needed: false,
+    },
+    {
+      id: 'cost',
+      label: 'Cost read the same way',
+      state: unread > 0 ? 'unknown' : corrected > 0 ? 'no' : 'yes',
+      detail:
+        unread > 0
+          ? `Not measured in ${unread} of ${sessions.length}.`
+          : corrected > 0
+            ? `Corrected or priced like another model in ${corrected}: see “About the cost”.`
+            : 'All from the transcript of the agent, at public prices.',
+      needed: false,
+    },
+  ];
+}
+
+/** Only then does a page say which value is the best. */
 export const comparable = (runs: SessionComparisonData[]): boolean =>
-  runs.every((run) => run.session.status !== 'recording');
+  conditions(runs).every(({ needed, state }) => !needed || state === 'yes');
 
 /** Positions of the best value. Nobody wins alone, or when everyone is equal. */
 export function winners(values: (number | null)[], best: Metric['best']): number[] {
@@ -120,7 +214,7 @@ function cell(value: string | number | null): string {
 }
 
 export function toCsv(runs: SessionComparisonData[]): string {
-  const header = ['session', 'objective', 'agent', 'model', 'status', 'started_at'];
+  const header = ['session', 'objective', 'agent', 'model', 'branch', 'status', 'started_at'];
   return [
     [...header, ...METRICS.map((metric) => metric.id)],
     ...runs.map((run) => [
@@ -128,6 +222,7 @@ export function toCsv(runs: SessionComparisonData[]): string {
       run.session.objective,
       run.session.agent,
       run.session.model,
+      run.session.git_branch,
       run.session.status,
       run.session.started_at,
       ...METRICS.map((metric) => metric.value(run)),

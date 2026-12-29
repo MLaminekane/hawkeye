@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, type SessionComparisonData, type SessionData } from '../../api';
-import { Button, Empty, Failure, Head, Loading, Panel } from '../../components/ui';
-import { ago, count, moment } from '../../protection';
+import { Button, Empty, Failure, Head, Loading, Panel, Tag } from '../../components/ui';
+import { count, moment } from '../../protection';
 import { filterSessions } from '../sessions/list';
-import { NOT_MEASURED, costText, usageSource } from '../sessions/measures';
-import { comparable, METRICS, toCsv, winners } from './metrics';
+import { NOT_MEASURED, costText, shortId, usageSource } from '../sessions/measures';
+import { comparable, conditions, METRICS, toCsv, winners, type Condition } from './metrics';
 
 /** More columns than this cannot be read side by side. */
 const MOST = 4;
@@ -68,9 +68,12 @@ export function ComparePage() {
   return (
     <>
       <Head title="Compare sessions">
-        The same facts side by side. Two sessions are only comparable when they had the same task.
+        The same facts side by side. They only say something about the agents when the sessions had
+        the same task in the same project.
       </Head>
       {error && <Failure message={error} onRetry={() => setAttempt(attempt + 1)} />}
+
+      {runs.length > 1 && <Conditions list={conditions(runs)} />}
 
       {runs.length > 1 && (
         <Panel
@@ -90,8 +93,23 @@ export function ComparePage() {
                       >
                         {run.session.objective}
                       </Link>
-                      <span className="text-xs font-normal text-hawk-text2">
-                        {[run.session.agent, run.session.model].filter(Boolean).join(', ')}
+                      <span className="block text-xs font-normal text-hawk-text2">
+                        {[
+                          moment(run.session.started_at),
+                          run.session.git_branch && `branch ${run.session.git_branch}`,
+                          shortId(run.session.id),
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </span>
+                      <span className="block text-xs font-normal text-hawk-text2">
+                        {[
+                          run.session.agent,
+                          run.session.model,
+                          run.session.forked_from && `copy of ${shortId(run.session.forked_from)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
                       </span>
                     </th>
                   ))}
@@ -137,8 +155,7 @@ export function ComparePage() {
                   {runs.map(({ session }) => (
                     <td key={session.id} className="px-5 py-2 text-xs leading-5 text-hawk-text2">
                       {usageSource(session)}
-                      {session.usage.last_at &&
-                        ` Last answer read: ${moment(session.usage.last_at)}.`}
+                      {session.usage.last_at && ` Last count: ${moment(session.usage.last_at)}.`}
                       {session.status === 'recording' && ' This session still runs.'}
                     </td>
                   ))}
@@ -198,7 +215,15 @@ export function ComparePage() {
                       {session.objective}
                     </span>
                     <span className="block truncate text-xs text-hawk-text2">
-                      {[session.agent, session.model, session.git_branch, ago(session.started_at)]
+                      {[
+                        moment(session.started_at),
+                        session.git_branch && `branch ${session.git_branch}`,
+                        shortId(session.id),
+                        session.agent,
+                        session.model,
+                        session.status === 'recording' && 'still runs',
+                        session.forked_from && 'copy',
+                      ]
                         .filter(Boolean)
                         .join(', ')}
                     </span>
@@ -216,5 +241,40 @@ export function ComparePage() {
         )}
       </Panel>
     </>
+  );
+}
+
+const STATES: Record<Condition['state'], { tone: 'good' | 'warn' | 'neutral'; label: string }> = {
+  yes: { tone: 'good', label: 'Yes' },
+  no: { tone: 'warn', label: 'No' },
+  unknown: { tone: 'neutral', label: 'Not known' },
+};
+
+/** Said before the numbers: a lower cost means nothing when the work was not the same. */
+export function Conditions({ list }: { list: Condition[] }) {
+  const lacking = list.filter(({ needed, state }) => needed && state !== 'yes');
+  return (
+    <Panel title="Can they be compared?">
+      <p className="border-b border-hawk-border-subtle px-5 py-3 text-sm text-hawk-text">
+        {lacking.length === 0
+          ? 'Yes, for what is recorded. The best value of a line is marked.'
+          : `Read the numbers one by one: no value is called the best. Lacking: ${lacking
+              .map(({ label }) => label.toLowerCase())
+              .join(', ')}.`}
+      </p>
+      <ul>
+        {list.map(({ id, label, state, detail }) => (
+          <li key={id} className="row flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-2.5">
+            <span className="w-24 shrink-0">
+              <Tag tone={STATES[state].tone}>{STATES[state].label}</Tag>
+            </span>
+            <span className="w-44 shrink-0 text-sm font-medium text-hawk-text">{label}</span>
+            <span className="min-w-0 flex-1 basis-64 break-words text-sm text-hawk-text2">
+              {detail}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }

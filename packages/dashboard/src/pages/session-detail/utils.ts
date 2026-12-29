@@ -1,4 +1,6 @@
+import { DRIFT_LEVELS } from '@mklamine/hawkeye-core/drift-levels';
 import type { Tone } from '../../components/ui';
+import { toolName } from '../../protection';
 
 export type DiffLine = { type: 'add' | 'remove' | 'same'; content: string; lineNum?: number };
 
@@ -9,7 +11,7 @@ const KINDS: Record<string, { label: string; tone?: Tone }> = {
   file_read: { label: 'Read' },
   file_rename: { label: 'Rename' },
   llm_call: { label: 'Model' },
-  api_call: { label: 'Network' },
+  api_call: { label: 'Tool' },
   decision: { label: 'Decision' },
   git_commit: { label: 'Git' },
   git_checkout: { label: 'Git' },
@@ -98,123 +100,83 @@ export function computeSimpleDiff(before: string[], after: string[]): DiffLine[]
   return result;
 }
 
-export function getEventInfo(
-  type: string,
-  parsed: Record<string, unknown>,
-): { summary: string; detail?: string } {
+/** One line about an event. `details.ts` says the rest. */
+export function getEventInfo(type: string, parsed: Record<string, unknown>): string {
+  const text = (value: unknown): string => (value == null ? '' : String(value));
   switch (type) {
     case 'command': {
-      const cmd = `${parsed.command || ''} ${((parsed.args as string[]) || []).join(' ')}`.trim();
-      const exit =
-        parsed.exitCode != null && parsed.exitCode !== 0 ? `, exit code ${parsed.exitCode}` : '';
-      const detail =
-        parsed.stdout || parsed.stderr
-          ? `${parsed.stdout ? String(parsed.stdout).slice(0, 1000) : ''}${parsed.stderr ? '\n' + String(parsed.stderr).slice(0, 1000) : ''}`.trim()
-          : undefined;
-      return { summary: cmd + exit, detail };
+      const words = [parsed.command, ...((parsed.args as string[] | undefined) ?? [])];
+      const failed = parsed.exitCode != null && parsed.exitCode !== 0;
+      return words.map(text).join(' ').trim() + (failed ? `, exit code ${parsed.exitCode}` : '');
     }
-    case 'file_write': {
-      const path = String(parsed.path || '');
-      const size = parsed.sizeAfter ? ` (${formatBytes(parsed.sizeAfter as number)})` : '';
-      let detail: string | undefined;
-      if (parsed.linesAdded || parsed.linesRemoved) {
-        detail = `+${parsed.linesAdded || 0} / -${parsed.linesRemoved || 0} lines`;
-      }
-      return { summary: `Modified ${shortenPath(path)}${size}`, detail };
-    }
+    case 'file_write':
+      return `Wrote ${shortenPath(text(parsed.path))}`;
     case 'file_delete':
-      return { summary: `Deleted ${shortenPath(String(parsed.path || ''))}` };
+      return `Deleted ${shortenPath(text(parsed.path))}`;
     case 'file_read':
-      return { summary: `Read ${shortenPath(String(parsed.path || ''))}` };
+      return `Read ${shortenPath(text(parsed.path))}`;
+    case 'file_rename':
+      return `Renamed ${shortenPath(text(parsed.oldPath))} to ${shortenPath(text(parsed.path))}`;
     case 'llm_call': {
-      const model = String(parsed.model || 'Model not named');
       const tokens = Number(parsed.totalTokens || 0);
       const used = tokens > 0 ? `${tokens.toLocaleString('en-US')} tokens` : 'tokens not measured';
-      const detail = parsed.prompt
-        ? `Prompt: ${String(parsed.prompt).slice(0, 800)}${parsed.response ? '\n\nResponse: ' + String(parsed.response).slice(0, 800) : ''}`
-        : undefined;
-      return { summary: `${model}, ${used}`, detail };
+      return `${text(parsed.model) || 'Model not named'}, ${used}`;
     }
     case 'api_call': {
-      const method = String(parsed.method || 'GET');
-      const url = String(parsed.url || '');
       const status = parsed.statusCode ? `, answered ${parsed.statusCode}` : '';
-      return { summary: `${method} ${url}${status}` };
+      const url = text(parsed.url);
+      // A tool of the agent. Only the network recorder sees a method: do not make one up.
+      if (parsed.tool) return [toolName(text(parsed.tool)), url].filter(Boolean).join(' ');
+      return `${text(parsed.method)} ${url}`.trim() + status || 'Tool not named';
     }
     case 'guardrail_trigger':
     case 'guardrail_block': {
-      const desc = String(parsed.description || parsed.blockedAction || 'Guardrail triggered');
-      const rule = parsed.ruleName ? `${parsed.ruleName}: ` : '';
-      return {
-        summary: `${rule}${desc}`,
-        detail: parsed.blockedAction ? String(parsed.blockedAction) : undefined,
-      };
+      const about = text(parsed.description || parsed.blockedAction || 'Rule applied');
+      return parsed.ruleName ? `${parsed.ruleName}: ${about}` : about;
     }
-    case 'drift_alert': {
-      const score = parsed.score != null ? `${parsed.score}/100` : '';
-      const reason = String(parsed.reason || '');
-      return {
-        summary: [score, reason].filter(Boolean).join(', '),
-        detail: parsed.suggestion ? String(parsed.suggestion) : undefined,
-      };
-    }
-    case 'decision': {
-      const desc = String(parsed.description || '');
-      const detail = parsed.reasoning ? String(parsed.reasoning) : undefined;
-      return { summary: desc, detail };
-    }
+    case 'drift_alert':
+      return [parsed.score != null && `${parsed.score}/100`, parsed.reason]
+        .filter(Boolean)
+        .join(', ');
+    case 'decision':
+      return text(parsed.description);
     case 'session_start':
-      return { summary: 'Session started' };
-    case 'session_end': {
-      const desc = String(parsed.description || 'Session ended');
-      return { summary: desc, detail: parsed.reasoning ? String(parsed.reasoning) : undefined };
-    }
-    case 'file_rename':
-      return {
-        summary: `Renamed ${shortenPath(String(parsed.oldPath || ''))} to ${shortenPath(String(parsed.path || ''))}`,
-      };
-    case 'git_commit': {
-      const hash = parsed.commitHash ? String(parsed.commitHash).slice(0, 7) : '';
-      const msg = String(parsed.message || '');
-      const stats = parsed.filesChanged
-        ? ` (${parsed.filesChanged} files, +${parsed.linesAdded || 0} -${parsed.linesRemoved || 0})`
-        : '';
-      return { summary: `commit ${hash} ${msg}`.trim(), detail: stats || undefined };
-    }
+      return 'Session started';
+    case 'session_end':
+      return text(parsed.description) || 'Session ended';
+    case 'git_commit':
+      return ['commit', text(parsed.commitHash).slice(0, 7), text(parsed.message)]
+        .filter(Boolean)
+        .join(' ');
     case 'git_checkout':
-      return { summary: `checkout ${String(parsed.branch || '')}` };
+      return `checkout ${text(parsed.branch)}`.trim();
     case 'git_push':
-      return { summary: `push ${String(parsed.branch || '')}`.trim() };
-    case 'git_pull': {
-      const files = parsed.filesChanged ? ` (${parsed.filesChanged} files changed)` : '';
-      return { summary: `pull${files}` };
-    }
+      return `push ${text(parsed.branch)}`.trim();
+    case 'git_pull':
+      return parsed.filesChanged ? `pull, ${parsed.filesChanged} files changed` : 'pull';
     case 'git_merge':
-      return { summary: `merge ${String(parsed.targetBranch || '')}` };
+      return `merge ${text(parsed.targetBranch)}`.trim();
     case 'error': {
-      const msg = String(parsed.message || parsed.description || 'Error');
-      const code = parsed.code ? ` (code: ${parsed.code})` : '';
-      const detail = parsed.stderr ? String(parsed.stderr).slice(0, 1000) : undefined;
-      return { summary: `${msg}${code}`, detail };
+      const code = parsed.code ? `, code ${parsed.code}` : '';
+      return `${text(parsed.message || parsed.description) || 'Error'}${code}`;
     }
     default:
-      return { summary: type };
+      return type.replace(/_/g, ' ');
   }
 }
 
 export function getDriftColor(score: number | null): string {
   if (score == null) return 'text-hawk-text3';
-  if (score >= 70) return 'text-hawk-green';
-  if (score >= 40) return 'text-hawk-amber';
+  if (score >= DRIFT_LEVELS.warning) return 'text-hawk-green';
+  if (score >= DRIFT_LEVELS.critical) return 'text-hawk-amber';
   return 'text-hawk-red';
 }
 
 export function getDriftLabel(score: number | null): string {
   if (score == null) return 'Unknown';
-  if (score >= 85) return 'On track';
-  if (score >= 70) return 'Stable';
-  if (score >= 40) return 'Needs attention';
-  return 'Critical drift';
+  if (score >= DRIFT_LEVELS.warning) return 'On track';
+  if (score >= DRIFT_LEVELS.critical) return 'Needs attention';
+  return 'Critical';
 }
 
 export function getDuration(start: string, end: string | null): string {
