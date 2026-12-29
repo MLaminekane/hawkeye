@@ -68,8 +68,8 @@ html.dark {
   --hawk-border: rgba(255, 255, 255, 0.16);
   --hawk-border-subtle: rgba(255, 255, 255, 0.1);
   --hawk-text: #f5f5f7;
-  --hawk-text2: #a1a1a6;
-  --hawk-text3: #a1a1a6;
+  --hawk-text2: #b8b8be;
+  --hawk-text3: #b8b8be;
   --hawk-accent: #cf420a;
   --hawk-orange: #ff7a3d;
   --hawk-green: #30d158;
@@ -94,8 +94,8 @@ html.light {
   --hawk-border: rgba(0, 0, 0, 0.14);
   --hawk-border-subtle: rgba(0, 0, 0, 0.08);
   --hawk-text: #1d1d1f;
-  --hawk-text2: #66666b;
-  --hawk-text3: #66666b;
+  --hawk-text2: #55555a;
+  --hawk-text3: #55555a;
   --hawk-accent: #cf420a;
   --hawk-orange: #b93a05;
   --hawk-green: #1a7f37;
@@ -161,6 +161,16 @@ body {
     display: none;
   }
   details[open] > summary .chevron {
+    transform: rotate(90deg);
+  }
+  /* A line of text that opens, without an icon of its own. */
+  summary:not(:has(.chevron))::before {
+    content: '›';
+    display: inline-block;
+    margin-right: 0.5em;
+    font-weight: 600;
+  }
+  details[open] > summary:not(:has(.chevron))::before {
     transform: rotate(90deg);
   }
   .chevron {

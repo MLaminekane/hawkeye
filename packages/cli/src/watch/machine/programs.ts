@@ -337,7 +337,7 @@ export async function checkPrograms(
 
 // ── Who uses the agents ──
 
-const AGENTS = /^(claude|codex|gemini|cursor-agent|aider|opencode|goose)(\.exe)?$/;
+export const AGENTS = /^(claude|codex|gemini|cursor-agent|aider|opencode|goose)(\.exe)?$/;
 /** Said by the person who started it: this agent never asks. */
 const NEVER_ASKS =
   /--(dangerously-skip-permissions|dangerously-bypass-approvals-and-sandbox|yolo)\b|bypassPermissions/;

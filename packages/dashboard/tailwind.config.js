@@ -25,6 +25,8 @@ export default {
           text3: 'var(--hawk-text3)',
         },
       },
+      // 12 pixels is hard to read for a whole sentence.
+      fontSize: { xs: ['0.8125rem', '1.25rem'] },
       fontFamily: {
         mono: ['ui-monospace', 'SF Mono', 'Menlo', 'Consolas', 'monospace'],
         display: ['system-ui', 'sans-serif'],

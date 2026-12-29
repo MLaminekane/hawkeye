@@ -53,7 +53,8 @@ On a phone, a bar at the bottom keeps Home, Approvals, Activity and Agents. "Mor
 | Settings          | `.hawkeye/config.json`. Suggested rules are offered, never shown as in force | on opening            |
 | Intrusion         | `packages/cli/evidence.json`, written by `scripts/evidence.mjs`              | date and commit shown |
 | Apps              | reports kept in `~/.hawkeye/apps`                                            | date of each report   |
-| Machine           | `hawkeye inventory`, on demand                                               | time of the scan      |
+| Machine, safety   | the monitor every ten seconds, or `hawkeye machine` on demand                | time of the last look |
+| Machine, changes  | `hawkeye inventory`, on demand                                               | time of the scan      |
 | Sessions, Compare | `.hawkeye/traces.db`                                                         | live                  |
 
 A value nobody measured is written "Not measured", never `0`. Cost is an estimate at the public price

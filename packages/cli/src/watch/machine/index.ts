@@ -9,6 +9,7 @@ import { loadMachineConfig } from '../../guard.js';
 import { hookStates } from '../../hook-config.js';
 import { incidents, raise, sweepIncidents } from './incidents.js';
 import {
+  AGENTS,
   agentSignal,
   agentUses,
   checkPrograms,
@@ -21,6 +22,7 @@ import {
 import { callers, detect, type Caller, type Seen, type Signal } from './signals.js';
 import {
   connections,
+  instance,
   localHosts,
   logins,
   processes,
@@ -173,6 +175,7 @@ export class Watcher {
   private readonly due = { startup: 0, programs: 0, logins: 0 };
   private readonly sources = new Map<string, Source>();
   private recent: Login[] = [];
+  private readonly met = new Set<string>();
 
   constructor(private readonly options: WatcherOptions = {}) {}
 
@@ -210,6 +213,14 @@ export class Watcher {
     };
     const found = detect(snapshot, seen, isLocal);
     const outside = callers(snapshot, isLocal);
+    // An agent that somebody starts, or a program that calls out for the first time, does not wait.
+    const fresh = [
+      ...(running.data ?? []).filter((p) => AGENTS.test(p.name)).map(instance),
+      ...(outside ?? []).map((c) => c.path),
+    ].filter((key) => !this.met.has(key));
+    if (this.met.size > 10_000) this.met.clear();
+    for (const key of fresh) this.met.add(key);
+    if (fresh.length > 0) this.due.programs = 0;
     const checked =
       running.data && isDue('programs', PROGRAMS_EVERY)
         ? await findPrograms(running.data, new Set((outside ?? []).map((c) => c.path)))

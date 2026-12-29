@@ -9,6 +9,7 @@ import {
   ConfirmButton,
   Empty,
   Failure,
+  Fold,
   Head,
   Loading,
   Panel,
@@ -161,24 +162,25 @@ export function Inventory({
       )}
       {Object.entries(scan.inventory).map(([section, items]) => {
         const names = Object.entries(items);
+        if (names.length === 0)
+          return (
+            <p
+              key={section}
+              className="row flex justify-between px-5 py-2.5 text-sm text-hawk-text"
+            >
+              {section} <span className="text-hawk-text2">None found</span>
+            </p>
+          );
         return (
-          <details key={section} className="row">
-            <summary className="flex cursor-pointer items-center justify-between gap-3 px-5 py-2.5 text-sm text-hawk-text hover:bg-hawk-surface2/60 focus-visible:-outline-offset-3">
-              {section}
-              <span className="tabular-nums text-hawk-text2">
-                {names.length === 0 ? 'None found' : names.length}
-              </span>
-            </summary>
-            {names.length > 0 && (
-              <ul className="max-h-72 space-y-1 overflow-auto px-5 pb-3 font-mono text-xs leading-5">
-                {names.map(([name, value]) => (
-                  <li key={name} className="break-all text-hawk-text">
-                    {name} <span className="text-hawk-text3">{value}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </details>
+          <Fold key={section} title={section} aside={names.length}>
+            <ul className="max-h-72 space-y-1 overflow-auto px-5 pb-3 font-mono text-xs leading-5">
+              {names.map(([name, value]) => (
+                <li key={name} className="break-all text-hawk-text">
+                  {name} <span className="text-hawk-text3">{value}</span>
+                </li>
+              ))}
+            </ul>
+          </Fold>
         );
       })}
     </Panel>

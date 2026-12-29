@@ -32,6 +32,7 @@ export interface Evidence {
     total?: number;
     evidence?: string;
     why?: string;
+    actions?: { text: string; command?: string; page?: string; uses?: string }[];
     note?: string;
   }[];
   /** The version that runs now, when the numbers are about another one. */

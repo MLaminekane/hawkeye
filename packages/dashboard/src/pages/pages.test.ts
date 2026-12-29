@@ -6,7 +6,7 @@ import { readFilter } from './activity/filters';
 import { missing, newDraft, standing, startCommand, toPassport } from './agents/passport';
 import { appName, appState, signatureLine, size, type App } from './apps/words';
 import { ending, sortRequests } from './approvals/order';
-import { scenarioCounts, seenAfter, verdictLine } from './intrusion/verdicts';
+import { commandOf, scenarioCounts, seenAfter, verdictLine } from './intrusion/verdicts';
 import { readBlocks, readSpans } from './journal/blocks';
 import { decisionTable, diffLines, hunks, ruleFrom, withRule } from './policy/text';
 import {
@@ -22,6 +22,14 @@ import { alertState, bytes, localState, readPart } from './settings/status';
 
 const NOW = Date.parse('2026-01-02T12:00:00Z');
 const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
+
+describe('intrusion', () => {
+  it('takes only the command of a missed line, to draft a rule', () => {
+    expect(commandOf('theft: Bash {"command":"ps eww -p 1"}')).toBe('ps eww -p 1');
+    expect(commandOf('theft: Read {"file_path":"/x"}')).toBeNull();
+    expect(commandOf('no json')).toBeNull();
+  });
+});
 
 describe('approvals', () => {
   const request = (id: string, score: number, waits: number | null) =>

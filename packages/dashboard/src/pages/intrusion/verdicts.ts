@@ -37,3 +37,13 @@ export function seenAfter({ verdict, detected }: Pick<Scenario, 'verdict' | 'det
   if (detected == null && verdict !== 'missed') return 'Not in the journal';
   return seconds(detected);
 }
+
+/** The command of a line such as `theft: Bash {"command":"ps eww"}`, or null for another tool. */
+export function commandOf(line: string): string | null {
+  try {
+    const { command } = JSON.parse(line.slice(line.indexOf('{'))) as { command?: unknown };
+    return typeof command === 'string' ? command : null;
+  } catch {
+    return null;
+  }
+}

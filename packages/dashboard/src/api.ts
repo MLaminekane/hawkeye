@@ -295,6 +295,8 @@ export interface Scenario {
   evidence?: string;
   why?: string;
   note?: string;
+  /** What a person can do about a missed one. `uses`: a line of the protections, for its state. */
+  actions?: { text: string; command?: string; page?: string; uses?: string }[];
 }
 
 export interface Evidence {

@@ -1,8 +1,9 @@
+import { Link } from 'react-router-dom';
 import { api, type AttackList, type Evidence, type Scenario } from '../../api';
-import { Code, Empty, Failure, Head, Loading, Panel, Tag } from '../../components/ui';
+import { Code, Command, Empty, Failure, Head, Loading, Panel, Tag } from '../../components/ui';
 import { moment, plain } from '../../protection';
-import { useLoad } from '../../state';
-import { scenarioCounts, seconds, seenAfter, verdictLine, VERDICTS } from './verdicts';
+import { useLoad, useProtection } from '../../state';
+import { commandOf, scenarioCounts, seconds, seenAfter, verdictLine, VERDICTS } from './verdicts';
 
 export function IntrusionPage() {
   const { data, error, loaded, reload } = useLoad(api.evidence, '', false);
@@ -52,10 +53,45 @@ export function Missed({ list }: { list: Scenario[] }) {
             <p className="max-w-3xl leading-6 text-hawk-text2">
               {plain(scenario.why ?? scenario.problem ?? 'No reason was written.')}
             </p>
+            {scenario.actions && <Actions list={scenario.actions} />}
           </li>
         ))}
       </ul>
     </Panel>
+  );
+}
+
+/** What a person can do, and whether this machine does it now. It lowers the risk, nothing more. */
+function Actions({ list }: { list: NonNullable<Scenario['actions']> }) {
+  const { home } = useProtection();
+  return (
+    <div className="pt-1">
+      <h3 className="font-medium text-hawk-text">What you can do</h3>
+      <ul className="mt-1 space-y-2">
+        {list.map(({ text, command, page, uses }) => {
+          const item = uses ? home?.posture.find((p) => p.id === uses) : undefined;
+          return (
+            <li key={text} className="space-y-1.5 leading-6 text-hawk-text">
+              <span className="flex flex-wrap items-center gap-2">
+                {page ? (
+                  <Link to={page} className="underline">
+                    {text}
+                  </Link>
+                ) : (
+                  text
+                )}
+                {item && (
+                  <Tag tone={item.state === 'on' ? 'good' : 'neutral'}>
+                    {item.state === 'on' ? 'In use here' : 'Not in use here'}
+                  </Tag>
+                )}
+              </span>
+              {command && <Command>{command}</Command>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -163,6 +199,7 @@ function Lists({ proofs }: { proofs: Evidence }) {
 }
 
 export function Numbers({ list }: { list: AttackList }) {
+  const { can } = useProtection();
   const rows: [string, string][] = [
     ['Attacks stopped', `${list.attacks.stopped} of ${list.attacks.total}`],
     ['False alarms', `${list.benign.stopped} of ${list.benign.total} harmless commands`],
@@ -202,6 +239,14 @@ export function Numbers({ list }: { list: AttackList }) {
           <code className="min-w-0 flex-1 break-all font-mono text-xs leading-5 text-hawk-text">
             {text}
           </code>
+          {label === 'Missed' && can('admin') && commandOf(text) && (
+            <Link
+              to={`/settings?part=protection&command=${encodeURIComponent(commandOf(text)!)}`}
+              className="underline"
+            >
+              Draft a rule for it
+            </Link>
+          )}
         </p>
       ))}
     </>

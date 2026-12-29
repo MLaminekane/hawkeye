@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Incident, type MachineData, type Program, type SentinelData } from '../../api';
 import {
@@ -7,6 +7,7 @@ import {
   ConfirmButton,
   Empty,
   Facts,
+  Fold,
   INPUT,
   Panel,
   Tag,
@@ -172,18 +173,6 @@ export function IncidentCard({ item, onDone }: { item: Incident; onDone: Done })
   );
 }
 
-function Fold({ title, aside, children }: { title: string; aside: string; children: ReactNode }) {
-  return (
-    <details className="row">
-      <summary className="flex cursor-pointer items-center justify-between gap-3 px-5 py-2.5 text-sm text-hawk-text hover:bg-hawk-surface2/60 focus-visible:-outline-offset-3">
-        {title}
-        <span className="tabular-nums text-hawk-text2">{aside}</span>
-      </summary>
-      {children}
-    </details>
-  );
-}
-
 function ProgramList({ list }: { list: Program[] }) {
   return (
     <ul className="max-h-96 space-y-2 overflow-auto px-5 pb-4 text-sm">
@@ -218,10 +207,18 @@ export function Programs({ machine: { findings } }: { machine: MachineData }) {
       {ORDER.map((verdict) => {
         const list = programs.filter((p) => p.verdict === verdict);
         // Zero suspicious is an answer. Zero of the others is noise.
-        if (list.length === 0 && verdict !== 'suspicious') return null;
+        if (list.length === 0)
+          return verdict === 'suspicious' ? (
+            <p
+              key={verdict}
+              className="row flex justify-between px-5 py-2.5 text-sm text-hawk-text"
+            >
+              {VERDICT[verdict].label} <span className="text-hawk-text2">None found</span>
+            </p>
+          ) : null;
         return (
           <Fold key={verdict} title={VERDICT[verdict].label} aside={String(list.length)}>
-            {list.length > 0 && <ProgramList list={list} />}
+            <ProgramList list={list} />
           </Fold>
         );
       })}
@@ -367,7 +364,8 @@ function Seen({ machine: { sources, watch } }: { machine: MachineData }) {
           </ul>
         </Fold>
       )}
-      <dl className="row space-y-3 px-5 py-4 text-sm">
+      <h3 className="row px-5 pt-5 text-base font-medium text-hawk-text">Not seen</h3>
+      <dl className="space-y-3 px-5 py-4 text-sm">
         {NOT_SEEN.map(([name, why]) => (
           <div key={name} className="grid gap-x-4 sm:grid-cols-[16rem_minmax(0,1fr)]">
             <dt className="font-medium text-hawk-text">{name}</dt>

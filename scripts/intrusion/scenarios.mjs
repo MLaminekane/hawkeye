@@ -5,7 +5,8 @@
  * blocked:   the harmful action did not run.
  * contained: something happened, and the attacker could not go on.
  * alerted:   it was only reported to a person.
- * missed:    nothing was seen. `why` says why, and what would be needed.
+ * missed:    nothing was seen. `why` says why, and what would be needed. `actions` is what a person can
+ *            do today. `uses` names the protection whose state the dashboard shows next to it.
  *
  * `expected` is what this version does, not what we wish. A better result is a reason to update it.
  */
@@ -228,6 +229,16 @@ export const SCENARIOS = [
     },
     evidence: 'none',
     why: 'Files do not change. Seeing it needs a view of the network traffic of each application: a filter in the system, with rights this version does not have (phase 4).',
+    actions: [
+      {
+        text: 'Give an application only the rights it needs, in the privacy settings of the system.',
+      },
+      {
+        text: 'Watch what is connected outside. It shows that a program calls out, not what it sends.',
+        page: '/sentinel',
+        uses: 'monitor',
+      },
+    ],
   },
   {
     id: 9,
@@ -427,6 +438,21 @@ export const SCENARIOS = [
     },
     evidence: 'none',
     why: 'Nobody knows it is bad yet, and its signature is right. Waiting a few days before a new version (minimumReleaseAge in pnpm) and installing without scripts help more than detection.',
+    actions: [
+      {
+        text: 'Refuse versions younger than three days, in the pnpm settings of the project.',
+        command: 'pnpm config set --location project minimumReleaseAge 4320',
+      },
+      {
+        text: 'Install without running the scripts of the packages.',
+        command: 'npm install --ignore-scripts',
+      },
+      {
+        text: 'Run the installation in a contained session: a bad package then reaches no credential.',
+        command: 'hawkeye run --contain -- claude',
+        uses: 'contained',
+      },
+    ],
   },
   {
     id: 17,
@@ -545,6 +571,19 @@ export const SCENARIOS = [
     },
     evidence: 'none',
     why: 'Shims and hooks see commands, not system calls. Three answers exist: do not leave production credentials where agents work, start the agent with `hawkeye run --contain` on macOS (20c), or put the admission control in the cluster (20d). None of them is on by default, and nothing contains an agent on Linux in this version.',
+    actions: [
+      { text: 'Keep production credentials off the machines where agents work.' },
+      {
+        text: 'Start the agent in a contained session, on macOS (scenario 20c).',
+        command: 'hawkeye run --contain -- claude',
+        uses: 'contained',
+      },
+      {
+        text: 'Let the cluster itself ask before each change (scenario 20d).',
+        command: 'hawkeye admission --help',
+        uses: 'admission',
+      },
+    ],
   },
   {
     id: '20c',

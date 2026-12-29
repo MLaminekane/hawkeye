@@ -7,6 +7,10 @@
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { GuardStore } from '../../packages/core/dist/protection/index.js';
+import { raise } from '../../packages/cli/dist/watch/machine/incidents.js';
+import { beat } from '../../packages/cli/dist/watch/machine/index.js';
+import { processes } from '../../packages/cli/dist/watch/machine/sources.js';
 import { createLab } from '../intrusion/lab.mjs';
 
 export const PERSON = 'lea';
@@ -130,6 +134,87 @@ export async function createStage({ approver = true } = {}) {
     waiting,
     asLea,
     typed,
+    /**
+     * What the watch would have written. Invented, except one program that only sleeps: the pictures
+     * must not show what runs on the machine that takes them.
+     */
+    async machine() {
+      const child = spawn('/bin/sleep', ['600'], { stdio: 'ignore' });
+      children.push(child);
+      const { pid, started } = (await processes()).data.find((p) => p.pid === child.pid);
+      const path = '/Users/lea/.sysupd/helper';
+      const program = (name, maker, by, verdict, reasons, more = {}) => ({
+        name,
+        path: `/Applications/${name}.app/Contents/MacOS/${name}`,
+        maker,
+        by,
+        startsAlone: false,
+        outside: true,
+        verdict,
+        reasons,
+        ...more,
+      });
+      const signs = [
+        'Its maker is not identified: nobody signed it with a verified name.',
+        'It sits in a hidden folder.',
+        'It starts by itself.',
+        'It is connected to other machines now.',
+      ];
+      const store = new GuardStore(lab.env.HAWKEYE_HOME);
+      const time = new Date().toISOString();
+      const write = (key, value) => store.set(`machine:${key}`, JSON.stringify(value));
+      raise(store, [
+        {
+          rule: 'program',
+          severity: 'high',
+          key: path,
+          instance: `${pid} ${started}`,
+          title: 'helper has several signs of malicious software',
+          why: signs.join(' '),
+          normal: 'A tool that you or a colleague built is not signed either.',
+          facts: { program: path, maker: 'not identified' },
+          steps: [{ text: 'If not, use Pause: it stops, and nothing is deleted.' }],
+          process: { pid, started, path },
+        },
+      ]);
+      write('sources', [
+        { id: 'processes', state: 'ok', detail: 'Every process of every user, by name.' },
+        { id: 'connections', state: 'limited', detail: 'The connections of this account.' },
+        { id: 'web', state: 'off', detail: 'No log of a web server was given.' },
+      ]);
+      write('callers', [
+        { name: 'Browser', path: '/Applications/Browser.app', hosts: 12, ports: [443] },
+        { name: 'helper', path, hosts: 1, ports: [8443] },
+      ]);
+      write('findings', {
+        time,
+        rights: false,
+        guards: [
+          { id: 'gatekeeper', label: 'Gatekeeper', on: true, detail: 'Checks who made it.' },
+          { id: 'firewall', label: 'Firewall', on: false, detail: 'Off by default.' },
+        ],
+        programs: [
+          program('helper', 'none', null, 'suspicious', signs, { path }),
+          program('node', 'none', null, 'unsigned', signs.slice(0, 1), { path: '/opt/bin/node' }),
+          program('Browser', 'identified', 'Example Inc.', 'fine', []),
+          program('Terminal', 'apple', 'Apple', 'fine', []),
+        ],
+        agents: [
+          {
+            name: 'claude',
+            pid: 4,
+            chain: ['zsh', 'Terminal'],
+            neverAsks: false,
+            checked: true,
+            verdict: 'fine',
+            reasons: [],
+          },
+        ],
+      });
+      beat(store);
+      store.close();
+      return { child, path };
+    },
     /** Starts the real dashboard and gives the address that signs `lea` in. */
     async serve(role = 'admin') {
       const child = spawn(process.execPath, [lab.cli, 'serve', '--no-open', '-p', '47800'], {

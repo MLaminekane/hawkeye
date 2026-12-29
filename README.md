@@ -216,7 +216,8 @@ A project can make the rules stricter. It cannot weaken them, or send alerts som
 - **Agents**: signed passports, their budget and their end. The page gives the command to type: Hawkeye does not start agents
 - **Policy**: see the changes and their effect on the last 30 days before applying a version. Go back to an older one
 - **Journal**: check that it is intact, signed export, report of the week
-- **Applications**, **This machine**, **Intrusion tests**: what is installed, what changed, and what still gets through
+- **This machine**: programs that look wrong, who starts your agents, what is connected outside. Each finding says why, when it is harmless and what to do
+- **Applications**, **Intrusion tests**: what is installed, and what still gets through
 - **Sessions**, **Compare**: replay, files, cost and drift. What nobody measured is written "Not measured", never 0
 - **Settings**: rules, approvals, alerts, local model, team, data
 
@@ -235,7 +236,11 @@ Run `hawkeye` without a command for the same things in the terminal.
 
 The hooks protect without any background process. The monitor adds what a hook cannot do: retry alerts, copy the log to another machine, notice that the hooks were removed, verify the log and apply retention.
 
+It also watches the machine itself: suspicious programs, connections, startup files, SSH logins, and the visitors of your website if you give it the log. It reports and never stops anything by itself. It is not an antivirus: see [what it reads, what it finds and what it misses](docs/MACHINE.md).
+
 ```bash
+hawkeye machine             # one look, now
+hawkeye monitor             # watch while this terminal stays open
 hawkeye service install     # macOS and Linux: starts at login, restarts if it stops
 hawkeye service status
 hawkeye monitor --test-alert

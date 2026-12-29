@@ -519,7 +519,7 @@ describe('safety of the machine', () => {
 
   it('says what a signature proves, and who started an agent', () => {
     expect(draw(<Programs machine={{ ...machine, findings }} />)).toMatch(
-      /not what it does.*Suspicious 0.*record your screen .*is not known/,
+      /not what it does.*Suspicious .*None found.*record your screen .*is not known/,
     );
     const agent = {
       name: 'claude',

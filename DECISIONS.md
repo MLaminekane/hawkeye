@@ -107,3 +107,14 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 67. **Une vérification du journal vaut pour toutes les pages.** Les parcours de bout en bout ont montré l'accueil « Protected » pendant une minute après la découverte d'un journal modifié.
 68. **Un état se lit à sa forme et à son mot, la couleur vient ensuite.** Les pastilles colorées partout ne disaient plus ce qui était grave. L'orange ne sert qu'à ce qu'une personne peut faire, le rouge qu'à un vrai danger.
 69. **La relecture d'une session utilise un curseur, plus de menu au clic droit.** Les mêmes gestes (aller à une action, s'arrêter, repartir, dupliquer) sont des boutons visibles, utilisables au clavier.
+
+## Fiabilité, couverture et machine entière (28 décembre)
+
+70. **Un chiffre, un seul sens.** « Actions » comptait tantôt les actions, tantôt toutes les lignes ; le coût venait d'un compteur qui incluait l'avant-enregistrement. Le magasin calcule, chaque page lit le même résultat.
+71. **« Protected » demande que les outils d'infrastructure passent vraiment par Hawkeye.** Avec les hooks seuls, l'état est « Partly protected ».
+72. **La surveillance de la machine vit dans le moniteur existant**, pas dans un nouveau service. Elle lit seulement. Rien ne démarre sans une personne.
+73. **Pas de liste de malwares.** macOS en a une. Hawkeye regarde l'auteur, l'emplacement, le démarrage automatique et les connexions, parce qu'une personne sans formation peut vérifier ces quatre points.
+74. **Pas de réponse automatique.** Une pause se décide à la main et s'annule. Une fausse alerte qui tue un programme ferait plus de mal que l'attaque qu'on imagine.
+75. **Une exception vise une chose exacte et prend fin après 90 jours.** Une exception large et sans fin est la façon la plus courante de perdre une protection sans le voir.
+76. **Les alertes de la machine ne vont jamais aux adresses d'un projet.** Un dépôt partagé recevrait sinon des chemins et des adresses de la machine d'une personne.
+77. **Sous macOS, `netstat` rend une liste vide quand Node le lance.** Les connexions viennent donc de `lsof`, limité à ce compte. La source l'écrit, et une réponse vide compte comme un échec.

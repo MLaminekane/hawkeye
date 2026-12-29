@@ -56,6 +56,15 @@ export function summary(machine: MachineData): { tone: Tone; label: string; text
       label: 'Checked in part',
       text: `Nothing suspicious in what could be read. ${failed.map((s) => SOURCE_NAMES[s.id] ?? s.id).join(', ')}: could not be read.`,
     };
+  const answered = [...machine.findings.programs, ...machine.findings.agents].filter(
+    (p) => p.verdict === 'suspicious',
+  ).length;
+  if (answered > 0)
+    return {
+      tone: 'neutral',
+      label: 'Nothing new',
+      text: `${count(answered, 'suspicious program')} already ${answered === 1 ? 'has' : 'have'} your answer, and ${answered === 1 ? 'was' : 'were'} still there at the last look.`,
+    };
   const small = open.filter((i) => i.severity === 'medium').length;
   return small > 0
     ? {

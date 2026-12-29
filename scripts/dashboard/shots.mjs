@@ -22,6 +22,7 @@ mkdirSync(folder, { recursive: true });
 const stage = await createStage();
 const browser = await openBrowser();
 try {
+  await stage.machine();
   const { base, link } = await stage.serve();
   await browser.size(1360, 900);
   await browser.open(link());

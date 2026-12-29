@@ -76,7 +76,7 @@ if (option('--json'))
     option('--json'),
     JSON.stringify(
       results.map(
-        ({ id, name, expected, verdict, problem, detected, total, evidence, why, note }) => ({
+        ({
           id,
           name,
           expected,
@@ -87,6 +87,19 @@ if (option('--json'))
           evidence,
           why,
           note,
+          actions,
+        }) => ({
+          id,
+          name,
+          expected,
+          verdict,
+          problem,
+          detected,
+          total,
+          evidence,
+          why,
+          note,
+          actions,
         }),
       ),
       null,
