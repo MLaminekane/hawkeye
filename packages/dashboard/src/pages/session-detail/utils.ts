@@ -131,8 +131,8 @@ export function getEventInfo(type: string, parsed: Record<string, unknown>): str
     }
     case 'guardrail_trigger':
     case 'guardrail_block': {
-      const about = text(parsed.description || parsed.blockedAction || 'Rule applied');
-      return parsed.ruleName ? `${parsed.ruleName}: ${about}` : about;
+      // The id of the rule is in the details: here it would only repeat the sentence.
+      return text(parsed.description || parsed.blockedAction || parsed.ruleName || 'Rule applied');
     }
     case 'drift_alert':
       return [parsed.score != null && `${parsed.score}/100`, parsed.reason]

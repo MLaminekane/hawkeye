@@ -19,6 +19,7 @@ import {
   type RcaResult,
 } from '../../api';
 import {
+  Back,
   Button,
   ConfirmButton,
   Copy,
@@ -27,7 +28,6 @@ import {
   Folder,
   INPUT,
   Loading,
-  More,
   Panel,
   Tag,
 } from '../../components/ui';
@@ -302,7 +302,7 @@ export function SessionDetailPage() {
   return (
     <div className="space-y-8">
       <header>
-        <More to="/sessions">All sessions</More>
+        <Back to="/sessions">All sessions</Back>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-5">
           <div className="min-w-0 max-w-3xl">
             <h1 className="text-3xl font-bold tracking-tight text-hawk-text">

@@ -160,6 +160,16 @@ export function More({ to, children }: { to: string; children: ReactNode }) {
   );
 }
 
+/** To the page above this one. */
+export function Back({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="link inline-flex items-center gap-0.5">
+      <Icon name="chevron" className="h-3.5 w-3.5 rotate-180" />
+      {children}
+    </Link>
+  );
+}
+
 /** The name of a folder. Its whole path stays one hover, or one screen reader, away. */
 export function Folder({ path }: { path: string }) {
   return (
