@@ -14,7 +14,6 @@ import type { GuardStore } from '@mklamine/hawkeye-core/protection';
 import { reportSession } from '../commands/ci-report.js';
 import { generatePdfBuffer } from '../commands/export.js';
 import {
-  getDefaultConfig,
   getDeveloperName,
   loadConfig,
   saveConfig,
@@ -33,14 +32,6 @@ import {
   validateIngest,
   validateSettings,
 } from './settings.js';
-
-function readSettings(project: string): HawkeyeConfig {
-  try {
-    return loadConfig(project);
-  } catch {
-    return getDefaultConfig();
-  }
-}
 
 export async function handleApi(
   url: string,
@@ -259,7 +250,7 @@ export async function handleApi(
     // GET /api/settings, without the secrets
     if (url === '/api/settings') {
       res.writeHead(200);
-      res.end(JSON.stringify(maskSettings(readSettings(cwd))));
+      res.end(JSON.stringify(maskSettings(loadConfig(cwd))));
       return;
     }
 
@@ -540,7 +531,7 @@ export function handlePostApi(
         res.end(JSON.stringify({ error: settingsErr }));
         return;
       }
-      const config = unmaskSettings(payload as HawkeyeConfig, readSettings(cwd));
+      const config = unmaskSettings(payload as HawkeyeConfig, loadConfig(cwd));
       if (hasMasked(config)) {
         res.writeHead(400);
         res.end(JSON.stringify({ error: 'Replace a hidden address or key completely' }));

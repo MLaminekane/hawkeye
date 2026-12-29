@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { getDefaultConfig } from '../config.js';
 import { sendAlert } from '../alerts.js';
 import { chosenModel, DISCLAIMER, inWords, readCase } from '../commands/explain.js';
 import { around, periodReport, select, signedJournal } from '../commands/journal.js';
@@ -308,6 +309,7 @@ export class ProofApi {
             }))
           : null,
       model: chosenModel(project),
+      suggestedRules: getDefaultConfig().guardrails.filter((rule) => rule.enabled),
     });
   }
 

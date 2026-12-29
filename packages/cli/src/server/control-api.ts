@@ -15,7 +15,7 @@ import {
   type GuardStore,
 } from '@mklamine/hawkeye-core/protection';
 import { select } from '../commands/journal.js';
-import { getDefaultConfig, loadConfig, type GuardrailRuleSetting } from '../config.js';
+import { loadConfig, type GuardrailRuleSetting } from '../config.js';
 import { loadGuardConfig, type ProjectGuardConfig } from '../guard.js';
 import { approverNames, approvers, checkCode, teamApprovers } from '../governor/approvers.js';
 import {
@@ -306,6 +306,8 @@ export class ControlApi {
     return ok({
       project: this.project,
       state: roomState(facts),
+      frozen: facts.frozen,
+      stopped: facts.stopped,
       next: nextStep(facts),
       posture: posture(facts),
       lastContact: facts.team?.last ?? null,
@@ -493,7 +495,6 @@ export class ControlApi {
       guardrails: guardrails([...own, ...(shared as GuardrailRuleSetting[])], config.budget),
       ownRules: own.filter((r) => r.enabled).length,
       sharedRules: shared.filter((r) => r.enabled).length,
-      defaultRules: JSON.stringify(own) === JSON.stringify(getDefaultConfig().guardrails),
       problem: config.problem,
       untrusted: config.untrusted,
       shims: installedShims(store.home),

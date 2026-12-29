@@ -217,6 +217,11 @@ export function normalizeLmStudioUrl(url?: string): string {
   return `${withoutTrailingSlash}/v1`;
 }
 
+/**
+ * Settings of a project, as they are in force. Without a file there is no rule: those of
+ * `getDefaultConfig` are a suggestion that `hawkeye init` writes, and the engine never applies them
+ * by itself. A page that showed them as active would promise a budget that nothing enforces.
+ */
 export function loadConfig(cwd: string): HawkeyeConfig {
   const p = configPath(cwd);
   if (existsSync(p)) {
@@ -228,7 +233,7 @@ export function loadConfig(cwd: string): HawkeyeConfig {
       drift.lmstudioUrl = normalizeLmStudioUrl(drift.lmstudioUrl);
       return {
         drift,
-        guardrails: raw.guardrails || def.guardrails,
+        guardrails: Array.isArray(raw.guardrails) ? raw.guardrails : [],
         apiKeys: { ...def.apiKeys, ...raw.apiKeys },
         recording: { ...def.recording, ...raw.recording },
         dashboard: { ...def.dashboard, ...raw.dashboard },
@@ -254,15 +259,15 @@ export function loadConfig(cwd: string): HawkeyeConfig {
           : undefined,
       };
     } catch {
-      return getDefaultConfig();
+      // Damaged: the engine has no rule from it either.
     }
   }
-  return getDefaultConfig();
+  return { ...getDefaultConfig(), guardrails: [] };
 }
 
 /**
  * Keeps what this program does not edit, such as `protection` and `alerts`. Refuses a damaged
- * file: `loadConfig` answered with the defaults, and saving them would delete the real rules.
+ * file: `loadConfig` answered without its rules, and saving them would delete the real rules.
  */
 export function saveConfig(cwd: string, config: HawkeyeConfig): void {
   const dir = join(cwd, '.hawkeye');

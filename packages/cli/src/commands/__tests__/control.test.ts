@@ -202,6 +202,23 @@ describe('policy', () => {
     expect((await get('/api/policy/versions/2')).source).toBe(observe);
   });
 
+  it('never shows a suggested rule as if it was in force', async () => {
+    const cost = async (): Promise<Json> => {
+      const policy = await get('/api/policy');
+      return { own: policy.ownRules, ...policy.guardrails.find((g: Json) => g.id === 'cost') };
+    };
+    expect((await get('/api/settings')).guardrails).toEqual([]);
+    expect(await cost()).toMatchObject({ own: 0, state: 'off' });
+
+    const { suggestedRules } = await get('/api/system');
+    const settings = { ...(await get('/api/settings')), guardrails: suggestedRules };
+    expect((await post('/api/settings', settings)).status).toBe(200);
+    // Both pages now say the same thing, and it is what the engine applies.
+    expect((await get('/api/settings')).guardrails).toEqual(suggestedRules);
+    expect(await cost()).toMatchObject({ own: suggestedRules.length, state: 'on' });
+    expect((await get('/api/agents')).budget.perSession).toBe(5);
+  });
+
   it('says when the file differs from what is in force', async () => {
     writeFileSync(join(project, 'hawkeye.yaml'), ENFORCE);
     expect((await get('/api/policy')).file).toMatchObject({ same: false });
