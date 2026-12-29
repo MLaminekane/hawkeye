@@ -39,7 +39,6 @@ export interface RecorderOptions {
   workingDir: string;
   dbPath: string;
   sessionId?: string;
-  ignoredPaths?: string[];
   captureNetwork?: boolean;
   capturePrompts?: boolean;
   maxStdoutBytes?: number;
@@ -333,19 +332,15 @@ export function createRecorder(options: RecorderOptions): Recorder {
       }
 
       // Filesystem interceptor
-      fsInterceptor = createFilesystemInterceptor(
-        options.workingDir,
-        (fileEvent: FileEvent) => {
-          const typeMap: Record<string, TraceEvent['type']> = {
-            read: 'file_read',
-            write: 'file_write',
-            delete: 'file_delete',
-            rename: 'file_rename',
-          };
-          recordEvent(typeMap[fileEvent.action] || 'file_write', fileEvent);
-        },
-        options.ignoredPaths,
-      );
+      fsInterceptor = createFilesystemInterceptor(options.workingDir, (fileEvent: FileEvent) => {
+        const typeMap: Record<string, TraceEvent['type']> = {
+          read: 'file_read',
+          write: 'file_write',
+          delete: 'file_delete',
+          rename: 'file_rename',
+        };
+        recordEvent(typeMap[fileEvent.action] || 'file_write', fileEvent);
+      });
       fsInterceptor.start();
 
       // Terminal interceptor

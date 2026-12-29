@@ -130,7 +130,6 @@ export const recordCommand = new Command('record')
       workingDir: cwd,
       dbPath,
       sessionId: options.session,
-      ignoredPaths: config.recording?.ignorePatterns,
       maxStdoutBytes: config.recording?.maxStdoutBytes,
       capturePrompts: config.recording?.captureLlmContent,
       drift:

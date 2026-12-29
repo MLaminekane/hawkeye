@@ -17,7 +17,6 @@ export interface DriftSettings {
 }
 
 export interface RecordingSettings {
-  ignorePatterns: string[];
   maxStdoutBytes: number;
   captureLlmContent: boolean;
 }
@@ -95,7 +94,6 @@ export function getDefaultConfig(): HawkeyeConfig {
       lmstudioUrl: 'http://localhost:1234/v1',
     },
     recording: {
-      ignorePatterns: [],
       maxStdoutBytes: 10240,
       captureLlmContent: false,
     },

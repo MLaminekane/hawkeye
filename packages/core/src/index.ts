@@ -49,11 +49,7 @@ export type {
 } from './interceptors/terminal.js';
 
 export { createFilesystemInterceptor } from './interceptors/filesystem.js';
-export type {
-  FilesystemInterceptor,
-  FilesystemInterceptorOptions,
-  FileCallback,
-} from './interceptors/filesystem.js';
+export type { FilesystemInterceptor, FileCallback } from './interceptors/filesystem.js';
 
 export { createNetworkInterceptor } from './interceptors/network.js';
 export type {

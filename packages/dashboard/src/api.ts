@@ -757,7 +757,6 @@ export interface SettingsData {
   }>;
   apiKeys?: Record<string, string>;
   recording?: {
-    ignorePatterns: string[];
     maxStdoutBytes: number;
     captureLlmContent: boolean;
   };

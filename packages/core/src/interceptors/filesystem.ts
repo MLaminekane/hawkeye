@@ -102,25 +102,12 @@ function computeUnifiedDiff(beforeLines: string[], afterLines: string[]): string
   return lines.join('\n');
 }
 
-export interface FilesystemInterceptorOptions {
-  /** Accepted, but never applied: these paths are recorded like the others. */
-  extraIgnored?: string[];
-  extraBlockedSegments?: string[];
-  extraBlockedExtensions?: string[];
-}
-
 export function createFilesystemInterceptor(
   watchDir: string,
   onEvent: FileCallback,
-  extraIgnoredOrOptions?: string[] | FilesystemInterceptorOptions,
 ): FilesystemInterceptor {
   let watcher: FSWatcher | null = null;
   const fileSnapshots = new Map<string, string | undefined>();
-
-  // Support both legacy array and new options object
-  const opts: FilesystemInterceptorOptions = Array.isArray(extraIgnoredOrOptions)
-    ? { extraIgnored: extraIgnoredOrOptions }
-    : (extraIgnoredOrOptions ?? {});
 
   function snapshotFile(filePath: string): void {
     fileSnapshots.set(filePath, safeReadFile(filePath));
@@ -138,17 +125,10 @@ export function createFilesystemInterceptor(
         '.cursor',
         '.claude',
         '.codex',
-        ...(opts.extraBlockedSegments ?? []),
       ];
       // File prefixes to ignore (e.g. .aider.chat.history.md)
       const blockedPrefixes = ['.aider'];
-      const blockedExtensions = [
-        '.db',
-        '.db-journal',
-        '.db-wal',
-        '.db-shm',
-        ...(opts.extraBlockedExtensions ?? []),
-      ];
+      const blockedExtensions = ['.db', '.db-journal', '.db-wal', '.db-shm'];
 
       watcher = watch(watchDir, {
         ignored: (filePath: string) => {
