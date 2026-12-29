@@ -49,7 +49,6 @@ Codex runs the hooks only after you trust them with `/hooks`.
 | `hawkeye governor keygen`, `sign`      | Policies signed for other machines, with `trust-signer` there        |
 | `hawkeye governor slack`               | Ask the approvers on Slack                                           |
 | `hawkeye run -- <agent>`               | Start an agent behind the shims. `--agent`, `--intent`, `--passport` |
-| `hawkeye run --contain -- <agent>`     | macOS: the kernel also blocks credentials, other folders and hosts   |
 | `hawkeye passport issue <agent>`       | A signed mandate: tools, places, budget, end. `delegate`, `revoke`   |
 | `hawkeye admission serve`              | Check every change a Kubernetes cluster receives. `cert`, `manifest` |
 | `hawkeye team serve`, `invite`         | Answer and set the policy of several machines from another one       |

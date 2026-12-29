@@ -117,9 +117,6 @@ export function outcome(entry: Pick<AuditEntry, 'kind' | 'decision'> & Partial<A
   // The policy only watched: this action went through, and would not have when it blocks.
   if (decided && entry.decision === 'allow' && /^(approve|deny)$/.test(text(entry.detail?.would)))
     return { tone: 'warn', label: 'Only observed' };
-  // The system itself held a contained session.
-  if (decided && entry.decision === 'deny' && entry.tool === 'network')
-    return { tone: 'bad', label: 'Contained' };
   const key = decided ? (entry.decision ?? entry.kind) : entry.kind;
   return OUTCOMES[key] ?? { tone: 'neutral', label: key || 'Event' };
 }

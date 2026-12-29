@@ -31,7 +31,6 @@ const facts = (changes: Partial<RoomFacts> = {}): RoomFacts => ({
   },
   approvers: ['lea'],
   pending: 0,
-  contained: { count: 0, last: null, supported: true },
   admission: { count: 0, last: null },
   team: null,
   monitor: true,
@@ -195,7 +194,6 @@ describe('posture', () => {
   it('shows what is off as off, with the way to turn it on', () => {
     expect(item({ shims: [] }, 'governor')).toMatchObject({ state: 'off' });
     expect(item({ alerts: 0 }, 'alerts').state).toBe('off');
-    expect(item({}, 'contained')).toMatchObject({ state: 'off' });
     expect(item({ hooks: [] }, 'hooks').command).toContain('hooks install');
     expect(item({ alerts: 2, outboxFailing: 1 }, 'alerts').state).toBe('problem');
   });

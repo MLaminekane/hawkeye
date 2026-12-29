@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { AgentsData, GlobalStatsData, PassportRow, Waiting } from '../api';
-import { readFilter } from './activity/filters';
+import { readFilter, SHOW } from './activity/filters';
 import { missing, newDraft, standing, startCommand, toPassport } from './agents/passport';
 import { ending, sortRequests } from './approvals/order';
 import { readBlocks, readSpans } from './journal/blocks';
@@ -54,7 +54,7 @@ describe('activity', () => {
   const read = (text: string) => readFilter(new URLSearchParams(text));
   it('reads the filter in the address', () => {
     expect(read('')).toEqual({ show: 'held', query: { decision: 'deny,ask' } });
-    expect(read('show=network&tool=kubectl').query).toEqual({ tool: 'kubectl' });
+    expect(read('show=allow&tool=Bash').query).toEqual({ ...SHOW.allow!.query, tool: 'Bash' });
     expect(read('show=unknown').show).toBe('held');
   });
   it('shows everything about a linked session or rule', () => {
@@ -120,7 +120,7 @@ describe('passports', () => {
   });
 
   it('gives a command, and starts nothing', () => {
-    expect(startCommand('hkp_a', true)).toBe('hawkeye run --passport hkp_a --contain -- claude');
+    expect(startCommand('hkp_a')).toBe('hawkeye run --passport hkp_a -- claude');
   });
 });
 

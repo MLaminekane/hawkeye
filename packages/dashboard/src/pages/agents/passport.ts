@@ -66,5 +66,4 @@ export function standing(passport: PassportRow, now = Date.now()): { tone: Tone;
 }
 
 /** A token contains only letters, digits, `_` and `-`: nothing to quote. */
-export const startCommand = (token: string, contained: boolean): string =>
-  `hawkeye run --passport ${token}${contained ? ' --contain' : ''} -- claude`;
+export const startCommand = (token: string): string => `hawkeye run --passport ${token} -- claude`;

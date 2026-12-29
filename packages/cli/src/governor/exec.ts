@@ -10,14 +10,6 @@ export interface Captured {
   stderr: string;
 }
 
-/**
- * Program and arguments, inside the sandbox of its own the broker chose for it. See `contain/`.
- */
-function boxed(binary: string, args: string[]): [string, string[]] {
-  const profile = process.env.HAWKEYE_TOOL_PROFILE;
-  return profile ? ['/usr/bin/sandbox-exec', ['-f', profile, binary, ...args]] : [binary, args];
-}
-
 /** Runs a command that only reads, without a terminal, and gives its output. */
 export function capture(
   binary: string,
@@ -27,7 +19,7 @@ export function capture(
   const env: NodeJS.ProcessEnv = { ...process.env, ...options.env, AWS_PAGER: '' };
   // `kubectl diff` would start this program.
   delete env.KUBECTL_EXTERNAL_DIFF;
-  const run = spawnSync(...boxed(binary, args), {
+  const run = spawnSync(binary, args, {
     env,
     encoding: 'utf8',
     timeout: options.timeout ?? 20_000,
@@ -51,7 +43,7 @@ export function perform(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
   return new Promise((resolve, reject) => {
-    const child = spawn(...boxed(binary, args), {
+    const child = spawn(binary, args, {
       env,
       stdio: [input ? 'pipe' : 'inherit', 'inherit', 'inherit'],
     });

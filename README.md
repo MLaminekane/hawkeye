@@ -98,19 +98,7 @@ hawkeye governor rollback        # back to the previous policy
 hawkeye unfreeze
 ```
 
-A shim is not a wall. A program that calls the binary by its full path, uses an SDK or speaks to the API itself goes around it. Keep production credentials off the machines where agents work, or use one of the next two.
-
-### Contain a session (macOS)
-
-```bash
-hawkeye run --contain -- claude
-```
-
-The kernel then refuses what the policy does not list, whatever program the agent starts: reading `~/.ssh`, cloud and cluster credentials, writing outside the project, reaching another host. `kubectl` and `aws` still work, because they run outside with their credentials, behind the shim. The network goes through a gateway that knows hosts and counts what leaves for each one.
-
-- `contain` in `hawkeye.yaml` lists the hosts, the folders and the upload limit.
-- `terraform`, `helm` and `docker` do not work inside: they would run code of the project with your credentials.
-- The macOS keychain and the login of the agent itself stay reachable. A refusal by the kernel is not in the journal.
+A shim is not a wall. A program that calls the binary by its full path, uses an SDK or speaks to the API itself goes around it. Keep production credentials off the machines where agents work, or use the admission control below.
 
 ### Check inside a Kubernetes cluster
 
@@ -161,7 +149,6 @@ hawkeye honeytokens plant        # fake credentials. The session that reads one 
 | **Claude Code hooks**               | Allows, asks or blocks commands, file access, web requests and MCP tools                               | The action is blocked (Claude Code 2.1.295 or later) | Injection in tool results, drift, cost                           |
 | **Codex hooks**                     | Allows or blocks. Codex has no "ask", so the action waits for `hawkeye approve`                        | The action **runs**: Codex has no option to block    | Same. Tools hosted by OpenAI, such as web search, are not seen   |
 | **Shims** (`kubectl`, `terraform`…) | Allows, asks or refuses, after a preview                                                               | A change is refused                                  | Nothing: a command that avoids the shim is not seen              |
-| **`run --contain`** (macOS)         | The kernel refuses other files and hosts, for every program of the session                             | The session does not start, or loses its network     | Nothing: a refusal by the kernel is not in the journal           |
 | **Admission control** (Kubernetes)  | Allows, asks or refuses each change the cluster receives                                               | The cluster refuses the change                       | Nothing: a cluster does not show reads to it                     |
 | **MCP proxy** (local servers)       | Blocks a risky call, hides a tool that changed or that carries instructions                            | Calls that change something are refused              | Injection in results: the agent receives them with a warning     |
 | **`hawkeye record`**                | Blocks commands and file changes made by Node.js programs. Other programs are only watched             | The agent goes on                                    | Commands, files, network and model calls of agents without hooks |
@@ -335,8 +322,8 @@ A shim adds 60 ms to a `kubectl get` (median of 30 calls, simulated `kubectl`, s
 ## Limits
 
 - **`aws`, `gcloud`, `az`, `helm` and Slack were tested against simulations**, not against a real account or workspace. `kubectl` and OpenTofu were tested for real, on an empty cluster without nodes. Stay in observe mode until you have seen it work on yours.
-- **The name of an agent can be faked** by a program that sets the same environment variables. Rules by agent organise, they do not contain.
-- **Not a sandbox, except with `--contain` on macOS.** Hawkeye reads the text of a command. A program that does harm once started is not seen. Use the sandbox of your agent as well.
+- **The name of an agent can be faked** by a program that sets the same environment variables. Rules by agent organise, they do not hold an agent back.
+- **Not a sandbox.** Hawkeye reads the text of a command. A program that does harm once started is not seen. Use the sandbox of your agent as well.
 - **The gateway of a contained session sees hosts and sizes, not content.** What stays under the limit, to a host you allow, can leave.
 - **Injection detection can be bypassed.** Published research defeats most text filters. This is why a suspicious result makes the session stricter, while the protection rests on checking actions.
 - **Codex lets actions run if the hook fails**, and does not send its hosted tools to hooks.
@@ -345,7 +332,7 @@ A shim adds 60 ms to a `kubectl get` (median of 30 calls, simulated `kubectl`, s
 - **Cost depends on the transcript** the agent writes. Without one, no cost is shown rather than a guess.
 - **Drift is a hint.** A low score means that actions look unrelated to the objective.
 
-Not there yet, if you plan a company-wide use: SSO and user provisioning, containment on Linux, and signed SBOMs. The organisation file has to be deployed with your device management. Windows has not been tested.
+Not there yet, if you plan a company-wide use: SSO and user provisioning, and signed SBOMs. The organisation file has to be deployed with your device management. Windows has not been tested.
 
 ## What leaves your machine
 

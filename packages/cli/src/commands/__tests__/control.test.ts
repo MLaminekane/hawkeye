@@ -126,9 +126,6 @@ describe('approvals', () => {
     );
     // A hook already answered no: nothing waits for the person.
     expect(withDeadline({ ...request, detail: null, tool: 'Bash' }, policy).waitsUntil).toBeNull();
-    expect(withDeadline({ ...request, tool: 'network', detail: null }, policy).waitsUntil).not.toBe(
-      null,
-    );
   });
 
   it('keeps who answered, when and why', async () => {

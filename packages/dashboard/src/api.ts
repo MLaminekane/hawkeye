@@ -338,7 +338,6 @@ export interface AgentsData {
     tokens: number | null;
     action: 'deny' | 'ask' | 'warn';
     changesPerHour: number | null;
-    uploadMB: number;
   };
   choices: { tools: string[]; environments: string[]; effects: string[] };
   needsCode: boolean;

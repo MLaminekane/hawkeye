@@ -62,7 +62,6 @@ const field = (entry: AuditEntry, name: string): unknown => entry.detail?.[name]
 interface Week {
   seq: number;
   at: number;
-  contained: RoomFacts['contained'];
   admission: RoomFacts['admission'];
   wouldHold: number;
   resumed: string | null;
@@ -76,12 +75,11 @@ export interface Waiting extends ApprovalRequest {
   closesAt: string;
 }
 
-/** Commands the governor holds, and hosts of a contained session, wait. A hook answers at once. */
+/** Commands the governor holds wait. A hook answers at once. */
 export function withDeadline(request: ApprovalRequest, policy: GovernorPolicy): Waiting {
   const created = Date.parse(request.created);
   const waits =
-    (request.detail !== null && !request.detail.retry && !request.session.startsWith('cluster:')) ||
-    request.tool === 'network';
+    request.detail !== null && !request.detail.retry && !request.session.startsWith('cluster:');
   return {
     ...request,
     waitsUntil: waits
@@ -213,16 +211,11 @@ export class ControlApi {
     const week: Week = {
       seq,
       at: Date.now(),
-      contained: { count: 0, last: null, supported: process.platform === 'darwin' },
       admission: { count: 0, last: null },
       wouldHold: 0,
       resumed: null,
     };
     for (const entry of select(this.store, { since: ago(7) })) {
-      if (entry.tool === 'contain') {
-        week.contained.count++;
-        week.contained.last = entry.time;
-      }
       if (entry.kind === 'decision' && entry.project?.startsWith('cluster:')) {
         week.admission.count++;
         week.admission.last = entry.time;
@@ -270,7 +263,6 @@ export class ControlApi {
       },
       approvers: approverNames(store, policy),
       pending: store.approvals('pending').length,
-      contained: week.contained,
       admission: week.admission,
       team:
         followed.length > 0
@@ -444,7 +436,6 @@ export class ControlApi {
       budget: {
         ...budget,
         changesPerHour: policy.changesPerHour,
-        uploadMB: policy.contain.uploadMB,
       },
       choices: {
         tools: GOVERNED_TOOLS,

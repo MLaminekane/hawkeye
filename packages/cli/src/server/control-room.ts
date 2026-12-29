@@ -75,8 +75,6 @@ export interface RoomFacts {
   };
   approvers: string[];
   pending: number;
-  /** Contained sessions started during the last seven days. */
-  contained: { count: number; last: string | null; supported: boolean };
   /** Changes a cluster asked about during the last seven days. */
   admission: { count: number; last: string | null };
   team:
@@ -210,7 +208,7 @@ export interface Coverage {
 
 /** What is really held today. An option that is installed but only watches does not count as held. */
 export function coverage(facts: RoomFacts): Coverage {
-  const { policy, shims, contained, admission } = facts;
+  const { policy, shims, admission } = facts;
   const agents = guarded(facts);
   const enforced = policy.mode === 'enforce' && !policy.altered;
   const governed = shims.filter((s) => s.found).map((s) => s.tool);
@@ -260,11 +258,8 @@ export function coverage(facts: RoomFacts): Coverage {
       {
         id: 'programs',
         label: 'Programs started by an agent',
-        state: contained.count > 0 ? 'held' : 'none',
-        detail:
-          contained.count > 0
-            ? `Only in contained sessions: ${contained.count} in 7 days. In the others, nothing limits a program once it runs.`
-            : 'No contained session in 7 days: nothing limits a program once it runs.',
+        state: 'none',
+        detail: 'Nothing limits a program once it runs. Use the sandbox of the agent as well.',
       },
       {
         id: 'cluster',
@@ -374,7 +369,7 @@ export function setup(facts: RoomFacts): SetupStep[] {
 }
 
 export function posture(facts: RoomFacts): PostureItem[] {
-  const { policy, shims, approvers, contained, admission, team } = facts;
+  const { policy, shims, approvers, admission, team } = facts;
   const out: PostureItem[] = [];
   const agents = guarded(facts);
   const broken = facts.hooks.find((h) => h.problem);
@@ -462,18 +457,6 @@ export function posture(facts: RoomFacts): PostureItem[] {
           }
         : {}),
     command: 'hawkeye approvers add <name>',
-  });
-  out.push({
-    id: 'contained',
-    label: 'Contained sessions',
-    state: contained.count > 0 ? 'on' : 'off',
-    detail:
-      contained.count > 0
-        ? `${plural(contained.count, 'session')} started in 7 days with the system itself as a limit.`
-        : contained.supported
-          ? 'None in 7 days. A compiled program started by an agent is not seen.'
-          : 'Not available on this system: macOS only in this version.',
-    ...(contained.supported ? { command: 'hawkeye run --contain -- claude' } : {}),
   });
   out.push({
     id: 'admission',

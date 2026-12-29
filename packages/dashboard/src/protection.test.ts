@@ -14,13 +14,10 @@ describe('words', () => {
     expect(outcome({ kind: 'new_kind', decision: null }).label).toBe('new_kind');
   });
 
-  it('does not call an action allowed when the policy only watched, or the system held it', () => {
+  it('does not call an action allowed when the policy only watched', () => {
     const seen = { kind: 'decision', decision: 'allow' as const, detail: { would: 'deny' } };
     expect(outcome(seen)).toEqual({ tone: 'warn', label: 'Only observed' });
     expect(outcome({ ...seen, detail: { would: 'allow' } }).label).toBe('Allowed');
-    expect(outcome({ kind: 'decision', decision: 'deny', tool: 'network' }).label).toBe(
-      'Contained',
-    );
   });
 
   it('gives a risk its limits, and never calls an unknown one low', () => {

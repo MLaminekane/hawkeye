@@ -93,12 +93,7 @@ function NewPassport({ data, onClose }: { data: AgentsData; onClose: () => void 
             Start the agent in a terminal, in its project. The token is shown once: this page cannot
             show it again.
           </p>
-          <Command>{startCommand(given.token, false)}</Command>
-          <p className="text-hawk-text2">
-            On a Mac, the system itself can also keep it away from your credentials and from other
-            hosts:
-          </p>
-          <Command>{startCommand(given.token, true)}</Command>
+          <Command>{startCommand(given.token)}</Command>
           <p className="text-hawk-text2">
             Valid until {moment(given.expires)}. Hawkeye does not start agents by itself.
           </p>
@@ -532,7 +527,6 @@ function Limits({ data: { budget, needsCode } }: { data: AgentsData }) {
                 ? 'No limit on infrastructure'
                 : `${budget.changesPerHour} per hour on infrastructure`,
             ],
-            ['Data sent', `${budget.uploadMB} MB to one host, in a contained session`],
             ['Cloud bill', 'Not measured: Hawkeye does not read the bill of your provider'],
           ]}
         />

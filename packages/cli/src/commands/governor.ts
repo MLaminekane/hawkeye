@@ -382,30 +382,12 @@ export const runCommand = new Command('run')
   .option('--agent <name>', 'name used by the policy and the journal')
   .option('--intent <text>', 'what the agent is supposed to do, shown to the approver')
   .option('--passport <token>', 'mandate given by `hawkeye passport issue`')
-  .option('--contain', 'macOS: let the system block credentials, other folders and other hosts')
   .passThroughOptions()
   .action(
-    async (
-      words: string[],
-      options: { agent?: string; intent?: string; contain?: boolean; passport?: string },
-    ) => {
+    async (words: string[], options: { agent?: string; intent?: string; passport?: string }) => {
       refuseInsideAgent();
       if (installedShims().length === 0) installShims();
       if (options.passport) process.env.HAWKEYE_PASSPORT = options.passport;
-      if (options.contain) {
-        try {
-          const { runContained } = await import('../contain/run.js');
-          process.exitCode = await runContained(words, {
-            agent: options.agent ?? inferAgentName(words[0]!),
-            ...(options.intent ? { intent: options.intent } : {}),
-            say: (text) => console.error(chalk.dim(`  ${text}`)),
-          });
-        } catch (error) {
-          console.error(chalk.red(`  ${(error as Error).message}`));
-          process.exitCode = 1;
-        }
-        return;
-      }
       process.env.PATH = governedPath();
       process.env.HAWKEYE_AGENT = options.agent ?? inferAgentName(words[0]!);
       process.env.HAWKEYE_SESSION = randomUUID();
