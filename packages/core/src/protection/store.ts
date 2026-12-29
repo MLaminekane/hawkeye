@@ -32,7 +32,6 @@ export type AuditKind =
   | 'policy'
   | 'access'
   | 'mcp'
-  | 'result'
   | 'retention'
   | 'error';
 
@@ -50,7 +49,7 @@ export interface AuditInput {
   score?: number | null;
   reason?: string | null;
   signals?: Pick<Signal, 'id' | 'category' | 'score' | 'title' | 'refs' | 'evidence'>[];
-  /** Facts that do not fit elsewhere: place, resources, preview, exit code. */
+  /** Facts that do not fit elsewhere, such as the request an entry belongs to. */
   detail?: Record<string, unknown> | null;
 }
 
@@ -85,31 +84,18 @@ export interface ApprovalRequest {
   scope: ApprovalScope | null;
   decidedBy: string | null;
   decidedAt: string | null;
-  /** For the governor, and for a deletion that Hawkeye hesitates about. */
-  detail: GovernedApproval | null;
-  /** People who already said yes, when two are needed. */
-  votes: { by: string; at: string }[];
+  /** Only for a deletion that Hawkeye hesitates about. */
+  detail: ApprovalDetail | null;
 }
 
 /** What a person sees before answering, and what the answer must respect. */
-export interface GovernedApproval {
-  effect: string;
-  environment: string;
-  /** How the place was recognised: context, account, workspace… */
-  facts: Record<string, string>;
+export interface ApprovalDetail {
+  /** Paths that are really deleted. */
   resources: string[];
-  /** Result of the dry run, or why there is none. */
+  /** The comparison of the paths, and why Hawkeye asks. */
   preview: string;
-  /** Said by the agent or its launcher. Never verified. */
-  intent: string | null;
-  /** Number of different people who must agree. */
-  people: number;
   /** Covers one run only, whatever the person chooses. */
   onceOnly: boolean;
-  /** Word to type again before a dangerous approval. */
-  confirm: string | null;
-  /** Asked by the hook, which already refused: nothing waits, the agent has to try again. */
-  retry?: boolean;
 }
 
 export interface StopOrder {
@@ -128,10 +114,6 @@ export interface SessionState extends SessionTaint {
   cost?: number;
   /** Last multiple of the budget a human accepted. */
   budgetSteps?: number;
-  /** Last time a governor shim ran for this session: its shell really uses them. */
-  shimAt?: number;
-  /** Id of the passport this session first showed. Hiding it later changes nothing. */
-  passport?: string;
 }
 
 export interface OutboxItem {
@@ -200,7 +182,6 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 const COLUMNS: [table: string, column: string, type: string][] = [
   ['audit', 'detail', 'TEXT'],
   ['approvals', 'detail', 'TEXT'],
-  ['approvals', 'votes', 'TEXT'],
 ];
 
 const SCHEMA_VERSION = 2;
@@ -216,7 +197,6 @@ function readApproval(row: Row): ApprovalRequest {
   return {
     ...row,
     detail: row.detail ? (JSON.parse(row.detail as string) as unknown) : null,
-    votes: row.votes ? (JSON.parse(row.votes as string) as unknown) : [],
   } as ApprovalRequest;
 }
 
@@ -548,8 +528,8 @@ export class GuardStore {
   requestApproval(
     request: Omit<
       ApprovalRequest,
-      'id' | 'created' | 'status' | 'scope' | 'decidedBy' | 'decidedAt' | 'detail' | 'votes'
-    > & { detail?: GovernedApproval },
+      'id' | 'created' | 'status' | 'scope' | 'decidedBy' | 'decidedAt' | 'detail'
+    > & { detail?: ApprovalDetail },
   ): string {
     const known = this.db
       .prepare(
@@ -585,7 +565,7 @@ export class GuardStore {
     const rows = this.db
       .prepare(
         `SELECT id, fingerprint, project, session, agent, tool, action, reason, score, created,
-                status, scope, decided_by AS decidedBy, decided_at AS decidedAt, detail, votes
+                status, scope, decided_by AS decidedBy, decided_at AS decidedAt, detail
          FROM approvals
          WHERE (@status IS NULL OR status = @status) AND (status != 'pending' OR created >= @since)
          ORDER BY created DESC LIMIT @limit`,
@@ -599,7 +579,7 @@ export class GuardStore {
     const rows = this.db
       .prepare(
         `SELECT id, fingerprint, project, session, agent, tool, action, reason, score, created,
-                status, scope, decided_by AS decidedBy, decided_at AS decidedAt, detail, votes
+                status, scope, decided_by AS decidedBy, decided_at AS decidedAt, detail
          FROM approvals WHERE status != 'pending' OR created < ?
          ORDER BY COALESCE(decided_at, created) DESC LIMIT ?`,
       )
@@ -611,36 +591,23 @@ export class GuardStore {
     const row = this.db
       .prepare(
         `SELECT id, fingerprint, project, session, agent, tool, action, reason, score, created,
-                status, scope, decided_by AS decidedBy, decided_at AS decidedAt, detail, votes
+                status, scope, decided_by AS decidedBy, decided_at AS decidedAt, detail
          FROM approvals WHERE id = ?`,
       )
       .get(id) as Row | undefined;
     return row ? readApproval(row) : null;
   }
 
-  /** Last time a person refused this exact action, in milliseconds. */
-  refusedAt(key: string): number | null {
-    const row = this.db
-      .prepare(
-        `SELECT MAX(decided_at) AS at FROM approvals WHERE fingerprint = ? AND status = 'refused'`,
-      )
-      .get(key) as { at: string | null };
-    return row.at ? Date.parse(row.at) : null;
-  }
-
-  /**
-   * Records the answer of a person. When two people are needed, the first yes is only a vote: the
-   * request stays pending until somebody else agrees.
-   */
+  /** Records the answer of a person. */
   decide(
     id: string,
     approve: boolean,
     scope: ApprovalScope,
     by: string,
-    /** Where the person answered, when it was not on this machine. */
-    where = '',
+    /** Why, in the words of the person. */
+    note = '',
   ): ApprovalRequest | null {
-    return this.db.transaction(() => this.answer(id, approve, scope, by, where)).immediate();
+    return this.db.transaction(() => this.answer(id, approve, scope, by, note)).immediate();
   }
 
   private answer(
@@ -648,33 +615,11 @@ export class GuardStore {
     approve: boolean,
     wanted: ApprovalScope,
     by: string,
-    where: string,
+    note: string,
   ): ApprovalRequest | null {
     const request = this.approvals('pending').find((r) => r.id === id);
     if (!request) return null;
     const scope = request.detail?.onceOnly ? 'once' : wanted;
-    if (approve && (request.detail?.people ?? 1) > 1) {
-      const votes = request.votes.some((v) => v.by === by)
-        ? request.votes
-        : [...request.votes, { by, at: new Date().toISOString() }];
-      this.db.prepare('UPDATE approvals SET votes = ? WHERE id = ?').run(JSON.stringify(votes), id);
-      if (votes.length < request.detail!.people) {
-        if (votes.length > request.votes.length)
-          this.append({
-            kind: 'approval',
-            actor: by,
-            project: request.project,
-            session: request.session,
-            agent: request.agent,
-            tool: request.tool,
-            action: request.action,
-            reason: `Agreed${where}, ${votes.length} of ${request.detail!.people} people`,
-            detail: { approval: id },
-          });
-        return { ...request, votes };
-      }
-      by = votes.map((v) => v.by).join(' and ');
-    }
     this.db
       .prepare(
         `UPDATE approvals SET status = ?, scope = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'`,
@@ -695,8 +640,8 @@ export class GuardStore {
       tool: request.tool,
       action: request.action,
       decision: approve ? 'allow' : 'deny',
-      reason: approve ? `Approved (${scope})${where}` : `Refused${where}`,
-      ...(request.detail ? { detail: { approval: id } } : {}),
+      reason: approve ? `Approved (${scope})${note}` : `Refused${note}`,
+      detail: { approval: id },
     });
     return { ...request, status: approve ? 'approved' : 'refused' };
   }

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api, type Waiting } from '../api';
-import { ago, blast, left, plain, risk, toolName } from '../protection';
+import { ago, left, plain, risk, toolName } from '../protection';
 import { useProtection } from '../state';
 import { Icon } from './icons';
 import { Button, Facts, Folder, INPUT, Labelled, Tag } from './ui';
 
-/** Counts down while the command waits. Afterwards it says what a yes still changes. */
+/** The action was refused when it was asked. This says how long a yes can still change that. */
 export function TimeLeft({ item, at }: { item: Waiting; at?: number }) {
   const [now, setNow] = useState(at ?? Date.now());
   useEffect(() => {
@@ -13,16 +13,16 @@ export function TimeLeft({ item, at }: { item: Waiting; at?: number }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [at]);
-  const time = left(item.waitsUntil, now);
-  if (time)
-    return (
-      <Tag tone="warn">
-        <span className="tabular-nums">Refused in {time}</span>
-      </Tag>
-    );
+  const time = left(item.closesAt, now);
   return (
     <Tag tone="neutral">
-      {item.waitsUntil ? 'The command stopped waiting' : 'Already refused, can be allowed'}
+      {time ? (
+        <>
+          Refused for now, can be allowed for <span className="tabular-nums">{time}</span>
+        </>
+      ) : (
+        'Too late to allow it'
+      )}
     </Tag>
   );
 }
@@ -34,24 +34,14 @@ export function TimeLeft({ item, at }: { item: Waiting; at?: number }) {
 export function Request({ item, at, open = true }: { item: Waiting; at?: number; open?: boolean }) {
   const { can, run } = useProtection();
   const [busy, setBusy] = useState(false);
-  const [word, setWord] = useState('');
   const [note, setNote] = useState('');
   const [more, setMore] = useState<'note' | 'longer' | null>(null);
   const { detail } = item;
-  const would = blast(detail);
   const danger = risk(item.score);
-  const votes = item.votes ?? [];
-  const confirmed = !detail?.confirm || word.trim() === detail.confirm;
-  const waits = left(item.waitsUntil, at ?? Date.now()) !== null;
 
   const decide = async (approve: boolean, scope?: 'once' | 'session' | 'always') => {
     setBusy(true);
-    await run(() =>
-      api.decide(item.id, approve, scope, {
-        ...(word.trim() ? { confirm: word.trim() } : {}),
-        ...(note.trim() ? { note: note.trim() } : {}),
-      }),
-    );
+    await run(() => api.decide(item.id, approve, scope, note.trim() || undefined));
     setBusy(false);
   };
 
@@ -61,7 +51,7 @@ export function Request({ item, at, open = true }: { item: Waiting; at?: number;
         <summary className="flex cursor-pointer items-start gap-3 px-5 py-4 transition-colors hover:bg-hawk-surface2/60 focus-visible:-outline-offset-3">
           <span className="min-w-0 flex-1">
             <span className="block break-words text-[1.0625rem] font-semibold leading-6 tracking-tight text-hawk-text">
-              {would?.line ?? plain(item.reason)}
+              {detail ? `Deletes ${detail.resources.join(', ')}` : plain(item.reason)}
             </span>
             <span className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-hawk-text2">
               <Tag tone={danger.tone}>{danger.label}</Tag>
@@ -77,56 +67,20 @@ export function Request({ item, at, open = true }: { item: Waiting; at?: number;
           </pre>
           <Facts
             rows={[
-              [
-                'It says',
-                detail && !detail.retry
-                  ? (detail.intent ?? <span className="text-hawk-text2">Nothing was declared</span>)
-                  : null,
-              ],
-              ['Held because', would && plain(item.reason)],
-              [
-                'It touches',
-                would && would.resources.length > 1
-                  ? `${would.resources.slice(0, 20).join(', ')}${would.resources.length > 20 ? `, and ${would.resources.length - 20} more` : ''}`
-                  : null,
-              ],
-              ['Where', would?.place],
               ['Agent', `${item.agent}, ${toolName(item.tool)}`],
               ['Project', <Folder path={item.project} />],
-              [
-                'People',
-                (detail?.people ?? 1) > 1
-                  ? `${detail!.people} different people must agree${votes.length > 0 ? `. Already: ${votes.map((v) => v.by).join(', ')}` : ''}`
-                  : null,
-              ],
             ]}
           />
           {detail && (
             <div>
-              <p className="text-[0.8125rem] font-medium text-hawk-text">
-                {detail.retry ? 'Why Hawkeye hesitates' : 'What the dry run showed'}
-              </p>
+              <p className="text-[0.8125rem] font-medium text-hawk-text">Why Hawkeye hesitates</p>
               <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-5 text-hawk-text2">
-                {detail.preview ||
-                  'No dry run: this tool or this command cannot show its effect first.'}
+                {detail.preview}
               </pre>
             </div>
           )}
           {can('operator') ? (
             <div className="space-y-4">
-              {detail?.confirm && (
-                <div className="max-w-sm">
-                  <Labelled label={`Type ${detail.confirm} to allow it`}>
-                    <input
-                      className={`${INPUT} font-mono`}
-                      value={word}
-                      autoComplete="off"
-                      spellCheck={false}
-                      onChange={(event) => setWord(event.target.value)}
-                    />
-                  </Labelled>
-                </div>
-              )}
               {more === 'note' && (
                 <Labelled label="Why, for the journal">
                   <input
@@ -142,11 +96,7 @@ export function Request({ item, at, open = true }: { item: Waiting; at?: number;
                 <Button look="danger" disabled={busy} onClick={() => void decide(false)}>
                   Refuse
                 </Button>
-                <Button
-                  look="primary"
-                  disabled={busy || !confirmed}
-                  onClick={() => void decide(true)}
-                >
+                <Button look="primary" disabled={busy} onClick={() => void decide(true)}>
                   Allow once
                 </Button>
                 {more === 'longer' && (
@@ -174,10 +124,7 @@ export function Request({ item, at, open = true }: { item: Waiting; at?: number;
                 </span>
               </div>
               <p className="text-[0.8125rem] text-hawk-text2">
-                It covers this exact action only.{' '}
-                {waits
-                  ? 'After a yes, the command goes on by itself.'
-                  : 'After a yes, tell the agent to try again.'}
+                It covers this exact action only. After a yes, tell the agent to try again.
               </p>
             </div>
           ) : (

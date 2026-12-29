@@ -1,4 +1,4 @@
-/** The key that signs what leaves this machine: exports of the journal, and passports. */
+/** The key that signs what leaves this machine: exports of the journal. */
 
 import { createPrivateKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';

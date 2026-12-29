@@ -1,17 +1,11 @@
 import type { ClosedApproval, Waiting } from '../../api';
 import type { Tone } from '../../components/ui';
 
-export type Order = 'urgent' | 'risk' | 'new';
+export type Order = 'risk' | 'new';
 
-/** A command that still waits comes first: later, the answer changes nothing for it. */
-export function sortRequests(list: Waiting[], order: Order, now = Date.now()): Waiting[] {
-  const ends = ({ waitsUntil }: Waiting): number => {
-    const time = Date.parse(waitsUntil ?? '');
-    return time > now ? time : Number.MAX_SAFE_INTEGER;
-  };
+export function sortRequests(list: Waiting[], order: Order): Waiting[] {
   const by: Record<Order, (a: Waiting, b: Waiting) => number> = {
-    urgent: (a, b) => ends(a) - ends(b) || b.score - a.score,
-    risk: (a, b) => b.score - a.score || ends(a) - ends(b),
+    risk: (a, b) => b.score - a.score || b.created.localeCompare(a.created),
     new: (a, b) => b.created.localeCompare(a.created),
   };
   return [...list].sort(by[order]);

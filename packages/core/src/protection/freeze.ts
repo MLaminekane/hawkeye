@@ -1,7 +1,6 @@
 /** During a freeze, an agent can only run what clearly reads. */
 
-import { parseShell, type ShellCommand, type ShellContext } from '../protection/shell.js';
-import { classify, GOVERNED_TOOLS } from './classify.js';
+import { parseShell, type ShellCommand, type ShellContext } from './shell.js';
 
 /** Programs that only print, whatever their arguments. Anything missing here is refused. */
 const READERS = new Set(
@@ -41,7 +40,6 @@ function reads(command: ShellCommand): boolean {
       !words.some((w) => /^(--output|--ext-diff)/.test(w))
     );
   }
-  if (GOVERNED_TOOLS.includes(command.name)) return classify(command.name, words).effect === 'read';
   return READERS.has(command.name);
 }
 

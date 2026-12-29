@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer as createHttp, type Server } from 'node:http';
 import { createServer as createTcp, type AddressInfo, type Server as TcpServer } from 'node:net';
@@ -128,6 +128,33 @@ describe('hawkeye approve', () => {
     expect(box.bash(FORCE, { ...HEADLESS, session_id: 'later' }).decision).toBe('deny');
   });
 
+  it('needs the code of a person, once somebody has one', () => {
+    const add = (args: string[], input: string) =>
+      box.cli(['approvers', 'add', ...args, '--code-stdin'], input).code;
+    expect(add(['lea'], 'lea-code')).toBe(0);
+    // The next one needs somebody who already has a code.
+    expect(add(['eve'], 'eve-code')).toBe(1);
+    expect(add(['omar', '--as', 'lea'], 'lea-code\nomar-code')).toBe(0);
+
+    const id = /approve ([0-9a-f]{8})/.exec(box.bash(FORCE, HEADLESS).reason)![1]!;
+    const say = (name: string, code: string) =>
+      box.cli(['approve', id, '--as', name, '--code-stdin'], code);
+    expect(box.cli(['approve', id, '--code-stdin'], 'lea-code').code).toBe(1);
+    expect(say('omar', 'wrong-code').stderr).toContain('Wrong name or code');
+    expect(box.bash(FORCE, HEADLESS).decision).toBe('deny');
+    expect(say('omar', 'omar-code').stdout).toContain('Approved once');
+    expect(box.bash(FORCE, HEADLESS).decision).toBe('allow');
+    expect(box.cli(['journal']).stdout).toContain('Approved (once)');
+  });
+
+  it('locks a name after five wrong codes', () => {
+    box.cli(['approvers', 'add', 'lea', '--code-stdin'], 'lea-code');
+    box.cli(['freeze', 'test']);
+    const say = (code: string) => box.cli(['unfreeze', '--code-stdin'], code);
+    for (let i = 0; i < 5; i++) expect(say(`wrong-${i}`).code).toBe(1);
+    expect(say('lea-code').stderr).toContain('Too many wrong codes');
+  });
+
   it('shows control characters instead of obeying them', () => {
     box.bash(`${FORCE} \u001b[2Khidden`, HEADLESS);
     const { stdout } = box.cli(['approve']);
@@ -154,6 +181,34 @@ describe('hawkeye stop and resume', () => {
 
   it('refuses an id that matches nothing', () => {
     expect(box.cli(['stop', 'zzzz']).code).toBe(1);
+  });
+});
+
+describe('hawkeye freeze', () => {
+  it('holds every change, lets the agent look, and only a person ends it', () => {
+    expect(box.cli(['freeze', 'incident', '12']).code).toBe(0);
+    expect(box.bash('git status').decision).toBe('allow');
+    expect(box.bash('npm test').reason).toContain('incident 12');
+    box.env.CLAUDECODE = '1';
+    expect(box.cli(['unfreeze']).code).toBe(1);
+    delete box.env.CLAUDECODE;
+    expect(box.cli(['unfreeze']).code).toBe(0);
+    expect(box.bash('npm test').decision).toBe('allow');
+  });
+});
+
+describe('hawkeye journal', () => {
+  it('is verified by Hawkeye and by a script that does not know it', () => {
+    box.bash(FORCE, HEADLESS);
+    const file = join(box.project, 'j.jsonl');
+    const key = box.cli(['journal', 'export', '-o', file]).stdout.trim().split('\n').at(-1)!.trim();
+    const script = join(import.meta.dirname, '../../../../scripts/verify-journal.mjs');
+    const alone = () => spawnSync(process.execPath, [script, file, key]).status;
+    expect(box.cli(['journal', 'verify', file, '--key', key]).code).toBe(0);
+    expect(alone()).toBe(0);
+    writeFileSync(file, readFileSync(file, 'utf8').replace('push --force', 'push --farce'));
+    expect(box.cli(['journal', 'verify', file, '--key', key]).code).toBe(1);
+    expect(alone()).toBe(1);
   });
 });
 
@@ -393,26 +448,20 @@ describe('the monitor', () => {
 describe('--help', () => {
   it('prints the help and changes nothing', () => {
     for (const words of [
-      'governor',
-      'governor apply',
-      'governor shims install',
       'approve',
       'freeze',
       'resume',
-      'run',
       'record',
       'mcp-proxy',
       'mcp-tools',
       'monitor',
       'serve',
       'access link',
-      'admission serve',
       'approvers add',
       'audit prune',
       'honeytokens plant',
       'hooks uninstall',
       'journal export',
-      'passport issue',
       'policy trust',
       'service install',
       'shield update',

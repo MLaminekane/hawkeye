@@ -11,7 +11,7 @@ import {
   canonical,
   overlap,
   redact,
-  type GovernedApproval,
+  type ApprovalDetail,
   type NamedDeletion,
 } from '@mklamine/hawkeye-core/protection';
 
@@ -61,7 +61,7 @@ export function safeOnDisk(
 /** What a person reads before answering. */
 export function question({ named, deletes, writes }: NamedDeletion): {
   reason: string;
-  detail: GovernedApproval;
+  detail: ApprovalDetail;
 } {
   const why =
     'The script deletes something and also names a sensitive path. Read as text, both look alike. ' +
@@ -69,9 +69,6 @@ export function question({ named, deletes, writes }: NamedDeletion): {
   return {
     reason: `Really deletes ${deletes.join(', ')}. Names ${named.join(', ')} without deleting it. ${why}`,
     detail: {
-      effect: 'destructive',
-      environment: 'local files',
-      facts: {},
       resources: deletes,
       preview: [
         `Sensitive path named: ${named.join(', ')}`,
@@ -79,11 +76,7 @@ export function question({ named, deletes, writes }: NamedDeletion): {
         ...(writes.length > 0 ? [`Also written:         ${writes.join(', ')}`] : []),
         `Why Hawkeye asks:     ${why}`,
       ].join('\n'),
-      intent: null,
-      people: 1,
       onceOnly: true,
-      confirm: null,
-      retry: true,
     },
   };
 }

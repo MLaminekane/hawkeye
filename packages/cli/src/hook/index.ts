@@ -214,7 +214,6 @@ async function afterTool(context: HookContext): Promise<Answer> {
         agent,
       });
       guard?.recordCost(session, costUsd);
-      await guard?.chargePassport(session, costUsd);
       if (guard && drift?.flag === 'critical') onCriticalDrift(guard, context, drift);
     } finally {
       storage.close();
@@ -267,23 +266,6 @@ const NOTES: Record<string, string> = {
   SubagentStop: 'Subagent stopped',
 };
 
-/**
- * Claude Code runs this file before each of its shell commands. It is the only place that comes
- * after the profile of the user, which often puts the system folders back in front of PATH.
- */
-async function useShims(session: string, agent: string): Promise<void> {
-  const file = process.env.CLAUDE_ENV_FILE;
-  if (!file) return;
-  const { installedShims, shimDirectory } = await import('../governor/shims.js');
-  if (installedShims().length === 0) return;
-  const { appendFileSync } = await import('node:fs');
-  const quote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
-  appendFileSync(
-    file,
-    `export PATH=${quote(shimDirectory())}:"$PATH"\nexport HAWKEYE_AGENT=${quote(agent)}\nexport HAWKEYE_SESSION=${quote(session)}\n`,
-  );
-}
-
 async function lifecycle(context: HookContext): Promise<Answer> {
   const { event, data, project, session, agent, source } = context;
 
@@ -329,7 +311,6 @@ async function lifecycle(context: HookContext): Promise<Answer> {
         reason: data.reason ?? data.message,
       });
     if (event !== 'SessionStart') return PASS;
-    await useShims(session, agent);
     addNote(storage, tracked, 'Session started', { source, reason: data.source, cwd: context.cwd });
     return {
       code: 0,

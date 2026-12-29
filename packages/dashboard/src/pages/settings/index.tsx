@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api, type SettingsData, type SystemData } from '../../api';
 import { Button, Choice, Code, Failure, Head, Loading, Panel } from '../../components/ui';
 import { useLoad, useProtection } from '../../state';
+import { Guardrails } from './Guardrails';
 import { Health } from './Health';
 import { McpTools } from './Mcp';
 import { Drift, Keys } from './Model';
@@ -23,6 +24,8 @@ export function SettingsPage() {
   const command = params.get('command');
   const system = useLoad(api.system);
   const [saved, setSaved] = useState<SettingsData | null>(null);
+  // Read again after a save: it says what the engine applies, not what the form shows.
+  const checked = useLoad(api.guardrails, JSON.stringify(saved?.guardrails));
   const [draft, setDraft] = useState<SettingsData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -99,6 +102,7 @@ export function SettingsPage() {
           <Code>~/.hawkeye/policy.json</Code>
         </p>
       )}
+      {part === 'protection' && checked.data && <Guardrails data={checked.data} />}
       {SAVED.includes(part) &&
         (draft ? (
           <fieldset disabled={!editable || saving} className="min-w-0 space-y-4">

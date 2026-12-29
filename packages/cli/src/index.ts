@@ -31,25 +31,19 @@ Protect:
   hooks             install, check or remove the agent hooks
   doctor            check that the protection works here
   approve           decide on the actions waiting for you
+  approvers         people who can say yes, each with a code
   stop, resume      emergency stop, for one session or everything
+  freeze, unfreeze  block every change, let agents read
   policy            test, trust and edit the rules
   mcp-proxy         put Hawkeye between an agent and an MCP server
   mcp-tools         review the tools of the MCP servers behind the proxy
   shield            scan the installed packages
 
-Govern the infrastructure:
-  governor          what agents may do with kubectl, terraform, aws…
-  run               start an agent behind the governor
-  freeze, unfreeze  block every change, let agents read
-  approvers         people who can say yes, each with a code
-  passport          a mandate for an agent: owner, rights, budget, end
-  admission         check every change a Kubernetes cluster receives
-  journal           read, export and verify what happened
-  explain           let a model put a request or an event into words
-
 Watch:
   serve             open the dashboard
   access            decide who can use the dashboard
+  journal           read, export and verify what happened
+  explain           let a model put a request or an event into words
   audit             read, verify and export the audit log
   monitor           watch, retry alerts and feed a SIEM
   honeytokens       fake credentials that stop whoever reads them
@@ -70,11 +64,6 @@ if (userArgs[0] === 'hook-handler') {
   // Runs before every tool call: load nothing else.
   const { startHook } = await import('./hook/start.js');
   await startHook(userArgs.slice(1));
-}
-if (userArgs[0] === 'shim') {
-  // Before anything else: the arguments belong to the governed tool, `--version` included.
-  const { startShim } = await import('./governor/start.js');
-  await startShim(userArgs.slice(1));
 }
 if (userArgs.includes('--version') || userArgs.includes('-V')) {
   console.log(readCliVersion());

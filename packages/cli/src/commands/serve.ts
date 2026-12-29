@@ -57,7 +57,7 @@ const SECURITY_HEADERS = {
 
 /** What an operator may do. Every other change needs an administrator. */
 const OPERATOR_ACTIONS =
-  /^\/api\/(approvals\/[0-9a-f]{8}|passports\/[0-9a-f]{8}\/revoke|policy\/check|explain|stop|resume|freeze|unfreeze|ingest|sessions\/[^/]+\/end)$/;
+  /^\/api\/(approvals\/[0-9a-f]{8}|explain|stop|resume|freeze|unfreeze|ingest|sessions\/[^/]+\/end)$/;
 
 const isLoopback = (host: string): boolean => ['127.0.0.1', '::1', 'localhost'].includes(host);
 
@@ -143,10 +143,7 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
     if (typeof parsed !== 'object' || parsed === null)
       return send(res, { status: 400, body: { error: 'Send a JSON object' } });
     const input = parsed as Record<string, unknown>;
-    const reply =
-      guard.post(pathname, input, who) ??
-      (await control.post(pathname, input, who)) ??
-      (await proof.post(pathname, input));
+    const reply = guard.post(pathname, input, who) ?? (await proof.post(pathname, input));
     if (reply) {
       broadcast({ type: 'guard' });
       return send(res, reply);

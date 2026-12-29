@@ -3,17 +3,11 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { generateKeyPairSync } from 'node:crypto';
 import { Storage } from '@mklamine/hawkeye-core';
-import { publicKeyText, verifyJournal } from '@mklamine/hawkeye-core/governor';
-import { GuardStore } from '@mklamine/hawkeye-core/protection';
+import { verifyJournal } from '@mklamine/hawkeye-core/journal';
+import { GuardStore, signal, type Signal } from '@mklamine/hawkeye-core/protection';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { addApprover } from '../../governor/approvers.js';
-import { holderOf } from '../../governor/passports.js';
-import { activePolicy } from '../../governor/policy-store.js';
-import { signSource, trustSignerKey } from '../../governor/signed.js';
 import { createToken, type Role } from '../../server/access.js';
-import { withDeadline } from '../../server/control-api.js';
 import { createDashboard, listen } from '../serve.js';
 
 let root: string;
@@ -57,37 +51,24 @@ const post = async (path: string, body: unknown, role: Role = 'admin', name = 'l
   });
   return { status: reply.status, body: (await reply.json()) as Json };
 };
-const ENFORCE = 'version: 1\nmode: enforce\n';
 
-const governed = (action = 'kubectl delete ns web', score = 0.9) =>
+const request = (action = 'git push --force', score = 0.9) =>
   store.requestApproval({
     fingerprint: action,
     project,
     session: 's1',
     agent: 'claude-code',
-    tool: 'kubectl',
+    tool: 'Bash',
     action,
-    reason: 'deletes resources',
+    reason: 'rewrites the history',
     score,
-    detail: {
-      effect: 'destructive',
-      environment: 'production',
-      facts: { context: 'prod' },
-      resources: ['namespace/web'],
-      preview: 'would delete namespace/web',
-      intent: 'clean up',
-      people: 1,
-      onceOnly: true,
-      confirm: null,
-    },
   });
 
 describe('who may do what', () => {
   it('needs a role for every change', async () => {
-    for (const path of ['/api/policy/apply', '/api/policy/restore', '/api/passports'])
+    for (const path of ['/api/alerts/test', '/api/settings', '/api/mcp/accept'])
       expect((await post(path, {}, 'operator')).status, path).toBe(403);
-    expect((await post('/api/alerts/test', {}, 'operator')).status).toBe(403);
-    for (const path of ['/api/policy/check', '/api/explain', '/api/passports/00000000/revoke'])
+    for (const path of ['/api/explain', '/api/approvals/00000000', '/api/unfreeze', '/api/stop'])
       expect((await post(path, {}, 'viewer')).status, path).toBe(403);
     expect((await fetch(`${base}/api/home`)).status).toBe(401);
   });
@@ -107,30 +88,22 @@ describe('home', () => {
   });
 
   it('shows a freeze with its author, and the request that waits', async () => {
-    governed();
+    request('git push', 0.6);
+    request();
     store.freeze('incident', 'omar');
     const home = await get('/api/home');
     expect(home.state).toMatchObject({ level: 'frozen', title: 'Every change is frozen' });
-    expect(home.approvals[0].detail.preview).toContain('namespace/web');
+    // The most serious first.
+    expect(home.approvals[0]).toMatchObject({ action: 'git push --force' });
+    expect(Date.parse(home.approvals[0].closesAt)).toBeGreaterThan(Date.now());
     expect(home.next.page).toBe('/approvals');
   });
 });
 
 describe('approvals', () => {
-  it('says how long the command still waits, and only when it waits', () => {
-    const { policy } = activePolicy(store);
-    const request = store.approval(governed())!;
-    const waiting = withDeadline(request, policy);
-    expect(Date.parse(waiting.waitsUntil!) - Date.parse(request.created)).toBe(
-      policy.approvals.waitSeconds * 1000,
-    );
-    // A hook already answered no: nothing waits for the person.
-    expect(withDeadline({ ...request, detail: null, tool: 'Bash' }, policy).waitsUntil).toBeNull();
-  });
-
   it('keeps who answered, when and why', async () => {
-    const id = governed();
-    const note = 'the namespace is still used';
+    const id = request();
+    const note = 'the branch is still used';
     expect((await post(`/api/approvals/${id}`, { approve: false, note }, 'operator')).status).toBe(
       200,
     );
@@ -148,25 +121,26 @@ describe('approvals', () => {
 
 describe('activity', () => {
   it('filters on what is written, the agent, the risk and the rule', async () => {
-    const add = (agent: string, action: string, score: number, source: string) =>
+    const add = (agent: string, action: string, ...signals: Signal[]) =>
       store.append({
         kind: 'decision',
         actor: agent,
         agent,
-        tool: 'kubectl',
+        tool: 'Bash',
         action,
-        decision: score > 0.8 ? 'deny' : 'allow',
-        score,
-        detail: { source },
+        decision: signals.length > 0 ? 'deny' : 'allow',
+        score: signals[0]?.score ?? 0,
+        signals,
       });
-    add('a', 'kubectl get pods', 0, 'default for read');
-    add('b', 'kubectl delete pod x', 0.9, 'rule "no deletes"');
+    add('a', 'kubectl get pods');
+    add('b', 'kubectl delete pod x', signal('delete_critical', 'pod x'));
     const find = async (query: string) =>
       (await get(`/api/activity?${query}`)).entries.map((e: Json) => e.action);
     expect(await find('q=PODS')).toEqual(['kubectl get pods']);
     expect(await find('agent=b')).toEqual(['kubectl delete pod x']);
     expect(await find('risk=0.5')).toEqual(['kubectl delete pod x']);
-    expect(await find(`rule=${encodeURIComponent('rule "no deletes"')}`)).toHaveLength(1);
+    expect(await find('rule=delete_critical')).toHaveLength(1);
+    expect(await find('rule=destruction')).toHaveLength(1);
     expect(await find('kind=decision&limit=1')).toEqual(['kubectl delete pod x']);
     const page = await get('/api/activity?kind=decision&limit=1');
     expect(page.more).toBe(true);
@@ -174,33 +148,11 @@ describe('activity', () => {
   });
 });
 
-describe('policy', () => {
-  it('checks a text without applying it', async () => {
-    const good = await post('/api/policy/check', { source: ENFORCE }, 'operator');
-    expect(good.body).toMatchObject({ valid: true, mode: 'enforce', impact: { total: 0 } });
-    const wrong = await post('/api/policy/check', { source: 'version: 1\nmode: maybe\n' });
-    expect(wrong.body.valid).toBe(false);
-    expect(activePolicy(store).version).toBeNull();
-  });
-
-  it('applies, keeps the versions, and goes back', async () => {
-    expect((await post('/api/policy/apply', { source: ENFORCE, base: null })).body.version).toBe(1);
-    const observe = 'version: 1\nmode: observe\n';
-    // Somebody who read an older version does not overwrite the new one.
-    expect((await post('/api/policy/apply', { source: observe, base: null })).status).toBe(409);
-    expect((await post('/api/policy/apply', { source: observe, base: 1 })).body.version).toBe(2);
-    expect((await get('/api/policy')).mode).toBe('observe');
-    expect((await post('/api/policy/restore', { version: 1 })).body.version).toBe(3);
-    const now = await get('/api/policy');
-    expect(now).toMatchObject({ mode: 'enforce', active: { restores: 1, by: 'lea' } });
-    expect(now.versions).toHaveLength(3);
-    expect((await get('/api/policy/versions/2')).source).toBe(observe);
-  });
-
+describe('guardrails', () => {
   it('never shows a suggested rule as if it was in force', async () => {
     const cost = async (): Promise<Json> => {
-      const policy = await get('/api/policy');
-      return { own: policy.ownRules, ...policy.guardrails.find((g: Json) => g.id === 'cost') };
+      const now = await get('/api/guardrails');
+      return { own: now.ownRules, ...now.guardrails.find((g: Json) => g.id === 'cost') };
     };
     expect((await get('/api/settings')).guardrails).toEqual([]);
     expect(await cost()).toMatchObject({ own: 0, state: 'off' });
@@ -211,78 +163,7 @@ describe('policy', () => {
     // Both pages now say the same thing, and it is what the engine applies.
     expect((await get('/api/settings')).guardrails).toEqual(suggestedRules);
     expect(await cost()).toMatchObject({ own: suggestedRules.length, state: 'on' });
-    expect((await get('/api/agents')).budget.perSession).toBe(5);
-  });
-
-  it('says when the file differs from what is in force', async () => {
-    writeFileSync(join(project, 'hawkeye.yaml'), ENFORCE);
-    expect((await get('/api/policy')).file).toMatchObject({ same: false });
-    await post('/api/policy/apply', { source: ENFORCE, base: null });
-    expect((await get('/api/policy')).file).toMatchObject({ same: true });
-  });
-
-  it('needs the code of a registered person', async () => {
-    addApprover(store, 'lea', 'lea-code', 'lea');
-    const apply = (code?: string, name = 'lea') =>
-      post('/api/policy/apply', { source: ENFORCE, base: null, code }, 'admin', name);
-    expect((await apply()).status).toBe(403);
-    expect((await apply('wrong-code')).status).toBe(403);
-    expect((await apply('lea-code', 'somebody')).status).toBe(403);
-    expect(activePolicy(store).version).toBeNull();
-    expect((await apply('lea-code')).status).toBe(200);
-  });
-
-  it('refuses an unsigned text once a signer is trusted', async () => {
-    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-    trustSignerKey(store, 'security', publicKeyText(publicKey), 'lea');
-    const base = null;
-    expect((await post('/api/policy/apply', { source: ENFORCE, base })).status).toBe(403);
-    const bundle = signSource(ENFORCE, privateKey);
-    const forged = JSON.stringify({ ...bundle, source: 'version: 1\nmode: observe\n' });
-    expect((await post('/api/policy/apply', { source: forged, base })).status).toBe(400);
-    const signed = await post('/api/policy/apply', { source: JSON.stringify(bundle), base });
-    expect(signed.status).toBe(200);
-    expect((await get('/api/policy')).active.signedBy).toBe('security');
-  });
-});
-
-describe('passports', () => {
-  const wanted = {
-    agent: 'deploy-bot',
-    mandate: 'Deploy the demo',
-    tools: ['kubectl'],
-    environments: ['development'],
-    effects: ['read', 'write'],
-    budget: 5,
-    hours: 8,
-  };
-
-  it('refuses one without a limit', async () => {
-    for (const missing of [
-      { agent: '' },
-      { mandate: ' ' },
-      { tools: [] },
-      { environments: [] },
-      { effects: [] },
-      { budget: 0 },
-      { hours: 0 },
-    ])
-      expect(
-        (await post('/api/passports', { ...wanted, ...missing })).status,
-        JSON.stringify(missing),
-      ).toBe(400);
-    expect((await get('/api/agents')).passports).toEqual([]);
-  });
-
-  it('gives the token once, for the person who signed in, and ends it at once', async () => {
-    const { body } = await post('/api/passports', { ...wanted, owner: 'somebody else' });
-    expect(body.token).toMatch(/^hkp_/);
-    const list = await get('/api/agents');
-    expect(list.passports[0]).toMatchObject({ owner: 'lea', problem: null, spent: 0, budget: 5 });
-    expect(JSON.stringify(list)).not.toContain(body.token);
-    const ended = await post(`/api/passports/${body.id}/revoke`, {}, 'operator', 'omar');
-    expect(ended.body).toEqual({ ended: 1 });
-    expect(holderOf(store, body.id).problem).toContain('revoked by omar');
+    expect((await cost()).yours).toContain('$5 per session');
   });
 });
 
@@ -327,5 +208,3 @@ describe('proofs', () => {
     expect(reply.body.error).toContain('not on this machine');
   });
 });
-
-describe('small helpers', () => {});

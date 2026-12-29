@@ -6,12 +6,10 @@ import { bytes } from './status';
 
 /** Who answers, and how. People are added in a terminal: an agent can reach this page's server. */
 export function ApprovalSettings() {
-  const { data, error } = useLoad(api.policy);
-  const people = useLoad(api.approvals);
-  if (!data || !people.data)
+  const { data, error } = useLoad(api.approvals);
+  if (!data)
     return <Panel title="Who answers">{error ? <Empty title={error} /> : <Loading />}</Panel>;
-  const { approvers } = people.data;
-  const { waitSeconds, twoPeople, delaySeconds } = data.approvals;
+  const { approvers } = data;
   return (
     <Panel title="Who answers, and how">
       <div className="space-y-4 px-5 py-4">
@@ -23,32 +21,23 @@ export function ApprovalSettings() {
                 ? approvers.join(', ')
                 : 'Nobody is registered: anyone at a terminal of this account, or signed in here as an operator',
             ],
-            ['Where', 'This page, a terminal, Slack when it is set'],
-            ['Time to answer', `${waitSeconds} seconds, then the action is refused`],
+            ['Where', 'The approvals page, or a terminal'],
             [
-              'Two people',
-              twoPeople.length > 0
-                ? `Dangerous commands in ${twoPeople.join(', ')}${approvers.length < 2 ? '. Not active: two people must be registered first' : ''}`
-                : 'Never needed',
+              'Time to answer',
+              'One hour. The action is already refused meanwhile, and stays refused without an answer',
             ],
             [
               'After a yes',
-              delaySeconds > 0
-                ? `${delaySeconds} seconds to change your mind`
-                : 'It starts at once',
+              'The agent has 15 minutes to try again, unless you allowed it for longer',
             ],
-            ['Teams, phone', 'Do not exist yet. On a phone, this page works in the browser'],
           ]}
         />
         <div className="space-y-2 text-sm text-hawk-text2">
           <p>
-            Give each person a code. An agent that opened this page could click; it does not have
-            the code.
+            Give each person a code: a terminal then asks for it before a yes, and this dashboard
+            only accepts one from the people registered here.
           </p>
           <Command>hawkeye approvers add &lt;name&gt;</Command>
-          <p>
-            Times, two people and Slack are part of the policy, so that they are versioned with it.
-          </p>
         </div>
       </div>
     </Panel>

@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
-import { admissionCommand } from './commands/admission.js';
 import { analyzeCommand } from './commands/analyze.js';
 import {
   approveCommand,
@@ -17,16 +16,9 @@ import { mcpProxyCommand, mcpToolsCommand } from './commands/mcp-proxy.js';
 import { monitorCommand, serviceCommand } from './commands/monitor.js';
 import { ciCommand } from './commands/ci.js';
 import { initCommand } from './commands/init.js';
-import {
-  approversCommand,
-  freezeCommand,
-  governorCommand,
-  runCommand,
-  unfreezeCommand,
-} from './commands/governor.js';
+import { approversCommand, freezeCommand, unfreezeCommand } from './commands/freeze.js';
 import { honeytokensCommand } from './commands/honeytokens.js';
 import { journalCommand } from './commands/journal.js';
-import { passportCommand } from './commands/passport.js';
 import { compareCommand } from './commands/compare.js';
 import { explainCommand } from './commands/explain.js';
 import { endCommand } from './commands/end.js';
@@ -65,7 +57,6 @@ program
 
 [
   accessCommand,
-  admissionCommand,
   analyzeCommand,
   approveCommand,
   approversCommand,
@@ -77,7 +68,6 @@ program
   explainCommand,
   exportCommand,
   freezeCommand,
-  governorCommand,
   honeytokensCommand,
   hookHandlerCommand,
   hooksCommand,
@@ -89,7 +79,6 @@ program
   mcpToolsCommand,
   monitorCommand,
   otelExportCommand,
-  passportCommand,
   policyCommand,
   recordCommand,
   replayCommand,
@@ -97,7 +86,6 @@ program
   restartCommand,
   resumeCommand,
   revertCommand,
-  runCommand,
   serveCommand,
   serviceCommand,
   sessionsCommand,

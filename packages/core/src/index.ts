@@ -86,7 +86,7 @@ export { createGuardrailEnforcer } from './guardrails/enforcer.js';
 export { guardrailEventData } from './guardrails/event-data.js';
 export type { GuardrailViolation } from './guardrails/rules.js';
 export * from './protection/index.js';
-export * from './governor/index.js';
+export * from './journal/index.js';
 export type { GuardrailEnforcer, ViolationCallback } from './guardrails/enforcer.js';
 
 export {

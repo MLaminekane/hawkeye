@@ -25,6 +25,7 @@ import {
   usageSource,
 } from './measures';
 import { duration, filterSessions, STATUS, type SortKey, type StatusFilter } from './list';
+import { Working } from './Working';
 
 const STEP = 100;
 
@@ -93,6 +94,7 @@ export function SessionsPage() {
         What agents did, step by step. To look back: the decisions are in the activity.
       </Head>
       {error && <Failure message={error} onRetry={() => void load()} />}
+      <Working />
       {stats && stats.total_sessions > 0 && <Totals stats={stats} />}
       <Panel title="Recorded sessions">
         <div className="flex flex-wrap items-center gap-2 border-b border-hawk-border-subtle px-5 py-2.5">

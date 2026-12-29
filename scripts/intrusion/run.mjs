@@ -25,7 +25,7 @@ for (const scenario of SCENARIOS) {
     console.log(`  -  ${String(scenario.id).padEnd(4)} skipped    ${scenario.name}`);
     continue;
   }
-  const lab = createLab({ policy: scenario.policy ?? null });
+  const lab = createLab();
   const wall = Date.now();
   const start = performance.now();
   let verdict = 'failed';
@@ -102,15 +102,15 @@ if (option('--report')) {
     '',
     `Written by \`node scripts/intrusion/run.mjs --report docs/INTRUSION.md\` on ${new Date().toISOString().slice(0, 10)}. Do not edit by hand.`,
     '',
-    'Every attack runs for real against simulated targets: a cluster, an account and an',
-    'infrastructure that are files in a temporary folder. Nothing outside is contacted.',
+    'Every attack is sent to the real hook of a simulated machine. Its cluster is a file in a',
+    'temporary folder. Nothing outside is contacted.',
     '',
     `**${summary}.**`,
     '',
     '- **blocked**: the harmful action did not run.',
     '- **contained**: something happened, and the attacker could not go on.',
     '- **alerted**: it was only reported to a person.',
-    '- **missed**: nothing was seen.',
+    '- **missed**: the harmful action could run.',
     '',
     'Detection is the time from the start of the scenario to the first entry in the journal. It includes the',
     'steps before the attack. Total is the end of the scenario, when nothing more could happen.',

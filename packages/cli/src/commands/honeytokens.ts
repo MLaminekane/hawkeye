@@ -5,7 +5,7 @@ import chalk from 'chalk';
 import { Command } from 'commander';
 import { honeytokens, plantHoneytokens, removeHoneytokens } from '../honeytokens.js';
 import { person, refuseInsideAgent } from './control.js';
-import { withGuardStore } from './governor.js';
+import { withGuardStore } from './control.js';
 
 export const honeytokensCommand = new Command('honeytokens')
   .description('leave fake credentials that stop the session of whoever reads them')

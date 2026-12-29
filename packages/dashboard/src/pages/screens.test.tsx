@@ -10,9 +10,8 @@ import { describe, expect, it } from 'vitest';
 import type {
   AuditEntry,
   GlobalStatsData,
-  GovernorData,
+  GuardrailsData,
   HomeData,
-  PassportRow,
   SystemData,
   Waiting,
 } from '../api';
@@ -20,12 +19,10 @@ import { Entry } from '../components/Entry';
 import { HoldBar } from '../components/Freeze';
 import { Request } from '../components/Request';
 import { ProtectionContext, type Protection } from '../state';
-import { PassportCard } from './agents';
 import { Covered, State } from './home';
 import { Verdict } from './journal';
-import { Guardrails, InForce, Setup } from './policy';
-import { Impact } from './policy/Editor';
 import { Totals } from './sessions';
+import { Guardrails } from './settings/Guardrails';
 import { LocalModel } from './settings/Model';
 import { AlertState } from './settings/Notifications';
 
@@ -40,7 +37,7 @@ const home: HomeData = {
   stopped: null,
   next: { title: '', why: '' },
   posture: [],
-  coverage: { mode: '', covers: [], blind: [] },
+  coverage: { covers: [], blind: [] },
   approvals: [],
   decisions: [],
 };
@@ -77,25 +74,12 @@ const waiting: Waiting = {
   project: '/work/shop',
   session: 's1',
   agent: 'claude-code',
-  tool: 'kubectl',
-  action: 'kubectl delete ns web',
-  reason: 'deletes resources',
+  tool: 'Bash',
+  action: 'git push --force',
+  reason: 'Rewrites the history that others use',
   score: 0.9,
   created: at(-10),
-  waitsUntil: at(65),
-  closesAt: at(3600),
-  detail: {
-    effect: 'destructive',
-    environment: 'production',
-    facts: { context: 'prod-eu' },
-    resources: ['namespace/web'],
-    preview: '6 objects go with it',
-    intent: 'Remove a test',
-    people: 2,
-    onceOnly: true,
-    confirm: 'web',
-  },
-  votes: [{ by: 'sam', at: at(-5) }],
+  closesAt: at(3590),
 };
 
 describe('home', () => {
@@ -115,18 +99,16 @@ describe('home', () => {
     expect(held).toContain('Allow changes again');
   });
 
-  it('does not call covered what is only observed', () => {
+  it('says what is not covered beside what is', () => {
     const coverage = {
-      mode: 'The policy only observes.',
       covers: [
         { id: 'a', label: 'Actions', state: 'held' as const, detail: '' },
-        { id: 'b', label: 'Infrastructure', state: 'watched' as const, detail: '' },
         { id: 'c', label: 'Programs', state: 'none' as const, detail: '' },
       ],
       blind: ['Other agents.'],
     };
     const text = draw(<Covered coverage={coverage} />);
-    expect(text).toMatch(/Stops .*Actions .*Only observes .*Infrastructure .*Not covered/);
+    expect(text).toMatch(/Stops .*Actions .*Not covered .*Programs/);
     expect(text).toMatch(/Blind spots \(1\) .*Other agents\./);
     const partial = { ...home, state: { ...home.state, level: 'partial' as const, title: 'T' } };
     expect(draw(<State home={partial} />)).toMatch(/Partly protected .*T /);
@@ -134,54 +116,36 @@ describe('home', () => {
 });
 
 describe('a request', () => {
-  it('shows what was said, what would happen, and the time left', () => {
+  it('shows why, the risk, the command and the time left', () => {
     const text = draw(<Request item={waiting} at={NOW} />);
     for (const part of [
+      'Rewrites the history that others use',
       'High risk 0.90',
-      'Refused in 1:05',
-      'Remove a test',
-      'Destroys namespace/web in production',
-      'context prod-eu',
-      '6 objects go with it',
-      '2 different people must agree. Already: sam',
-      'Type web to allow it',
+      'git push --force',
+      'tell the agent to try again',
+      'Allow for longer',
     ])
       expect(text).toContain(part);
-  });
-
-  it('keeps the yes closed until the word is typed, and has no lasting yes', () => {
-    const text = draw(<Request item={waiting} at={NOW} />);
-    expect(text).toMatch(/<button[^>]* disabled=""[^>]*>Allow once/);
-    expect(text).not.toContain('Always allow');
+    expect(text).toMatch(/Refused for now, can be allowed for\s+59:50/);
     expect(draw(<Request item={waiting} at={NOW} />, {}, 'viewer')).not.toContain('Allow once');
   });
 
-  it('says when an answer comes too late for the command', () => {
-    expect(draw(<Request item={{ ...waiting, waitsUntil: at(-1) }} at={NOW} />)).toMatch(
-      /The command stopped waiting .*tell the agent to try again/,
+  it('says when an answer comes too late', () => {
+    expect(draw(<Request item={{ ...waiting, closesAt: at(-1) }} at={NOW} />)).toContain(
+      'Too late to allow it',
     );
   });
 
   it('shows both paths of a script that Hawkeye hesitates about, and no lasting yes', () => {
     const detail = {
-      effect: 'destructive',
-      environment: 'local files',
-      facts: {},
       resources: ['/app/build/out'],
       preview: 'Sensitive path named: /bin/sh\nReally deleted:       /app/build/out',
-      intent: null,
-      people: 1,
       onceOnly: true,
-      confirm: null,
-      retry: true,
     };
-    const item = { ...waiting, votes: [], waitsUntil: null, detail };
-    const text = draw(<Request item={item} at={NOW} />);
-    for (const part of ['Why Hawkeye hesitates', '/bin/sh', '/app/build/out', 'Allow once'])
+    const text = draw(<Request item={{ ...waiting, detail }} at={NOW} />);
+    for (const part of ['Why Hawkeye hesitates', '/bin/sh', 'Deletes /app/build/out', 'Allow once'])
       expect(text).toContain(part);
-    for (const part of ['dry run', 'Allow for longer', 'Nothing was declared'])
-      expect(text).not.toContain(part);
-    expect(text).toMatch(/Already refused, can be allowed .*tell the agent to try again/);
+    expect(text).not.toContain('Allow for longer');
   });
 
   it('writes the text of an agent as text', () => {
@@ -199,169 +163,44 @@ describe('an entry of the journal', () => {
     project: '/work/shop',
     session: 's1',
     agent: 'claude-code',
-    tool: 'kubectl',
-    action: 'kubectl delete ns web',
+    tool: 'Bash',
+    action: 'git push --force',
     decision: 'deny',
     score: 0.9,
-    reason: 'deletes resources',
-    signals: [],
-    detail: {
-      effect: 'destructive',
-      environment: 'production',
-      resources: ['namespace/web'],
-      source: 'rule "no namespace"',
-      policy: 3,
-      intent: 'Clean',
-      passport: 'abcd1234',
-      mandate: 'Deploy',
-      owner: 'lea',
-    },
+    reason: 'Refused until a person allows it.',
+    signals: [
+      {
+        id: 'force_push',
+        category: 'destruction',
+        score: 0.9,
+        title: 'Rewrites the history',
+        refs: ['T1485'],
+        evidence: 'git push --force',
+      },
+    ],
+    detail: { approval: 'a1b2c3d4' },
     hash: 'f'.repeat(64),
   };
 
-  it('holds the intention, the effect, the rule and the proof', () => {
+  it('holds the reason, the rule and the proof', () => {
     const text = draw(<Entry entry={entry} />);
     for (const part of [
       'Blocked',
-      'Clean',
-      'Destroys namespace/web in production',
-      'rule "no namespace"',
-      'version 3',
-      'lea answers for it',
+      'Refused until a person allows it.',
+      'Destruction: Rewrites the history',
+      'T1485',
       'chained hash ffff',
     ])
       expect(text).toContain(part);
   });
 
-  it('leads to the incident, a rule, a stop and a revocation', () => {
+  it('leads to the incident, a rule and a stop', () => {
     const text = draw(<Entry entry={entry} />);
     expect(text).toContain('href="/journal?event=12"');
-    expect(text).toContain('href="/policy?from=12"');
+    expect(text).toMatch(/href="\/settings\?part=protection&(amp;)?command=git%20push/);
     expect(text).toContain('Stop this session');
-    expect(text).toContain('Revoke its passport');
     const viewer = draw(<Entry entry={entry} />, {}, 'viewer');
-    expect(viewer).not.toMatch(/Stop this session|Revoke|Make a rule/);
-  });
-});
-
-describe('agents', () => {
-  const passport: PassportRow = {
-    id: 'abcd1234',
-    agent: 'sub-bot',
-    owner: 'lea',
-    mandate: 'Read the logs',
-    issued: at(0),
-    expires: '2999-01-01T00:00:00Z',
-    tools: ['kubectl'],
-    budget: 5,
-    problem: null,
-    revoked: null,
-    chain: [
-      { id: '11111111', agent: 'deploy-bot' },
-      { id: 'abcd1234', agent: 'sub-bot' },
-    ],
-    spent: 1.5,
-    autonomy: { level: 0, title: 'L0, reads only', detail: '' },
-  };
-  it('shows the owner, the chain, the budget and how to end it', () => {
-    const text = draw(<PassportCard passport={passport} />);
-    expect(text).toMatch(/Valid .*L0, reads only/);
-    expect(text).toContain('deploy-bot (11111111)');
-    expect(text).toContain('$1.50 of $5.00 spent, $3.50 left');
-    expect(text).toContain('Revoke');
-  });
-  it('does not offer to end one that ended', () => {
-    const revoked = { by: 'lea', time: at(0) };
-    expect(draw(<PassportCard passport={{ ...passport, problem: 'x', revoked }} />)).not.toMatch(
-      />Revoke</,
-    );
-  });
-});
-
-describe('policy', () => {
-  const data = {
-    active: null,
-    altered: null,
-    mode: 'observe',
-    environments: { production: ['*prod*'] },
-    defaults: { read: 'allow' },
-    rules: [],
-    approvals: { waitSeconds: 90, twoPeople: ['production'], delaySeconds: 0 },
-    file: null,
-    shims: [],
-    guardrails: [
-      { id: 'cost', label: 'Cost limit', state: 'off', builtIn: null, yours: 'No limit.' },
-    ],
-    ownRules: 0,
-    sharedRules: 0,
-    problem: null,
-    untrusted: [],
-    versions: [],
-  } as unknown as GovernorData;
-
-  it('says that observing holds nothing, and how to change it', () => {
-    const text = draw(<InForce data={data} />);
-    expect(text).toMatch(/Only observes .*Nothing is held today.*mode: enforce/);
-    expect(text).toContain('this policy decides about nothing yet');
-  });
-  it('says that a person decides only when somebody really does', () => {
-    const asks = { ...data, defaults: { destructive: 'approve' as const } };
-    expect(draw(<InForce data={asks} />)).toContain('Runs. Would ask a person');
-    // Enforced, but no tool goes through it: still nothing is held.
-    const alone = draw(<InForce data={{ ...asks, mode: 'enforce' }} />);
-    expect(alone).toContain('Nothing to block');
-    expect(alone).not.toContain('A person decides');
-    const real = draw(<InForce data={{ ...asks, mode: 'enforce', shims: ['kubectl'] }} />);
-    expect(real).toMatch(/Blocks .*A person decides/);
-  });
-  it('shows the way to a blocking policy until it blocks', () => {
-    const step = { id: 'a', title: 'Check the agents', why: 'Because.' };
-    const steps = [
-      { ...step, state: 'done' as const },
-      { ...step, id: 'b', title: 'Decide to enforce', state: 'next' as const },
-    ];
-    expect(draw(<Setup steps={steps} />)).toMatch(/1 of 2 done .*Done .*Next .*Decide to enforce/);
-    expect(draw(<Setup steps={[steps[0]!]} />)).toBe('');
-  });
-  it('warns when nobody wrote a rule, with what still protects', () => {
-    expect(draw(<Guardrails data={data} />)).toMatch(
-      /Nobody wrote a rule for this project\. .*built-in protections below still work.*Off .*Cost limit/,
-    );
-    expect(draw(<Guardrails data={{ ...data, ownRules: 1 }} />)).not.toContain('Nobody wrote');
-  });
-  it('shows what would change, or why it cannot be applied', () => {
-    expect(draw(<Impact result={{ valid: false, problem: 'line 3' }} />)).toMatch(
-      /Cannot be applied .*line 3/,
-    );
-    const impact = {
-      total: 2,
-      allowed: 1,
-      asked: 0,
-      refused: 1,
-      changed: [
-        {
-          time: at(0),
-          action: 'kubectl apply',
-          environment: 'production',
-          before: 'allow' as const,
-          after: 'deny' as const,
-          source: 'rule "x"',
-        },
-      ],
-    };
-    const result = {
-      valid: true as const,
-      mode: 'enforce' as const,
-      warnings: ['never matches'],
-      signedBy: null,
-      needsSignature: ['sam'],
-      days: 30,
-      impact,
-    };
-    const text = draw(<Impact result={result} />);
-    expect(text).toContain('only accepts a policy signed by sam');
-    expect(text).toContain('never matches');
-    expect(text).toMatch(/kubectl apply .*Goes through .*Refused/);
+    expect(viewer).not.toMatch(/Stop this session|Make a rule/);
   });
 });
 
@@ -404,6 +243,21 @@ describe('sessions', () => {
 });
 
 describe('settings', () => {
+  it('warns when nobody wrote a rule, with what still protects', () => {
+    const data: GuardrailsData = {
+      guardrails: [
+        { id: 'cost', label: 'Cost limit', state: 'off', builtIn: null, yours: 'No limit.' },
+      ],
+      ownRules: 0,
+      sharedRules: 0,
+      problem: null,
+      untrusted: [],
+    };
+    expect(draw(<Guardrails data={data} />)).toMatch(
+      /Nobody wrote a rule for this project\. .*built-in protections below still work.*Off .*Cost limit/,
+    );
+    expect(draw(<Guardrails data={{ ...data, ownRules: 1 }} />)).not.toContain('Nobody wrote');
+  });
   it('shows an address that was never tried as such', () => {
     const system = {
       alerts: [{ type: 'email', to: 'me@mail.example', events: ['blocked'], tested: null }],

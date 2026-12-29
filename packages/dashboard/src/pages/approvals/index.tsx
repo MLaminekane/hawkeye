@@ -4,13 +4,13 @@ import { api, type ClosedApproval } from '../../api';
 import { Icon, Sign } from '../../components/icons';
 import { Request } from '../../components/Request';
 import { Choice, Code, Empty, Facts, Failure, Head, Loading, Panel } from '../../components/ui';
-import { blast, count, moment, plain } from '../../protection';
+import { count, moment, plain } from '../../protection';
 import { useLoad } from '../../state';
 import { ending, sortRequests, type Order } from './order';
 
 export function ApprovalsPage() {
   const { data, error, reload } = useLoad(api.approvals);
-  const [order, setOrder] = useState<Order>('urgent');
+  const [order, setOrder] = useState<Order>('risk');
   const pending = useMemo(() => sortRequests(data?.pending ?? [], order), [data, order]);
   return (
     <>
@@ -33,7 +33,6 @@ export function ApprovalsPage() {
                   label="Order"
                   value={order}
                   options={[
-                    { value: 'urgent', label: 'Ends first' },
                     { value: 'risk', label: 'Highest risk' },
                     { value: 'new', label: 'Latest' },
                   ]}
@@ -54,10 +53,9 @@ export function ApprovalsPage() {
           <History list={data.closed} />
           <p className="text-xs leading-5 text-hawk-text2">
             {data.approvers.length > 0
-              ? `${count(data.approvers.length, 'person', 'people')} can answer for infrastructure: ${data.approvers.join(', ')}.`
+              ? `${count(data.approvers.length, 'person', 'people')} can say yes: ${data.approvers.join(', ')}.`
               : 'Anybody signed in as an operator can answer. Register people with hawkeye approvers add.'}{' '}
-            Answers can also be given in a terminal and on Slack. Teams and a phone application do
-            not exist yet.
+            Answers can also be given in a terminal.
           </p>
         </>
       )}
@@ -96,8 +94,7 @@ function History({ list }: { list: ClosedApproval[] }) {
               <Facts
                 rows={[
                   ['Asked', `${moment(item.created)}, by ${item.agent}`],
-                  ['It said', item.detail?.intent],
-                  ['Effect', blast(item.detail)?.line],
+                  ['Deletes', item.detail?.resources?.join(', ')],
                   ['Held because', plain(item.reason)],
                   ['Answered by', item.decidedBy ?? 'Nobody'],
                   ['Answer', item.answer],

@@ -1,7 +1,5 @@
 /** What the security page needs: state of the protection, decisions, approvals and stops. */
 
-import { approverNames } from '../governor/approvers.js';
-import { activePolicy } from '../governor/policy-store.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Storage } from '@mklamine/hawkeye-core';
@@ -11,6 +9,7 @@ import type {
   Decision,
   GuardStore,
 } from '@mklamine/hawkeye-core/protection';
+import { approverNames } from '../approvers.js';
 import { diagnose, findSessionId } from '../commands/control.js';
 import { loadGuardConfig } from '../guard.js';
 import { hookStates } from '../hook-config.js';
@@ -160,6 +159,14 @@ export class GuardApi {
     }
   }
 
+  /** Once people are registered, only they can say yes. Refusing is open to everybody. */
+  private notApprover(who: Identity): string | null {
+    const names = approverNames(this.store);
+    return names.length === 0 || names.includes(who.name)
+      ? null
+      : `${who.name} is not one of the approvers: ${names.join(', ')}`;
+  }
+
   /** Every change is written in the audit log with the name of the person. */
   post(path: string, body: Record<string, unknown>, who: Identity): Reply | null {
     const { store } = this;
@@ -169,14 +176,8 @@ export class GuardApi {
       if (typeof body.approve !== 'boolean') return bad('approve must be true or false');
       if (scope !== 'once' && scope !== 'session' && scope !== 'always')
         return bad('Unknown scope');
-      const { detail } = store.approval(approval[1]!) ?? {};
-      if (detail && body.approve) {
-        const names = approverNames(store, activePolicy(store).policy);
-        if (names.length > 0 && !names.includes(who.name))
-          return bad(`${who.name} is not one of the approvers: ${names.join(', ')}`, 403);
-        if (detail.confirm && body.confirm !== detail.confirm)
-          return bad(`Type ${detail.confirm} to allow this action`);
-      }
+      const problem = body.approve && this.notApprover(who);
+      if (problem) return bad(problem, 403);
       // Kept with the answer, so that the history says why.
       const note = typeof body.note === 'string' ? body.note.trim().slice(0, 300) : '';
       const done = store.decide(
@@ -194,9 +195,8 @@ export class GuardApi {
       return ok({ ok: true });
     }
     if (path === '/api/unfreeze') {
-      const names = approverNames(store, activePolicy(store).policy);
-      if (names.length > 0 && !names.includes(who.name))
-        return bad(`${who.name} is not one of the approvers: ${names.join(', ')}`, 403);
+      const problem = this.notApprover(who);
+      if (problem) return bad(problem, 403);
       return store.unfreeze(who.name) ? ok({ ok: true }) : bad('Nothing is frozen', 404);
     }
     if (path === '/api/stop') {

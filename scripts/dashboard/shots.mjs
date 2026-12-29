@@ -14,8 +14,7 @@ const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const folder = resolve(args[0] ?? 'shots');
 const pages = (
-  option('--pages') ??
-  '/,/approvals,/activity,/agents,/policy,/journal,/sessions,/session,/settings'
+  option('--pages') ?? '/,/approvals,/activity,/sessions,/session,/journal,/settings'
 ).split(',');
 mkdirSync(folder, { recursive: true });
 

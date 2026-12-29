@@ -169,7 +169,6 @@ export interface AuditEntry {
   score: number | null;
   reason: string | null;
   signals: Signal[];
-  /** Facts of a governed command: place, resources, preview, exit code. */
   detail: Record<string, unknown> | null;
   hash: string;
 }
@@ -184,26 +183,11 @@ export interface Approval {
   reason: string;
   score: number;
   created: string;
-  /** Only for commands held by the governor. */
-  detail?: {
-    effect: string;
-    environment: string;
-    facts: Record<string, string>;
-    resources: string[];
-    preview: string;
-    intent: string | null;
-    people: number;
-    onceOnly: boolean;
-    confirm: string | null;
-    /** Asked by the hook: a comparison of the paths, not a dry run. */
-    retry?: boolean;
-  } | null;
-  votes?: { by: string; at: string }[];
+  /** Only for a deletion that Hawkeye hesitates about. */
+  detail?: { resources: string[]; preview: string; onceOnly: boolean } | null;
 }
 
 export interface Waiting extends Approval {
-  /** Until then the command waits, and goes on by itself after a yes. */
-  waitsUntil: string | null;
   /** After that the request is forgotten, and the action stays refused. */
   closesAt: string;
 }
@@ -224,24 +208,14 @@ export interface ApprovalsData {
   approvers: string[];
 }
 
-export type Level = 'protected' | 'partial' | 'observing' | 'frozen' | 'degraded';
+export type Level = 'protected' | 'partial' | 'frozen' | 'degraded';
 
-/** `held`: blocked or asked about. `watched`: written down, never stopped. */
-export type Cover = 'held' | 'watched' | 'none';
+/** `held`: blocked or asked about. `none`: not even seen. */
+export type Cover = 'held' | 'none';
 
 export interface Coverage {
-  mode: string;
   covers: { id: string; label: string; state: Cover; detail: string }[];
   blind: string[];
-}
-
-export interface SetupStep {
-  id: string;
-  title: string;
-  why: string;
-  state: 'done' | 'next' | 'later';
-  command?: string;
-  page?: string;
 }
 
 export interface PostureItem {
@@ -286,109 +260,7 @@ export interface ActivityData {
   facets: { agents: string[]; tools: string[] };
 }
 
-export interface Autonomy {
-  level: 0 | 1 | 2 | null;
-  title: string;
-  detail: string;
-}
-
-export interface AgentRow {
-  name: string;
-  last: string;
-  allowed: number;
-  asked: number;
-  refused: number;
-  changes: number;
-  sessions: number;
-  autonomy: Autonomy;
-  limits: Record<string, unknown> | null;
-}
-
-export interface PassportRow {
-  id: string;
-  agent: string;
-  owner: string;
-  mandate: string;
-  model?: string;
-  issued: string;
-  expires: string;
-  tools?: string[];
-  environments?: string[];
-  effects?: string[];
-  budget?: number;
-  problem: string | null;
-  revoked: { by: string; time: string } | null;
-  /** From the one a person gave to this one. */
-  chain: { id: string; agent: string }[];
-  spent: number;
-  autonomy: Autonomy;
-}
-
-export interface AgentsData {
-  agents: AgentRow[];
-  passports: PassportRow[];
-  passportsProblem: string | null;
-  passportsRequired: boolean;
-  budget: {
-    perSession: number | null;
-    perHour: number | null;
-    tokens: number | null;
-    action: 'deny' | 'ask' | 'warn';
-    changesPerHour: number | null;
-  };
-  choices: { tools: string[]; environments: string[]; effects: string[] };
-  needsCode: boolean;
-}
-
-export interface NewPassport {
-  agent: string;
-  mandate: string;
-  tools: string[];
-  environments: string[];
-  effects: string[];
-  budget: number;
-  hours: number;
-  model?: string;
-  code?: string;
-}
-
-export type GovernorDecision = 'allow' | 'approve' | 'deny';
-
-export interface PolicyVersion {
-  number: number;
-  time: string;
-  by: string;
-  hash: string;
-  signedBy: string | null;
-  restores: number | null;
-}
-
-export interface GovernorData {
-  /** The way to a policy that blocks. The last step is never done by Hawkeye. */
-  setup: SetupStep[];
-  active: (PolicyVersion & { source: string }) | null;
-  altered: string | null;
-  mode: 'observe' | 'enforce';
-  environments: Record<string, string[]>;
-  defaults: Record<string, GovernorDecision | Record<string, GovernorDecision>>;
-  rules: {
-    name: string;
-    decision: GovernorDecision;
-    tools?: string[];
-    effects?: string[];
-    environments?: string[];
-    agents?: string[];
-    resources?: string[];
-    verbs?: string[];
-  }[];
-  approvals: { waitSeconds: number; twoPeople: string[]; delaySeconds: number };
-  limits: Record<string, Record<string, unknown>>;
-  changesPerHour: number | null;
-  passports: 'optional' | 'required';
-  file: { source: string; same: boolean } | null;
-  template: string;
-  signers: string[];
-  versions: (PolicyVersion & { mode: string })[];
+export interface GuardrailsData {
   guardrails: {
     id: string;
     label: string;
@@ -400,34 +272,7 @@ export interface GovernorData {
   sharedRules: number;
   problem: string | null;
   untrusted: string[];
-  shims: string[];
-  needsCode: boolean;
 }
-
-export type PolicyCheck =
-  | { valid: false; problem: string }
-  | {
-      valid: true;
-      mode: 'observe' | 'enforce';
-      warnings: string[];
-      signedBy: string | null;
-      needsSignature: string[] | null;
-      days: number;
-      impact: {
-        total: number;
-        allowed: number;
-        asked: number;
-        refused: number;
-        changed: {
-          time: string;
-          action: string;
-          environment: string;
-          before: GovernorDecision;
-          after: GovernorDecision;
-          source: string;
-        }[];
-      };
-    };
 
 export interface JournalCheck {
   ok: boolean;
@@ -616,20 +461,7 @@ export const api = {
   approvals: () => fetchJson<ApprovalsData>(`${API_BASE}/approvals`),
   activity: (filter: ActivityQuery) =>
     fetchJson<ActivityData>(`${API_BASE}/activity?${query(filter)}`),
-  agents: () => fetchJson<AgentsData>(`${API_BASE}/agents`),
-  issuePassport: (wanted: NewPassport) =>
-    postJson<{ token: string; id: string; expires: string }>(`${API_BASE}/passports`, wanted),
-  revokePassport: (id: string) =>
-    postJson<{ ended: number }>(`${API_BASE}/passports/${id}/revoke`, {}),
-  policy: () => fetchJson<GovernorData>(`${API_BASE}/policy`),
-  policyVersion: (number: number) =>
-    fetchJson<{ source: string }>(`${API_BASE}/policy/versions/${number}`),
-  checkPolicy: (source: string) =>
-    postJson<PolicyCheck>(`${API_BASE}/policy/check`, { source, days: 30 }),
-  applyPolicy: (source: string, base: number | null, code?: string) =>
-    postJson<{ version: number }>(`${API_BASE}/policy/apply`, { source, base, code }),
-  restorePolicy: (version: number, code?: string) =>
-    postJson<{ version: number }>(`${API_BASE}/policy/restore`, { version, code }),
+  guardrails: () => fetchJson<GuardrailsData>(`${API_BASE}/guardrails`),
   verifyJournal: () => fetchJson<JournalCheck>(`${API_BASE}/journal/verify`),
   exportJournal: (since?: string) =>
     fetchJson<{ text: string; entries: number; problem: string | null; key: string }>(
@@ -655,8 +487,8 @@ export const api = {
     id: string,
     approve: boolean,
     scope: 'once' | 'session' | 'always' = 'once',
-    more: { confirm?: string; note?: string } = {},
-  ) => postJson<{ ok: boolean }>(`${API_BASE}/approvals/${id}`, { approve, scope, ...more }),
+    note?: string,
+  ) => postJson<{ ok: boolean }>(`${API_BASE}/approvals/${id}`, { approve, scope, note }),
   freeze: (reason: string) => postJson<{ ok: boolean }>(`${API_BASE}/freeze`, { reason }),
   unfreeze: () => postJson<{ ok: boolean }>(`${API_BASE}/unfreeze`, {}),
   stop: (target: string, reason?: string) =>

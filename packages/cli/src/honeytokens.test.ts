@@ -39,4 +39,3 @@ describe('honeytokens', () => {
     store.close();
   });
 });
-

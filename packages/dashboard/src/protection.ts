@@ -7,7 +7,6 @@ import type { Tone } from './components/ui';
 export const LEVELS: Record<Level, { tone: Tone; label: string }> = {
   protected: { tone: 'good', label: 'Protected' },
   partial: { tone: 'warn', label: 'Partly protected' },
-  observing: { tone: 'warn', label: 'Observing' },
   frozen: { tone: 'warn', label: 'Frozen' },
   degraded: { tone: 'bad', label: 'Degraded' },
 };
@@ -21,56 +20,8 @@ export const POSTURE: Record<PostureItem['state'], { tone: Tone; label: string }
 
 export const COVER: Record<Cover, { tone: Tone; label: string }> = {
   held: { tone: 'good', label: 'Stops' },
-  watched: { tone: 'warn', label: 'Only observes' },
   none: { tone: 'neutral', label: 'Not covered' },
 };
-
-const text = (value: unknown): string => (typeof value === 'string' ? value : '');
-const list = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
-
-/** What a governed command would touch, said the same way in a request and in the journal. */
-export interface Blast {
-  effect: string;
-  environment: string;
-  place: string;
-  resources: string[];
-  /** One sentence: how much, and where. */
-  line: string;
-}
-
-const EFFECTS: Record<string, string> = {
-  read: 'Only reads',
-  write: 'Changes',
-  destructive: 'Destroys',
-  exposure: 'Opens access to',
-  unknown: 'Unknown effect on',
-};
-
-export function blast(detail: Record<string, unknown> | null | undefined): Blast | null {
-  const effect = text(detail?.effect);
-  if (!detail || !effect) return null;
-  const environment = text(detail.environment);
-  const facts = (detail.facts ?? {}) as Record<string, unknown>;
-  const resources = list(detail.resources);
-  const what =
-    resources.length === 0
-      ? effect === 'read'
-        ? ''
-        : ' something not named'
-      : resources.length === 1
-        ? ` ${resources[0]}`
-        : ` ${count(resources.length, 'resource')}`;
-  return {
-    effect,
-    environment,
-    place: Object.entries(facts)
-      .map(([name, value]) => `${name} ${String(value)}`)
-      .join(', '),
-    resources,
-    line: `${EFFECTS[effect] ?? effect}${what}${environment ? ` in ${environment}` : ''}`,
-  };
-}
 
 /** Same limits as the engine: from 0.50 a person decides, from 0.85 it is blocked. */
 export function risk(score: number | null): { tone: Tone; label: string } {
@@ -102,7 +53,6 @@ const OUTCOMES: Record<string, { tone: Tone; label: string }> = {
   policy: { tone: 'neutral', label: 'Settings' },
   access: { tone: 'neutral', label: 'Access' },
   mcp: { tone: 'warn', label: 'MCP tool' },
-  result: { tone: 'neutral', label: 'Result' },
   retention: { tone: 'neutral', label: 'Clean-up' },
   error: { tone: 'bad', label: 'Error' },
 };
@@ -111,18 +61,12 @@ export function outcome(entry: Pick<AuditEntry, 'kind' | 'decision'> & Partial<A
   tone: Tone;
   label: string;
 } {
-  const decided = entry.kind === 'decision';
-  // The policy only watched: this action went through, and would not have when it blocks.
-  if (decided && entry.decision === 'allow' && /^(approve|deny)$/.test(text(entry.detail?.would)))
-    return { tone: 'warn', label: 'Only observed' };
-  const key = decided ? (entry.decision ?? entry.kind) : entry.kind;
+  const key = entry.kind === 'decision' ? (entry.decision ?? entry.kind) : entry.kind;
   return OUTCOMES[key] ?? { tone: 'neutral', label: key || 'Event' };
 }
 
 /** The rule that decided, in words. */
-export function rule(entry: Pick<AuditEntry, 'detail' | 'signals' | 'score'>): string {
-  const source = text(entry.detail?.source);
-  if (source) return source;
+export function rule(entry: Pick<AuditEntry, 'signals'>): string {
   const main = [...entry.signals].sort((a, b) => b.score - a.score)[0];
   return main ? `${categoryName(main.category)}: ${main.title}` : '';
 }

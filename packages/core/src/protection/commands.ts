@@ -22,8 +22,6 @@ export interface CommandContext extends PathContext {
   trustedHosts: string[];
   /** Known malicious packages, `name` or `name@version`. */
   badPackages: ReadonlySet<string>;
-  /** Tools the governor decides on. */
-  governed?: ReadonlySet<string>;
   /** What the script of this command line deletes, when that is proved. */
   proof?: DeletionProof | null;
   /** The disk agrees with the proof: no link, no other name for the same place. */
@@ -246,9 +244,7 @@ class Analysis {
       this.files(command);
       this.destruction(command);
       this.git(command);
-      // The governor only sees programs started by their plain name.
-      if (command.program !== command.name || !this.ctx.governed?.has(command.name))
-        this.infrastructure(command);
+      this.infrastructure(command);
       this.insideContainer(command);
       this.network(command);
       this.interpreters(command);

@@ -60,7 +60,7 @@ it('shows the exact command, the sensitive path, the real target and the reason'
   const target = evaluation!.facts.namedDeletion!.deletes[0]!;
   expect(target).toMatch(/\/app\/build\/out$/);
   expect(asked.action).toBe(command);
-  expect(asked.detail).toMatchObject({ resources: [target], onceOnly: true, retry: true });
+  expect(asked.detail).toMatchObject({ resources: [target], onceOnly: true });
   for (const shown of [reason, asked.detail!.preview]) {
     expect(shown).toContain('/bin/sh');
     expect(shown).toContain(target);

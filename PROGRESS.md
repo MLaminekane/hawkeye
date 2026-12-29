@@ -28,4 +28,8 @@
 - [x] Tableau de bord refait : accueil, approbations, activité, agents, politique, journal, preuves ([docs/DASHBOARD.md](docs/DASHBOARD.md))
 - [ ] Vrai compte cloud, vrai Slack, pilotes : [docs/PLAN.md](docs/PLAN.md)
 
+## Le cœur seulement (29 décembre)
+
+- [x] Retirés, un commit par partie : grand menu du terminal, pages Compare, Applications et Intrusion tests, surveillance du Mac, sessions confinées, serveur d'équipe, gouverneur (shims, admission, passeports, Slack). Les cases cochées ci-dessus décrivent donc des parties qui n'existent plus. Pourquoi : [DECISIONS.md](DECISIONS.md), à partir de la règle 85.
+
 Limites connues : voir « Limits » dans le [README](README.md#limits).

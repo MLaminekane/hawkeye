@@ -8,17 +8,11 @@
 import chalk from 'chalk';
 import { Command } from 'commander';
 import { createLlmProvider } from '@mklamine/hawkeye-core';
-import {
-  redactDeep,
-  type AuditEntry,
-  type GovernedApproval,
-  type GuardStore,
-} from '@mklamine/hawkeye-core/protection';
+import { redactDeep, type AuditEntry, type GuardStore } from '@mklamine/hawkeye-core/protection';
 import { loadConfig } from '../config.js';
 import { findProject } from '../guard.js';
-import { printable, refuseInsideAgent } from './control.js';
-import { withGuardStore } from './governor.js';
-import { around, field } from './journal.js';
+import { printable, refuseInsideAgent, withGuardStore } from './control.js';
+import { around } from './journal.js';
 
 const LOCAL = ['ollama', 'lmstudio'];
 /** Written next to every text of a model, wherever a person reads it. */
@@ -42,33 +36,24 @@ const brief = (e: AuditEntry): object => ({
   ...(e.action ? { action: cut(e.action, 300) } : {}),
   ...(e.decision ? { decision: e.decision } : {}),
   ...(e.reason ? { reason: cut(e.reason, 300) } : {}),
-  ...(field(e, 'effect') ? { effect: field(e, 'effect') } : {}),
-  ...(field(e, 'environment') ? { environment: field(e, 'environment') } : {}),
-  ...(field(e, 'exit') ? { exit: field(e, 'exit') } : {}),
 });
 
 export function readCase(store: GuardStore, id: string): Case {
   const request = store.approval(id);
   if (request) {
-    const detail: Partial<GovernedApproval> = request.detail ?? {};
     return {
       facts: [
         `Request    ${request.id}, ${request.status}`,
         `Command    ${request.action}`,
         `Agent      ${request.agent}`,
-        ...(detail.effect ? [`Effect     ${detail.effect} in ${detail.environment}`] : []),
         `Why asked  ${request.reason}`,
       ],
       data: {
         command: request.action,
         agent: request.agent,
         reason: request.reason,
-        effect: detail.effect,
-        environment: detail.environment,
-        place: detail.facts,
-        resources: detail.resources?.slice(0, 30),
-        preview: detail.preview,
-        intentDeclaredByTheAgent: detail.intent,
+        reallyDeletes: request.detail?.resources.slice(0, 30),
+        comparison: request.detail?.preview,
       },
       pending: request.status === 'pending',
     };
@@ -92,7 +77,7 @@ export function prompt({ data, pending }: Case, postMortem: boolean, language: s
   const task = postMortem
     ? `Write a draft of a blameless post-mortem in Markdown: summary, timeline with event numbers, impact, probable cause, what worked, what to change. Write "unknown" where the data does not say.`
     : pending
-      ? `Explain in at most 150 words, for the person who must answer: what the command does, what would be lost, whether it can be undone, and up to three things to check first. Point out any difference between the declared intent and the command.`
+      ? `Explain in at most 150 words, for the person who must answer: what the command does, what would be lost, whether it can be undone, and up to three things to check first.`
       : `Explain in at most 150 words what happened, why Hawkeye answered this way, and what a person should check now.`;
   return `You explain records of a security tool to an engineer. You decide nothing and your text is not read by any program.
 

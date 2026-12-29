@@ -18,6 +18,7 @@ import {
   GuardStore,
   hawkeyeHome,
   isCriticalTool,
+  onlyReads,
   scanForInjection,
   settingsHash,
   signal,
@@ -386,7 +387,6 @@ export class Guard {
         ...this.overBudget(state),
       },
       extra: secretsInPush(request, project),
-      governed: await this.governed(state),
     };
     let first = evaluate(request, context);
     const claim = first.facts.namedDeletion;
@@ -444,25 +444,12 @@ export class Guard {
     }
 
     const frozen = store.frozen();
-    if (frozen && (await this.changes(request))) {
+    if (frozen && this.changes(request)) {
       const reason = `Every change is frozen by ${frozen.by}: ${frozen.reason}. Reading files and the web still works, and so do a few commands known to only read, such as ls, cat, grep and git status. Anything else is refused, even when it would only read. Only a person can resume, with \`hawkeye unfreeze\`.`;
       store.append({ ...entry, decision: 'deny', score: 1, reason });
       return {
         decision: 'deny',
         reason: `Hawkeye: ${reason}`,
-        evaluation: null,
-        approvalId: null,
-        stopped: false,
-      };
-    }
-
-    const ended = await this.passportProblem(request);
-    if (ended) {
-      store.append({ ...entry, decision: 'deny', score: 1, reason: ended });
-      this.alert('blocked', { ...entry, decision: 'deny', reason: ended });
-      return {
-        decision: 'deny',
-        reason: `Hawkeye: ${ended}. Tell the user.`,
         evaluation: null,
         approvalId: null,
         stopped: false,
@@ -529,6 +516,7 @@ export class Guard {
         score: evaluation.score,
         reason: note + reason,
         signals: evaluation.signals,
+        ...(approvalId ? { detail: { approval: approvalId } } : {}),
       });
     }
     if (decision === 'deny') {
@@ -555,29 +543,6 @@ export class Guard {
     };
   }
 
-  /** Reading stays possible: an agent has to be able to say why it stops. */
-  private async passportProblem(request: GuardRequest): Promise<string | null> {
-    const mcp = request.tool.startsWith('mcp__');
-    if (!mcp && !isCriticalTool(request.tool)) return null;
-    if (!process.env.HAWKEYE_PASSPORT && !this.store.session(request.session).passport) return null;
-    const [{ sessionPassport }, { globMatch }] = await Promise.all([
-      import('./governor/passports.js'),
-      import('@mklamine/hawkeye-core/governor'),
-    ]);
-    let holder;
-    try {
-      holder = sessionPassport(this.store, request.session);
-    } catch (error) {
-      return `the passport of this agent is refused: ${message(error)}`;
-    }
-    if (!holder) return null;
-    if (holder.problem) return holder.problem;
-    const { tools, id } = holder.passport;
-    return mcp && tools && !tools.some((t) => globMatch(request.tool, t))
-      ? `the passport ${id} does not include ${request.tool}`
-      : null;
-  }
-
   private bait(content: string): string | null {
     const tokens = honeytokens(this.store);
     return tokens.length > 0 ? touchesHoneytoken(tokens, content) : null;
@@ -590,25 +555,10 @@ export class Guard {
   }
 
   /** Anything that is not known to only read counts as a change. */
-  private async changes(request: GuardRequest): Promise<boolean> {
+  private changes(request: GuardRequest): boolean {
     if (!isCriticalTool(request.tool)) return false;
     if (request.tool !== 'Bash') return true;
-    const { onlyReads } = await import('@mklamine/hawkeye-core/governor');
     return !onlyReads(text(request.input.command), { cwd: request.cwd, home: homedir() });
-  }
-
-  /**
-   * Tools the governor decides on for this session, so that a person is not asked twice. Only when
-   * a shim already ran in its shell, and only while the governor really blocks.
-   */
-  private async governed(state: SessionState): Promise<Set<string>> {
-    if (!state.shimAt || Date.now() - state.shimAt > 12 * 60 * MINUTE) return new Set();
-    const [{ activePolicy }, { installedShims }] = await Promise.all([
-      import('./governor/policy-store.js'),
-      import('./governor/shims.js'),
-    ]);
-    const { policy, altered } = activePolicy(this.store);
-    return new Set(altered || policy.mode !== 'enforce' ? [] : installedShims(this.store.home));
   }
 
   private askedKey(tool: string, input: Record<string, unknown>): string {
@@ -697,14 +647,6 @@ export class Guard {
     if (Object.keys(change).length > 0)
       this.store.updateSession(request.session, (current) => ({ ...current, ...change }));
     return { injection };
-  }
-
-  /** Counts the cost for the passport of the session too, and for those it comes from. */
-  async chargePassport(session: string, cost: number): Promise<void> {
-    const { passport } = this.store.session(session);
-    if (cost <= 0 || !passport) return;
-    const { chargePassport } = await import('./governor/passports.js');
-    chargePassport(this.store, passport, cost);
   }
 
   /** The person let the agent go on past a budget step: ask again at the next one only. */

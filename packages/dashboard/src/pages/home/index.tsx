@@ -42,8 +42,6 @@ export function HomePage() {
         {home.approvals.length === 0 ? (
           <p className="px-5 py-3 text-sm text-hawk-text2">
             Nothing to approve. What the hooks refuse until a person agrees appears here.
-            {home.coverage.covers.some((c) => c.id === 'infrastructure' && c.state !== 'held') &&
-              ' Infrastructure commands never wait today.'}
           </p>
         ) : (
           home.approvals
@@ -62,7 +60,7 @@ export function HomePage() {
             {home.decisions.length === 0 ? (
               <Empty title="No decision yet">
                 Plain actions without any risk are kept with their session. Here come those that
-                were blocked, asked about, or run on your infrastructure.
+                were blocked or asked about.
               </Empty>
             ) : (
               home.decisions.map((entry) => <Entry key={entry.seq} entry={entry} />)
@@ -114,10 +112,7 @@ export function State({ home }: { home: HomeData }) {
 /** What is held today and what is not: installed and holding are two different things. */
 export function Covered({ coverage }: { coverage: Coverage }) {
   return (
-    <Panel title="What is covered now" aside={<More to="/policy">Path to blocking</More>}>
-      <p className="border-b border-hawk-border-subtle px-5 py-3 text-sm text-hawk-text">
-        {coverage.mode}
-      </p>
+    <Panel title="What is covered now">
       <ul>
         {coverage.covers.map(({ id, label, state, detail }) => (
           <li key={id} className="row flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-3">

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AuditEntry, SessionData, SettingsData } from './api';
 import { duration, filterSessions } from './pages/sessions/list';
 import { clean, fromLines, newRule, problems } from './pages/settings/rules';
-import { ago, blast, count, left, outcome, risk, rule, toolName } from './protection';
+import { ago, count, left, outcome, risk, rule, toolName } from './protection';
 
 describe('words', () => {
   it('names outcomes, also unknown ones', () => {
@@ -14,30 +14,11 @@ describe('words', () => {
     expect(outcome({ kind: 'new_kind', decision: null }).label).toBe('new_kind');
   });
 
-  it('does not call an action allowed when the policy only watched', () => {
-    const seen = { kind: 'decision', decision: 'allow' as const, detail: { would: 'deny' } };
-    expect(outcome(seen)).toEqual({ tone: 'warn', label: 'Only observed' });
-    expect(outcome({ ...seen, detail: { would: 'allow' } }).label).toBe('Allowed');
-  });
-
   it('gives a risk its limits, and never calls an unknown one low', () => {
     expect(risk(null)).toEqual({ tone: 'neutral', label: 'Risk not measured' });
     expect(risk(0).label).toBe('No risk found');
     expect(risk(0.5).tone).toBe('warn');
     expect(risk(0.85).tone).toBe('bad');
-  });
-
-  it('says how much would be touched, and where', () => {
-    expect(blast(null)).toBeNull();
-    expect(
-      blast({ effect: 'destructive', environment: 'production', resources: ['ns/a'] }),
-    ).toMatchObject({ line: 'Destroys ns/a in production' });
-    expect(blast({ effect: 'write', resources: ['a', 'b'] })!.line).toBe('Changes 2 resources');
-    expect(blast({ effect: 'write', resources: [] })!.line).toBe('Changes something not named');
-    expect(blast({ effect: 'read', facts: { context: 'prod' } })).toMatchObject({
-      line: 'Only reads',
-      place: 'context prod',
-    });
   });
 
   it('counts the time left, and says when it is over', () => {
@@ -51,7 +32,6 @@ describe('words', () => {
   it('names the rule that decided', () => {
     const entry = (change: object) =>
       ({ detail: null, signals: [], score: null, ...change }) as unknown as AuditEntry;
-    expect(rule(entry({ detail: { source: 'rule "no db"' } }))).toBe('rule "no db"');
     const signals = [
       { score: 0.2, category: 'scope', title: 'Outside' },
       { score: 0.9, category: 'secrets', title: 'Reads a key' },

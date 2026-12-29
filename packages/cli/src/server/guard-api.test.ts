@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { GuardStore } from '@mklamine/hawkeye-core/protection';
-import { addApprover } from '../governor/approvers.js';
+import { addApprover } from '../approvers.js';
 import { GuardApi } from './guard-api.js';
 
 let home: string;
@@ -27,33 +27,23 @@ const request = (): string =>
     project: home,
     session: 's',
     agent: 'a',
-    tool: 'kubectl',
-    action: 'kubectl delete ns web',
+    tool: 'Bash',
+    action: 'git push --force',
     reason: 'r',
     score: 1,
-    detail: {
-      effect: 'destructive',
-      environment: 'production',
-      facts: {},
-      resources: [],
-      preview: '',
-      intent: null,
-      people: 1,
-      onceOnly: true,
-      confirm: 'web',
-    },
   });
 
-it('asks for the name of the target before a dangerous approval', () => {
+it('accepts an answer once', () => {
   const path = `/api/approvals/${request()}`;
-  expect(api.post(path, { approve: true }, lea)).toMatchObject({ status: 400 });
-  expect(api.post(path, { approve: true, confirm: 'web' }, lea)).toMatchObject({ status: 200 });
+  expect(api.post(path, { approve: 'yes' }, lea)).toMatchObject({ status: 400 });
+  expect(api.post(path, { approve: true }, lea)).toMatchObject({ status: 200 });
+  expect(api.post(path, { approve: true }, lea)).toMatchObject({ status: 404 });
 });
 
 it('only counts registered approvers, once there are some', () => {
   addApprover(store, 'omar', 'omar-code', 'omar');
   const path = `/api/approvals/${request()}`;
-  expect(api.post(path, { approve: true, confirm: 'web' }, lea)).toMatchObject({ status: 403 });
+  expect(api.post(path, { approve: true }, lea)).toMatchObject({ status: 403 });
   store.freeze('x', 'lea');
   expect(api.post('/api/unfreeze', {}, lea)).toMatchObject({ status: 403 });
   // Refusing is always possible.

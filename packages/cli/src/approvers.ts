@@ -1,14 +1,14 @@
 /**
- * People who can answer the governor, each with a personal code.
+ * People who can say yes to an agent, each with a personal code.
  *
  * Every program of this account can call `hawkeye approve`. The code is what an agent does not
  * have. It is typed in the terminal, never given as an argument, and stored as a scrypt hash.
  */
 
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import type { GovernorPolicy } from '@mklamine/hawkeye-core/governor';
 import type { GuardStore } from '@mklamine/hawkeye-core/protection';
 
+// The name of an older version: the codes already given stay valid.
 const KEY = 'governor:approvers';
 const FAILURES = 'governor:failures:';
 const MAX_FAILURES = 5;
@@ -26,15 +26,7 @@ export function approvers(store: GuardStore): Approver[] {
   return JSON.parse(store.unseal(KEY) ?? '[]') as Approver[];
 }
 
-/** Everybody who can be told apart, here or on Slack. */
-export function approverNames(store: GuardStore, policy: GovernorPolicy): string[] {
-  return [
-    ...new Set([
-      ...approvers(store).map((a) => a.name),
-      ...Object.values(policy.slack?.approvers ?? {}),
-    ]),
-  ];
-}
+export const approverNames = (store: GuardStore): string[] => approvers(store).map((a) => a.name);
 
 export function addApprover(store: GuardStore, name: string, code: string, by: string): void {
   if (!/^[\w.@-]{1,40}$/.test(name))
@@ -45,7 +37,7 @@ export function addApprover(store: GuardStore, name: string, code: string, by: s
   const salt = randomBytes(16).toString('hex');
   list.push({ name, salt, hash: derive(code, salt).toString('hex') });
   store.seal(KEY, JSON.stringify(list));
-  store.append({ kind: 'access', actor: by, tool: 'governor', reason: `Approver ${name} added` });
+  store.append({ kind: 'access', actor: by, reason: `Approver ${name} added` });
 }
 
 export function removeApprover(store: GuardStore, name: string, by: string): boolean {
@@ -53,7 +45,7 @@ export function removeApprover(store: GuardStore, name: string, by: string): boo
   const next = list.filter((a) => a.name !== name);
   if (next.length === list.length) return false;
   store.seal(KEY, JSON.stringify(next));
-  store.append({ kind: 'access', actor: by, tool: 'governor', reason: `Approver ${name} removed` });
+  store.append({ kind: 'access', actor: by, reason: `Approver ${name} removed` });
   return true;
 }
 
@@ -72,6 +64,6 @@ export function checkCode(store: GuardStore, name: string, code: string): void {
     return;
   }
   store.set(key, JSON.stringify([recent + 1, Date.now()]));
-  store.append({ kind: 'access', actor: name, tool: 'governor', reason: 'Wrong approval code' });
+  store.append({ kind: 'access', actor: name, reason: 'Wrong approval code' });
   throw new Error('Wrong name or code');
 }

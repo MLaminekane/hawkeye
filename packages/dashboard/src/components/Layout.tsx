@@ -13,24 +13,13 @@ interface Page {
   icon: IconName;
 }
 
-/** First what decides, then what checks, then what only looks back. */
-const MENU: { title: string; pages: Page[] }[] = [
-  {
-    title: 'Control',
-    pages: [
-      { to: '/', label: 'Home', icon: 'home' },
-      { to: '/approvals', label: 'Approvals', icon: 'approvals' },
-      { to: '/activity', label: 'Activity', icon: 'activity' },
-      { to: '/agents', label: 'Agents', icon: 'agents' },
-      { to: '/policy', label: 'Policy', icon: 'policy' },
-      { to: '/journal', label: 'Journal', icon: 'journal' },
-    ],
-  },
-  {
-    title: 'Analysis',
-    pages: [{ to: '/sessions', label: 'Sessions', icon: 'sessions' }],
-  },
-  { title: 'Setup', pages: [{ to: '/settings', label: 'Settings', icon: 'settings' }] },
+const PAGES: Page[] = [
+  { to: '/', label: 'Home', icon: 'home' },
+  { to: '/approvals', label: 'Approvals', icon: 'approvals' },
+  { to: '/activity', label: 'Activity', icon: 'activity' },
+  { to: '/sessions', label: 'Sessions', icon: 'sessions' },
+  { to: '/journal', label: 'Journal', icon: 'journal' },
+  { to: '/settings', label: 'Settings', icon: 'settings' },
 ];
 
 function ThemeButton() {
@@ -119,14 +108,9 @@ function PageLink({ page: { to, label, icon }, onClick }: { page: Page; onClick?
 }
 
 const Menu = ({ onClick }: { onClick?: () => void }) => (
-  <div className="space-y-5">
-    {MENU.map(({ title, pages }) => (
-      <div key={title}>
-        <p className="px-2.5 pb-1 text-xs font-semibold text-hawk-text3">{title}</p>
-        {pages.map((page) => (
-          <PageLink key={page.to} page={page} onClick={onClick} />
-        ))}
-      </div>
+  <div>
+    {PAGES.map((page) => (
+      <PageLink key={page.to} page={page} onClick={onClick} />
     ))}
   </div>
 );
@@ -136,7 +120,7 @@ function Tabs() {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   const { me } = useProtection();
-  const first = MENU[0]!.pages.slice(0, 4);
+  const first = PAGES.slice(0, 4);
   const inMore = !first.some(({ to }) => to === pathname);
   useEffect(() => {
     if (!open) return;

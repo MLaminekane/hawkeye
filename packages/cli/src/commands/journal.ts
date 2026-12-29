@@ -12,12 +12,10 @@ import {
   writeJournal,
   writeReport,
   type PeriodSummary,
-} from '@mklamine/hawkeye-core/governor';
+} from '@mklamine/hawkeye-core/journal';
 import type { AuditEntry, GuardStore } from '@mklamine/hawkeye-core/protection';
-import { machineKey } from '../governor/machine-key.js';
-import { activePolicy } from '../governor/policy-store.js';
-import { printable } from './control.js';
-import { withGuardStore } from './governor.js';
+import { machineKey } from '../machine-key.js';
+import { printable, withGuardStore } from './control.js';
 
 interface Filter {
   since?: string;
@@ -73,7 +71,6 @@ export function periodReport(
     now,
     before: summarize(select(store, { since: earlier.toISOString(), until: period.from })),
     problem: store.verify().problem,
-    enforced: activePolicy(store).policy.mode === 'enforce',
   });
   return { text, now, ...period };
 }
@@ -99,13 +96,12 @@ export function signedJournal(
   };
 }
 
-type Detail = Record<string, unknown>;
-export const field = (entry: AuditEntry, name: string): string => {
-  const value = (entry.detail as Detail | null)?.[name];
-  return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+const request = (entry: AuditEntry): string => {
+  const id = entry.detail?.approval;
+  return typeof id === 'string' ? id : '';
 };
 
-/** An event and what is linked to it: same run, same approval, or same session at that time. */
+/** An event and what is linked to it: same request, or same session at that time. */
 export function around(
   store: GuardStore,
   event: string,
@@ -113,16 +109,14 @@ export function around(
 ): { found: AuditEntry; related: AuditEntry[] } {
   const all = select(store, {});
   const found = all.find(
-    (e) => String(e.seq) === event.replace(/^#/, '') || field(e, 'approval') === event,
+    (e) => String(e.seq) === event.replace(/^#/, '') || (event !== '' && request(e) === event),
   );
   if (!found) throw new Error(`No event ${event}`);
   const at = Date.parse(found.time);
-  const run = field(found, 'run');
-  const approval = field(found, 'approval');
+  const approval = request(found);
   const related = all.filter(
     (e) =>
-      (run !== '' && field(e, 'run') === run) ||
-      (approval !== '' && field(e, 'approval') === approval) ||
+      (approval !== '' && request(e) === approval) ||
       (Math.abs(Date.parse(e.time) - at) <= minutes * 60_000 &&
         (e.session === found.session || /^(stop|resume|policy|access)$/.test(e.kind))),
   );
@@ -135,17 +129,11 @@ function describe(entry: AuditEntry): string {
       ? { allow: chalk.green('ran'), ask: chalk.yellow('asked'), deny: chalk.red('refused') }[
           entry.decision ?? 'deny'
         ]
-      : entry.kind === 'result'
-        ? field(entry, 'exit') === '0'
-          ? chalk.green('done')
-          : chalk.red(`exit ${field(entry, 'exit')}`)
-        : chalk.cyan(entry.kind);
-  const place = [field(entry, 'effect'), field(entry, 'environment')].filter(Boolean).join(' in ');
+      : chalk.cyan(entry.kind);
   const head = `  ${chalk.dim(entry.time.slice(0, 19).replace('T', ' '))}  #${entry.seq}  ${label}  ${printable(entry.actor)}`;
   const lines = [
     entry.action ? `      ${printable(entry.action).slice(0, 200)}` : '',
     entry.reason ? chalk.dim(`      ${printable(entry.reason).slice(0, 300)}`) : '',
-    place ? chalk.dim(`      ${place}`) : '',
   ];
   return [head, ...lines.filter(Boolean)].join('\n');
 }
@@ -179,15 +167,6 @@ export const journalCommand = new Command('journal')
           console.log(
             `  Around #${found.seq}, ${minutes} minutes, session ${printable(found.session) || 'none'}`,
           );
-          const detail = found.detail as Detail | null;
-          if (detail?.facts)
-            console.log(
-              chalk.dim(
-                `  Place: ${Object.entries(detail.facts as Record<string, string>)
-                  .map(([name, value]) => `${name} ${printable(value)}`)
-                  .join(', ')}`,
-              ),
-            );
           console.log(
             related
               .map((e) =>
@@ -195,11 +174,6 @@ export const journalCommand = new Command('journal')
               )
               .join('\n'),
           );
-          const preview = field(found, 'preview');
-          if (preview)
-            console.log(
-              `\n  What was shown before the decision:\n${preview.replace(/^/gm, '    ')}`,
-            );
           const check = store.verify();
           console.log(
             check.ok

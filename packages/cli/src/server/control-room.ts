@@ -3,17 +3,10 @@
  * does not, and one next step. No input or output here, so that every sentence can be tested.
  */
 
-import {
-  EFFECTS,
-  govern,
-  type Effect,
-  type GovernorPolicy,
-  type Passport,
-} from '@mklamine/hawkeye-core/governor';
 import type { StopOrder } from '@mklamine/hawkeye-core/protection';
 
-/** `partial`: something protects, and a whole part of what agents can do is not covered. */
-export type Level = 'protected' | 'partial' | 'observing' | 'frozen' | 'degraded';
+/** `partial`: an agent of this machine is checked, and another one is not. */
+export type Level = 'protected' | 'partial' | 'frozen' | 'degraded';
 
 export interface RoomState {
   level: Level;
@@ -62,27 +55,12 @@ export interface RoomFacts {
   }[];
   /** Agents used on this machine, with or without a hook. */
   agentsHere: string[];
-  /** Tools with a shim, and whether the real tool is on this machine. */
-  shims: { tool: string; found: boolean }[];
-  policy: {
-    mode: 'observe' | 'enforce';
-    version: number | null;
-    by: string | null;
-    time: string | null;
-    signedBy: string | null;
-    altered: string | null;
-    twoPeople: string[];
-  };
   approvers: string[];
   pending: number;
-  /** Changes a cluster asked about during the last seven days. */
-  admission: { count: number; last: string | null };
   monitor: boolean;
   alerts: number;
   outboxFailing: number;
   honeytokens: number;
-  /** Commands let through during the last seven days that the policy would have held. */
-  wouldHold: number;
   /** Last time a person lifted a freeze or a stop. */
   resumed: string | null;
 }
@@ -91,18 +69,20 @@ const AGENTS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' }
 export const agentName = (target: string): string => AGENTS[target] ?? target;
 const plural = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
 const list = (values: string[]): string => values.join(', ');
-const latest = (...times: (string | null)[]): string | null =>
-  times
-    .filter((t) => t !== null)
-    .sort()
-    .at(-1) ?? null;
 
 const guarded = (facts: RoomFacts): string[] => [
   ...new Set(facts.hooks.filter((h) => h.guards && !h.problem).map((h) => agentName(h.target))),
 ];
+/** Agents of this machine without a working hook. */
+const unguarded = (facts: RoomFacts): string[] => {
+  const agents = guarded(facts);
+  return [
+    ...new Set([...facts.hooks.map((h) => h.target), ...facts.agentsHere].map(agentName)),
+  ].filter((name) => !agents.includes(name));
+};
 
 export function roomState(facts: RoomFacts): RoomState {
-  const { policy, audit, stopped, frozen } = facts;
+  const { audit, stopped, frozen } = facts;
   if (!audit.ok)
     return {
       level: 'degraded',
@@ -124,13 +104,6 @@ export function roomState(facts: RoomFacts): RoomState {
       reason: `${frozen.by}: ${frozen.reason}. Agents can still read files and the web, and run a few read-only commands.`,
       since: frozen.time,
     };
-  if (policy.altered)
-    return {
-      level: 'degraded',
-      title: 'The policy was changed behind your back',
-      reason: `${policy.altered}. Strict defaults apply until a person applies a policy again.`,
-      since: null,
-    };
   const agents = guarded(facts);
   if (agents.length === 0) {
     const problem = facts.hooks.find((h) => h.problem)?.problem;
@@ -148,67 +121,39 @@ export function roomState(facts: RoomFacts): RoomState {
       reason: `${facts.settingsProblem}. Only the built-in protections apply.`,
       since: null,
     };
-  const since = latest(policy.time, facts.resumed);
-  if (facts.shims.length > 0 && policy.mode === 'observe')
-    return {
-      level: 'observing',
-      title: 'Infrastructure commands are only observed',
-      reason: `${list(agents)}: dangerous actions are blocked by the hooks. ${list(facts.shims.map((s) => s.tool))}: recorded, never blocked.`,
-      since,
-    };
-  if (facts.shims.length === 0)
+  const others = unguarded(facts);
+  if (others.length > 0)
     return {
       level: 'partial',
-      title: `Only the hooks protect: ${list(agents)}`,
-      reason:
-        'They block dangerous actions in this project. Infrastructure tools are not governed: kubectl, terraform, aws and the others run without preview or approval, whatever the policy says.',
-      since,
+      title: `Only some agents are checked: ${list(agents)}`,
+      reason: `${list(others)} acts without asking Hawkeye.`,
+      since: facts.resumed,
     };
   return {
     level: 'protected',
     title: `Protected: ${list(agents)}`,
     reason: 'Dangerous actions are blocked or wait for a person. See below what is not covered.',
-    since,
+    since: facts.resumed,
   };
 }
 
-/** `held`: blocked or asked about. `watched`: written down, never stopped. `none`: not even seen. */
-export type Cover = 'held' | 'watched' | 'none';
+/** `held`: blocked or asked about. `none`: not even seen. */
+export type Cover = 'held' | 'none';
 
 export interface Coverage {
-  /** What the policy does today, in one sentence. */
-  mode: string;
   covers: { id: string; label: string; state: Cover; detail: string }[];
   /** What Hawkeye does not see or cannot stop on this machine, as it is set up now. */
   blind: string[];
 }
 
-/** What is really held today. An option that is installed but only watches does not count as held. */
+/** What is really held today. */
 export function coverage(facts: RoomFacts): Coverage {
-  const { policy, shims, admission } = facts;
   const agents = guarded(facts);
-  const enforced = policy.mode === 'enforce' && !policy.altered;
-  const governed = shims.filter((s) => s.found).map((s) => s.tool);
-  const others = [
-    ...new Set(
-      [...facts.hooks.map((h) => h.target), ...facts.agentsHere]
-        .map(agentName)
-        .filter((name) => !agents.includes(name)),
-    ),
-  ];
+  const others = unguarded(facts);
   const open = facts.hooks.filter((h) => h.guards && !h.problem && !h.failsClosed);
   const everywhere = guarded({ ...facts, hooks: facts.hooks.filter((h) => h.everywhere) });
   const onlyHere = agents.filter((name) => !everywhere.includes(name));
-  const infrastructure: Cover = governed.length === 0 ? 'none' : enforced ? 'held' : 'watched';
   return {
-    mode:
-      shims.length === 0
-        ? 'The policy decides about nothing: no infrastructure tool goes through Hawkeye.'
-        : enforced
-          ? 'The policy is enforced: it asks and refuses for real.'
-          : policy.altered
-            ? 'The stored policy was changed: strict defaults apply.'
-            : 'The policy only observes: it writes what it would have held, and holds nothing.',
     covers: [
       {
         id: 'actions',
@@ -220,32 +165,10 @@ export function coverage(facts: RoomFacts): Coverage {
             : 'No agent asks Hawkeye before it acts in this project.',
       },
       {
-        id: 'infrastructure',
-        label: 'Infrastructure commands',
-        state: policy.altered && governed.length > 0 ? 'held' : infrastructure,
-        detail:
-          governed.length === 0
-            ? shims.length === 0
-              ? 'No tool is governed.'
-              : 'The governed tools are not on this machine.'
-            : enforced || policy.altered
-              ? `${list(governed)}: shown, asked about or refused before they run.`
-              : `${list(governed)}: written down, never stopped. ${plural(facts.wouldHold, 'command')} in 7 days would have been held.`,
-      },
-      {
         id: 'programs',
         label: 'Programs started by an agent',
         state: 'none',
         detail: 'Nothing limits a program once it runs. Use the sandbox of the agent as well.',
-      },
-      {
-        id: 'cluster',
-        label: 'Changes sent to a cluster',
-        state: admission.count > 0 ? (enforced ? 'held' : 'watched') : 'none',
-        detail:
-          admission.count > 0
-            ? `${plural(admission.count, 'change')} checked by admission control in 7 days.`
-            : 'No cluster asked in 7 days.',
       },
     ],
     blind: [
@@ -263,90 +186,14 @@ export function coverage(facts: RoomFacts): Coverage {
       ...(facts.failMode === 'open'
         ? ['failMode is open: when Hawkeye cannot answer, the action runs.']
         : []),
-      ...(shims.length > 0
-        ? [
-            'A tool called by its full path, or its API called directly, does not meet the governor.',
-          ]
-        : []),
       'What you type yourself, and agents that are not listed here, are not checked by the hooks.',
       'An attack that looks like ordinary work can pass.',
     ],
   };
 }
 
-export interface SetupStep {
-  id: string;
-  title: string;
-  why: string;
-  state: 'done' | 'next' | 'later';
-  command?: string;
-  page?: string;
-}
-
-/**
- * From nothing to a policy that blocks, in the order that surprises nobody: watch first, look at
- * what it would have held, know who answers, then enforce. The last step is always a person's.
- */
-export function setup(facts: RoomFacts): SetupStep[] {
-  const { policy, shims, approvers, wouldHold } = facts;
-  const enforced = policy.mode === 'enforce' && !policy.altered;
-  const applied = policy.version !== null && !policy.altered;
-  const steps: (Omit<SetupStep, 'state'> & { done: boolean })[] = [
-    {
-      id: 'hooks',
-      title: 'Check the agents',
-      why: 'Each action of an agent is checked before it runs.',
-      done: guarded(facts).length > 0,
-      command: 'hawkeye hooks install',
-    },
-    {
-      id: 'shims',
-      title: 'Put Hawkeye in front of the infrastructure tools',
-      why: 'kubectl, terraform, aws and the others then go through Hawkeye. It starts by observing: nothing is blocked.',
-      done: shims.length > 0,
-      command: 'hawkeye governor shims install',
-    },
-    {
-      id: 'policy',
-      title: 'Name your environments in a first policy',
-      why: 'Production is then recognised. Keep mode: observe.',
-      done: applied,
-      page: '/policy',
-    },
-    {
-      id: 'approvers',
-      title: 'Give a code to each person who approves',
-      why: 'Without a code, an answer proves an account, not a person.',
-      done: approvers.length > 0,
-      command: 'hawkeye approvers add <name>',
-    },
-    {
-      id: 'simulate',
-      title: 'Look at what it would have held',
-      why:
-        wouldHold > 0
-          ? `${plural(wouldHold, 'command')} in 7 days. In the editor, “Check and simulate” replays the journal against your text.`
-          : 'Nothing in 7 days. That can mean a quiet week, or a policy that sees nothing: let the agents work first.',
-      done: enforced,
-      page: '/activity?show=all&decision=allow',
-    },
-    {
-      id: 'enforce',
-      title: 'Decide to enforce',
-      why: 'Write mode: enforce, check the effect, then apply. Hawkeye never does it by itself.',
-      done: enforced,
-      page: '/policy',
-    },
-  ];
-  const next = steps.findIndex((step) => !step.done);
-  return steps.map(({ done, ...step }, i) => ({
-    ...step,
-    state: done ? 'done' : i === next ? 'next' : 'later',
-  }));
-}
-
 export function posture(facts: RoomFacts): PostureItem[] {
-  const { policy, shims, approvers, admission } = facts;
+  const { approvers } = facts;
   const out: PostureItem[] = [];
   const agents = guarded(facts);
   const broken = facts.hooks.find((h) => h.problem);
@@ -382,68 +229,18 @@ export function posture(facts: RoomFacts): PostureItem[] {
                 : {}),
           },
   );
-  const missing = shims.filter((s) => !s.found).map((s) => s.tool);
-  out.push(
-    shims.length === 0
-      ? {
-          id: 'governor',
-          label: 'Infrastructure governor',
-          state: 'off',
-          detail: 'kubectl, terraform, aws and the others run without preview or approval.',
-          command: 'hawkeye governor shims install',
-        }
-      : {
-          id: 'governor',
-          label: 'Infrastructure governor',
-          state: policy.altered ? 'problem' : policy.mode === 'enforce' ? 'on' : 'partial',
-          detail: `${list(shims.filter((s) => s.found).map((s) => s.tool)) || 'No governed tool is installed on this machine'}${policy.mode === 'enforce' ? ': blocks and asks.' : ': watches only.'}`,
-          ...(policy.mode === 'observe'
-            ? {
-                gap: `${plural(facts.wouldHold, 'command')} went through in 7 days that the policy would have held.`,
-                page: '/policy',
-              }
-            : missing.length > 0
-              ? { gap: `Not on this machine: ${list(missing)}.` }
-              : {}),
-        },
-  );
-  out.push({
-    id: 'policy',
-    label: 'Policy in force',
-    state: policy.altered ? 'problem' : policy.version === null ? 'partial' : 'on',
-    detail:
-      policy.version === null
-        ? 'The built-in one, which only observes. No person applied a policy yet.'
-        : `Version ${policy.version}, ${policy.mode === 'enforce' ? 'enforced' : 'observing'}, applied by ${policy.by}. ${policy.signedBy ? `Signed by ${policy.signedBy}.` : 'Sealed on this machine, not signed by another one.'}`,
-    page: '/policy',
-  });
-  const two = policy.twoPeople.length > 0;
   out.push({
     id: 'approvers',
     label: 'People who approve',
-    state: approvers.length === 0 ? 'partial' : two && approvers.length < 2 ? 'partial' : 'on',
+    state: approvers.length === 0 ? 'partial' : 'on',
     detail:
       approvers.length === 0
         ? 'Anyone at a terminal of this account, or signed in here.'
         : `${list(approvers)}.`,
     ...(approvers.length === 0
       ? { gap: 'No personal code: an answer proves an account, not a person.' }
-      : two && approvers.length < 2
-        ? {
-            gap: `Two people are wanted in ${list(policy.twoPeople)}, and only one is registered: one answer is enough today.`,
-          }
-        : {}),
+      : {}),
     command: 'hawkeye approvers add <name>',
-  });
-  out.push({
-    id: 'admission',
-    label: 'Kubernetes admission',
-    state: admission.count > 0 ? 'on' : 'off',
-    detail:
-      admission.count > 0
-        ? `${plural(admission.count, 'change')} checked in 7 days.`
-        : 'No cluster asked in 7 days. A cluster called without kubectl is not covered.',
-    command: 'hawkeye admission --help',
   });
   out.push({
     id: 'monitor',
@@ -482,7 +279,6 @@ export function posture(facts: RoomFacts): PostureItem[] {
 
 /** One step only, the most useful one. A list of ten is a list nobody reads. */
 export function nextStep(facts: RoomFacts): NextStep {
-  const { policy } = facts;
   if (!facts.audit.ok)
     return {
       title: 'Find out who changed the journal',
@@ -507,12 +303,6 @@ export function nextStep(facts: RoomFacts): NextStep {
       why: 'Without them, no action of an agent is checked.',
       command: 'hawkeye hooks install',
     };
-  if (policy.altered)
-    return {
-      title: 'Apply your policy again',
-      why: 'The stored one no longer matches its seal.',
-      page: '/policy',
-    };
   if (facts.settingsProblem)
     return {
       title: 'Repair your settings file',
@@ -525,29 +315,11 @@ export function nextStep(facts: RoomFacts): NextStep {
       why: `They would lower the protection, so they are ignored: ${list(facts.untrusted)}.`,
       command: 'hawkeye policy trust',
     };
-  if (facts.shims.length === 0)
-    return {
-      title: 'Govern your infrastructure tools',
-      why: 'kubectl, terraform and aws then show what they would change before they run. It starts by observing: nothing is blocked.',
-      command: 'hawkeye governor shims install',
-    };
-  if (policy.version === null)
-    return {
-      title: 'Apply a first policy',
-      why: 'Name your environments, so that production is recognised.',
-      page: '/policy',
-    };
   if (facts.approvers.length === 0)
     return {
       title: 'Give yourself an approval code',
       why: 'Any program of this account can answer today. A code is what an agent does not have.',
       command: 'hawkeye approvers add <name>',
-    };
-  if (policy.mode === 'observe')
-    return {
-      title: 'Decide if the policy can now block',
-      why: `In 7 days it would have held ${plural(facts.wouldHold, 'command')}. Look at them, then set mode: enforce.`,
-      page: '/policy',
     };
   if (!facts.monitor)
     return {
@@ -560,63 +332,4 @@ export function nextStep(facts: RoomFacts): NextStep {
     why: 'Come back when an agent asks, or read the report of the week.',
     page: '/journal',
   };
-}
-
-// ── Autonomy ──
-
-export interface Autonomy {
-  /** `null`: nothing limits the agent, so no level would be true. */
-  level: 0 | 1 | 2 | null;
-  title: string;
-  detail: string;
-}
-
-/**
- * Read from the policy and the passport, never declared. There is no level above 2: a destructive,
- * exposing or unknown command always needs a person, whatever the policy says.
- */
-export function autonomy(
-  policy: GovernorPolicy,
-  agent: string,
-  passport: Passport | null = null,
-): Autonomy {
-  if (policy.mode === 'observe')
-    return {
-      level: null,
-      title: 'Not limited',
-      detail: 'The policy only observes: infrastructure commands are recorded, never held.',
-    };
-  const decide = (effect: Effect, environment: string) =>
-    govern(policy, {
-      classification: {
-        tool: passport?.tools?.[0] ?? 'kubectl',
-        effect,
-        verb: '',
-        resources: [],
-        reasons: [],
-        hints: {},
-        files: [],
-      },
-      target: { environment, assumed: false, facts: {} },
-      agent,
-      passport,
-    }).decision;
-  const places = Object.keys(policy.environments);
-  const alone = places.filter((place) => decide('write', place) === 'allow');
-  const asks = places.some((place) =>
-    EFFECTS.some((e) => e !== 'read' && decide(e, place) === 'approve'),
-  );
-  if (alone.length > 0)
-    return {
-      level: 2,
-      title: 'L2, ordinary changes alone',
-      detail: `Changes by itself in ${list(alone)}. Dangerous commands wait for a person.`,
-    };
-  if (asks)
-    return {
-      level: 1,
-      title: 'L1, asks before each change',
-      detail: 'Reads by itself. Every change waits for a person.',
-    };
-  return { level: 0, title: 'L0, reads only', detail: 'Every change is refused.' };
 }

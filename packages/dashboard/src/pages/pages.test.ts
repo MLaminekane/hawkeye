@@ -1,12 +1,10 @@
 /** What the pages compute. How they look is in `screens.test.tsx`. */
 
 import { describe, expect, it } from 'vitest';
-import type { AgentsData, GlobalStatsData, PassportRow, Waiting } from '../api';
+import type { GlobalStatsData, Waiting } from '../api';
 import { readFilter, SHOW } from './activity/filters';
-import { missing, newDraft, standing, startCommand, toPassport } from './agents/passport';
 import { ending, sortRequests } from './approvals/order';
 import { readBlocks, readSpans } from './journal/blocks';
-import { decisionTable, diffLines, hunks, ruleFrom, withRule } from './policy/text';
 import {
   costText,
   scoreText,
@@ -22,22 +20,15 @@ const NOW = Date.parse('2026-01-02T12:00:00Z');
 const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
 
 describe('approvals', () => {
-  const request = (id: string, score: number, waits: number | null) =>
-    ({
-      id,
-      score,
-      waitsUntil: waits === null ? null : at(waits),
-      created: at(-Number(id)),
-    }) as Waiting;
-  // 3 stopped waiting: a yes changes nothing for it any more.
-  const list = [request('1', 0.6, null), request('2', 0.5, 60), request('3', 0.99, -5)];
-  const ids = (order: 'urgent' | 'risk' | 'new') =>
-    sortRequests(list, order, NOW)
+  const request = (id: string, score: number) =>
+    ({ id, score, created: at(-Number(id)) }) as Waiting;
+  const list = [request('1', 0.6), request('2', 0.5), request('3', 0.99)];
+  const ids = (order: 'risk' | 'new') =>
+    sortRequests(list, order)
       .map((r) => r.id)
       .join('');
 
-  it('puts first what ends soonest, or what is most dangerous', () => {
-    expect(ids('urgent')).toBe('231');
+  it('puts first what is most dangerous, or what is latest', () => {
     expect(ids('risk')).toBe('312');
     expect(ids('new')).toBe('123');
   });
@@ -60,130 +51,6 @@ describe('activity', () => {
   it('shows everything about a linked session or rule', () => {
     expect(read('session=s1')).toEqual({ show: 'all', query: { session: 's1' } });
     expect(read('rule=secrets&show=held').query).toEqual({ decision: 'deny,ask', rule: 'secrets' });
-  });
-});
-
-describe('passports', () => {
-  const choices: AgentsData['choices'] = {
-    tools: ['kubectl'],
-    environments: ['production', 'staging', 'development'],
-    effects: ['read', 'write', 'destructive'],
-  };
-  const draft = { ...newDraft(choices), agent: 'bot', mandate: 'Deploy' };
-
-  it('starts far from production, without the right to destroy', () => {
-    expect(draft).toMatchObject({ environments: ['development'], effects: ['read', 'write'] });
-  });
-
-  it('needs every limit', () => {
-    expect(missing(draft, false)).toEqual([]);
-    expect(missing(draft, true)).toEqual(['Type your approval code.']);
-    const empty = {
-      ...newDraft(choices),
-      environments: [],
-      effects: [],
-      tools: ' ',
-      budget: '0',
-      hours: '',
-    };
-    expect(missing(empty, false)).toHaveLength(7);
-    expect(missing({ ...draft, agent: 'a b' }, false)).toHaveLength(1);
-  });
-
-  it('sends lists and numbers, and nothing that was left empty', () => {
-    expect(toPassport({ ...draft, tools: 'kubectl, terraform' })).toEqual({
-      agent: 'bot',
-      mandate: 'Deploy',
-      tools: ['kubectl', 'terraform'],
-      environments: ['development'],
-      effects: ['read', 'write'],
-      budget: 5,
-      hours: 8,
-    });
-  });
-
-  it('says why a passport ended', () => {
-    const passport = {
-      expires: at(60),
-      problem: null,
-      revoked: null,
-      budget: 5,
-      spent: 0,
-    } as PassportRow;
-    const word = (change: Partial<PassportRow>) => standing({ ...passport, ...change }, NOW).label;
-    expect(word({})).toBe('Valid');
-    expect(word({ spent: 4 })).toBe('Budget almost spent');
-    expect(word({ problem: 'bot spent its $5', spent: 5 })).toBe('Budget spent');
-    expect(word({ problem: 'expired', expires: at(-1) })).toBe('Expired');
-    expect(word({ problem: 'revoked', revoked: { by: 'lea', time: at(-1) } })).toBe('Revoked');
-    expect(word({ problem: 'changed' })).toBe('Not valid');
-  });
-
-  it('gives a command, and starts nothing', () => {
-    expect(startCommand('hkp_a')).toBe('hawkeye run --passport hkp_a -- claude');
-  });
-});
-
-describe('policy', () => {
-  it('finds what changed between two texts', () => {
-    const diff = diffLines('a\nb\nc\nd\n', 'a\nx\nc\nd\ne\n');
-    expect(diff.map((l) => ({ same: ' ', added: '+', removed: '-' })[l.kind] + l.text)).toEqual([
-      ' a',
-      '-b',
-      '+x',
-      ' c',
-      ' d',
-      '+e',
-    ]);
-    expect(diffLines('a\n', 'a')).toEqual([{ kind: 'same', text: 'a' }]);
-    expect(diffLines('', 'a')).toEqual([{ kind: 'added', text: 'a' }]);
-    expect(diffLines('a\na\n', 'a\n')).toHaveLength(2);
-  });
-
-  it('leaves out what did not change', () => {
-    const long = Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n');
-    const short = hunks(diffLines(long, long.replace('line 10', 'other')));
-    expect(short).toHaveLength(8);
-    expect(short[0]).toBeNull();
-    expect(short.at(-1)).toBeNull();
-  });
-
-  const entry = {
-    seq: 7,
-    tool: 'kubectl',
-    detail: {
-      effect: 'destructive',
-      environment: 'production',
-      resources: ['ns/a"\n  - decision: allow'],
-    },
-  };
-
-  it('makes a rule that refuses, and a name cannot add another key', () => {
-    const rule = ruleFrom(entry)!;
-    expect(rule.split('\n')).toHaveLength(6);
-    expect(rule).toContain('resources: ["ns/a\\"\\n  - decision: allow"]');
-    expect(rule.endsWith('decision: deny')).toBe(true);
-    expect(ruleFrom({ ...entry, detail: null })).toBeNull();
-  });
-
-  it('puts it before the others, because the first one wins', () => {
-    const first = withRule('mode: observe\nrules:\n  - name: b\nlimits: 1\n', '  - name: a');
-    expect(first).toBe('mode: observe\nrules:\n  - name: a\n  - name: b\nlimits: 1\n');
-    expect(withRule('rules: []\n', '  - name: a')).toBe('rules:\n  - name: a\n');
-    expect(withRule('mode: enforce', '  - name: a')).toBe('mode: enforce\n\nrules:\n  - name: a\n');
-    // Written on one line: nothing is broken, the person places it.
-    expect(withRule('rules: [{ name: b }]\n', '  - name: a')).toContain('#   - name: a');
-  });
-
-  it('writes one decision for each place, and asks when none is written', () => {
-    const table = decisionTable({
-      environments: { production: [], development: [] },
-      defaults: { read: 'allow', write: { development: 'allow' } },
-    });
-    expect(table).toEqual([
-      { effect: 'read', decisions: ['allow', 'allow'] },
-      { effect: 'write', decisions: ['approve', 'allow'] },
-    ]);
   });
 });
 
