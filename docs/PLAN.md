@@ -22,7 +22,6 @@ Il reste surtout ce que le code ne peut pas fournir : des accès, des accords et
 
 | #   | Étape                                      | Attend                                        | Dépense                           | Terminé quand                                                              |
 | --- | ------------------------------------------ | --------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------- |
-| 1   | Pousser la branche et regarder la CI       | Toi                                           | 0                                 | Les tâches `contained` et `real-tools` sont vertes                         |
 | 2   | Compte cloud de test et espace Slack       | Toi : un compte, un espace                    | Quelques ressources de test       | Le scénario 15 passe avec le vrai `aws`, une vraie réponse arrive de Slack |
 | 3   | Publication 0.4.0, puis formule Homebrew   | Toi : npm, puis un dépôt `homebrew-…`         | 0                                 | Installation en moins de 5 minutes sur une machine vierge                  |
 | 4   | Entretiens et trois pilotes en observation | Des gens                                      | 0                                 | Critères de [PHASE-0](PHASE-0.md)                                          |

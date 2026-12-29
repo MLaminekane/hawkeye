@@ -1,6 +1,6 @@
 # Rapport du 28 décembre 2026
 
-Branche `feat/governor`, 100 % locale : rien n'a été poussé, publié ni déployé. Détails : [plan](docs/PLAN.md), [intrusions](docs/INTRUSION.md), [décisions](DECISIONS.md), [README](README.md).
+Branche `feat/governor`, poussée sur GitHub. Rien n'a été fusionné, publié ni déployé. Détails : [plan](docs/PLAN.md), [intrusions](docs/INTRUSION.md), [décisions](DECISIONS.md), [README](README.md).
 
 ## 1. Ajouté depuis le premier rapport
 
@@ -31,17 +31,16 @@ Les trois manqués : un programme compilé qui parle seul au cluster, sauf avec 
 
 - **Impossible sans toi** : vrai compte `aws`, vrai Slack, SSO, droit Endpoint Security d'Apple, pilotes. Aucune vraie conversation avec Claude n'a tourné dans une session confinée : seul le démarrage est vérifié.
 - **Volontairement pas commencé** : autonomie L3 à L5, finance, santé, robotique. Ton cahier des charges interdit de sauter un niveau.
-- **Linux** : pas de confinement. La nouvelle CI n'a jamais tourné.
+- **Linux** : pas de confinement. Le reste y passe en CI, avec Node 22, 24 et 26.
 - **Un compte entièrement compromis** peut quitter l'équipe ou arrêter la surveillance. Le serveur voit seulement le dernier contact.
 - **« Umber Finch »** : aucun fichier chiffré ou illisible trouvé dans l'application Claude installée ici. Cela ne confirme rien et n'exclut rien. La page n'en parle pas.
 - **Documents de stratégie** (MVP, VISION, etc.) : absents du dépôt et des messages.
 
 ## 4. À toi
 
-1. **Sauvegarder** : `git push -u origin feat/governor`. Tout n'existe que sur ce Mac.
-2. **Renouveler** l'URL du webhook Discord et la clé DeepSeek, lues en clair dans l'ancienne configuration.
-3. **Remettre les hooks** quand tu veux : retirés de `.claude/settings.json` à ta demande, fichier non commité.
-4. Essayer sur un cluster de test, puis publier 0.4.0. La page ne doit pas être en ligne avant.
+1. **Renouveler** l'URL du webhook Discord et la clé DeepSeek, lues en clair dans l'ancienne configuration. Aucune des deux n'apparaît dans l'historique public.
+2. **Publier 0.4.0** : la répétition à blanc passe pour les deux paquets. Il manque la connexion à npm, sur ce Mac ou avec le secret `NPM_TOKEN` du dépôt.
+3. **Mettre la page en ligne** seulement après.
 
 ## 5. Essayer en 5 minutes
 

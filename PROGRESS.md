@@ -24,7 +24,7 @@
 - [x] Serveur d'équipe
 - [x] `hawkeye explain` et `hawkeye journal report`
 - [x] Générateur de formule Homebrew
-- [ ] Première exécution de la nouvelle CI, au premier `git push`
+- [x] CI verte : Linux avec trois versions de Node, macOS, vrais outils
 - [ ] Vrai compte cloud, vrai Slack, pilotes : [docs/PLAN.md](docs/PLAN.md)
 
 Non fait : voir la partie 4 de [REPORT.md](REPORT.md).
