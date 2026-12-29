@@ -1,6 +1,6 @@
 # Rapport du 28 décembre 2026
 
-Branche `feat/governor`, poussée sur GitHub sauf les derniers commits, qui sont seulement sur ce Mac. Rien n'a été fusionné, publié ni déployé. Détails : [plan](docs/PLAN.md), [intrusions](docs/INTRUSION.md), [décisions](DECISIONS.md), [README](README.md).
+Branche `feat/governor`, poussée sur GitHub jusqu'au commit `6d18a72`, dont la CI est toute verte (29 décembre). Rien n'a été fusionné, publié ni déployé. Détails : [plan](docs/PLAN.md), [intrusions](docs/INTRUSION.md), [décisions](DECISIONS.md), [README](README.md).
 
 ## 0. Dernier ajout : chiffres fiables, couverture réelle, machine entière
 
@@ -110,9 +110,9 @@ Livré avant : gouverneur, politique signée, gel, journal signé, pièges, inve
 
 | Vérification                                        | Résultat                                         |
 | --------------------------------------------------- | ------------------------------------------------ |
-| Tests                                               | 699 réussis, aucun désactivé                     |
+| Tests                                               | 702 réussis, aucun désactivé                     |
 | Parcours du tableau de bord dans un vrai Chrome     | 11 sur 11                                        |
-| Vrais outils : Kubernetes 1.38, `kubectl`, OpenTofu | 22 sur 22, pas refait depuis le tableau de bord  |
+| Vrais outils : Kubernetes 1.38, `kubectl`, OpenTofu | 21 sur 21 en CI le 29 décembre                   |
 | Scénarios d'intrusion                               | 17 bloqués, 4 confinés, 1 signalé, **3 manqués** |
 | Attaques connues, seconde liste                     | 119 sur 119, 96 sur 98                           |
 | Actions normales gênées                             | 0 sur 90 et 0 sur 79                             |
@@ -132,7 +132,8 @@ Les trois manqués : un programme compilé qui parle seul au cluster, sauf en se
   - approbation par Teams ou sur mobile ;
   - lancer un agent depuis la page : elle signe le passeport et donne la commande à taper ;
   - contre-mesures sur la machine : un programme se met en pause, mais rien ne sait révoquer un identifiant cloud, prendre un snapshot, restaurer.
-- **Linux** : pas de confinement. Le reste y passait en CI, avec Node 22, 24 et 26. Le nouveau tableau de bord n'est pas poussé : il n'a tourné que sur ce Mac.
+- **Linux** : pas de confinement. Les tests y passent en CI, avec Node 22, 24 et 26, nouveau tableau de bord compris. Ses parcours dans un vrai Chrome, eux, n'ont tourné que sur ce Mac.
+- **`recording.ignorePatterns`**, dans la configuration, n'a jamais eu d'effet : `hawkeye record` enregistre aussi ces fichiers. Le corriger laisserait un projet cacher des fichiers à l'enregistrement : à décider.
 - **Un compte entièrement compromis** peut quitter l'équipe ou arrêter la surveillance. Le serveur voit seulement le dernier contact.
 - **« Umber Finch »** : aucun fichier chiffré ou illisible trouvé dans l'application Claude installée ici. Cela ne confirme rien et n'exclut rien. La page n'en parle pas.
 - **Faux blocages** : l'usage réel en a trouvé un que les listes ne contenaient pas, `hawkeye governor --help`, refusé à l'agent. Corrigé et ajouté à la liste. Il peut y en avoir d'autres.
