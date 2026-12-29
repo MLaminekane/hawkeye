@@ -10,7 +10,7 @@ import type { GuardStore } from '@mklamine/hawkeye-core/protection';
 /** Name of the thing, then what must not change silently. Never a secret. */
 export type Inventory = Record<string, Record<string, string>>;
 
-const run = (file: string, args: string[]): string => {
+const run = (file: string, args: string[], failed: (reason: string) => void): string => {
   try {
     return execFileSync(file, args, {
       encoding: 'utf8',
@@ -18,11 +18,13 @@ const run = (file: string, args: string[]): string => {
       maxBuffer: 16 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-  } catch {
+  } catch (error) {
+    const { code, status } = error as NodeJS.ErrnoException & { status?: number };
+    failed(code === 'ENOENT' ? `${file} is not installed` : `${file} failed (${status ?? code})`);
     return '';
   }
 };
-const digest = (file: string): string => {
+export const digest = (file: string): string => {
   try {
     return createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 16);
   } catch {
@@ -34,7 +36,7 @@ function files(paths: string[]): Record<string, string> {
   return Object.fromEntries(paths.filter((p) => existsSync(p)).map((p) => [p, digest(p)]));
 }
 
-function folder(path: string): string[] {
+export function folder(path: string): string[] {
   try {
     return readdirSync(path).map((name) => join(path, name));
   } catch {
@@ -42,7 +44,22 @@ function folder(path: string): string[] {
   }
 }
 
-function mcpServers(home: string, project: string): Record<string, string> {
+export const SHELL_FILES = [
+  '.zshrc',
+  '.zprofile',
+  '.zshenv',
+  '.bashrc',
+  '.bash_profile',
+  '.profile',
+];
+
+/** Folders where a file is enough to start a program at login. */
+export const startupFolders = (home: string): string[] =>
+  platform() === 'darwin'
+    ? [join(home, 'Library/LaunchAgents'), '/Library/LaunchAgents', '/Library/LaunchDaemons']
+    : [join(home, '.config/systemd/user'), join(home, '.config/autostart')];
+
+function mcpServers(home: string, project: string, problems: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const file of [
     join(home, '.claude.json'),
@@ -63,7 +80,7 @@ function mcpServers(home: string, project: string): Record<string, string> {
             .digest('hex')
             .slice(0, 8)}`;
     } catch {
-      // Not there, or not JSON.
+      if (existsSync(file)) problems.push(`MCP servers: ${file} is not valid JSON`);
     }
   return out;
 }
@@ -76,10 +93,18 @@ export function acceptedInventory(store: GuardStore): Inventory | null {
   return saved ? (JSON.parse(saved) as Inventory) : null;
 }
 
+const ACCEPTED = 'inventory:accepted';
+
+/** Who called this state normal, and when. An older reference does not say. */
+export function inventoryReference(store: GuardStore): { by: string; at: string } | null {
+  return JSON.parse(store.get(ACCEPTED) ?? 'null') as { by: string; at: string } | null;
+}
+
 export function acceptInventory(store: GuardStore, now: Inventory, by: string): void {
   const before = acceptedInventory(store);
   const changes = before ? compareInventory(before, now).length : 0;
   store.seal(BASELINE, JSON.stringify(now));
+  store.set(ACCEPTED, JSON.stringify({ by, at: new Date().toISOString() }));
   store.append({
     kind: 'policy',
     actor: by,
@@ -88,21 +113,36 @@ export function acceptInventory(store: GuardStore, now: Inventory, by: string): 
   });
 }
 
-export function takeInventory(project: string, home = homedir()): Inventory {
+/** `problems` receives what could not be read: an empty list and a failure are not the same. */
+export function takeInventory(
+  project: string,
+  home = homedir(),
+  problems: string[] = [],
+): Inventory {
+  const failed =
+    (section: string) =>
+    (reason: string): void =>
+      void problems.push(`${section}: ${reason}`);
   const ports: Record<string, string> = {};
-  for (const line of run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN']).split('\n').slice(1)) {
+  for (const line of run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN'], failed('Listening ports'))
+    .split('\n')
+    .slice(1)) {
     const [command = '', , , , , , , , address = ''] = line.trim().split(/\s+/);
     // Ports above 49152 are picked at random by the system: they would change every day.
     const port = Number(address.split(':').pop());
     if (address && port < 49152) ports[`${command} ${address}`] = 'listening';
   }
   const containers: Record<string, string> = {};
-  for (const line of run('docker', ['ps', '--format', '{{.Names}}\t{{.Image}}']).split('\n')) {
+  for (const line of run(
+    'docker',
+    ['ps', '--format', '{{.Names}}\t{{.Image}}'],
+    failed('Containers'),
+  ).split('\n')) {
     const [name, image] = line.split('\t');
     if (name && image) containers[name] = image;
   }
   const packages: Record<string, string> = {};
-  const root = run('npm', ['root', '-g']).trim();
+  const root = run('npm', ['root', '-g'], failed('Global packages')).trim();
   for (const path of root ? folder(root) : []) {
     for (const item of path.includes('/@') ? folder(path) : [path])
       try {
@@ -133,7 +173,7 @@ export function takeInventory(project: string, home = homedir()): Inventory {
   return {
     'Listening ports': ports,
     Containers: containers,
-    'MCP servers': mcpServers(home, project),
+    'MCP servers': mcpServers(home, project, problems),
     'Agent settings': files([
       join(home, '.claude/settings.json'),
       join(project, '.claude/settings.json'),
@@ -142,20 +182,8 @@ export function takeInventory(project: string, home = homedir()): Inventory {
       join(home, '.codex/hooks.json'),
       join(project, '.codex/hooks.json'),
     ]),
-    'Started at login': files(
-      platform() === 'darwin'
-        ? [
-            join(home, 'Library/LaunchAgents'),
-            '/Library/LaunchAgents',
-            '/Library/LaunchDaemons',
-          ].flatMap(folder)
-        : [join(home, '.config/systemd/user'), join(home, '.config/autostart')].flatMap(folder),
-    ),
-    'Shell startup': files(
-      ['.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile'].map((f) =>
-        join(home, f),
-      ),
-    ),
+    'Started at login': files(startupFolders(home).flatMap(folder)),
+    'Shell startup': files(SHELL_FILES.map((f) => join(home, f))),
     'Global packages': packages,
     Credentials: credentials,
   };

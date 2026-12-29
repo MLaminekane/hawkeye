@@ -35,6 +35,8 @@ export type AuditKind =
   | 'result'
   /** Copied from another machine. Its own kind is in `detail`. */
   | 'team'
+  /** Seen on this machine, outside of the agents: an incident and what a person answered. */
+  | 'machine'
   | 'retention'
   | 'error';
 

@@ -85,6 +85,7 @@ export const ALERT_EVENTS: Record<string, string> = {
   honeytoken: 'A honeytoken was used',
   protection_off: 'A hook disappeared',
   audit_broken: 'The audit log was changed',
+  machine: 'Something suspicious on this machine',
   report: 'Report asked with --webhook',
 };
 

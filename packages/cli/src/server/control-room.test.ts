@@ -34,6 +34,7 @@ const facts = (changes: Partial<RoomFacts> = {}): RoomFacts => ({
   admission: { count: 0, last: null },
   team: null,
   monitor: true,
+  machine: { watching: true, watched: 1, open: [] },
   alerts: 1,
   outboxFailing: 0,
   honeytokens: 2,

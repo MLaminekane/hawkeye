@@ -29,9 +29,12 @@ import { honeytokens } from '../watch/honeytokens.js';
 import {
   acceptedInventory,
   acceptInventory,
+  inventoryReference,
   type Change,
   type Inventory,
 } from '../watch/inventory.js';
+import { accept, close, forget, known, pause } from '../watch/machine/incidents.js';
+import { machineReport } from '../watch/machine/index.js';
 import type { GuardStore } from '@mklamine/hawkeye-core/protection';
 import { listAccess, type Identity } from './access.js';
 import { readEvidence } from './evidence.js';
@@ -118,6 +121,8 @@ interface Scan {
   time: string;
   inventory: Inventory;
   changes: Change[];
+  /** What could not be read. */
+  problems: string[];
 }
 
 /** Hosts written in what the journal kept. */
@@ -223,9 +228,15 @@ export class ProofApi {
     const { store } = this;
     const tokens = honeytokens(store);
     const week = select(store, { since: new Date(Date.now() - 7 * DAY).toISOString() });
+    const { alerts } = loadMachineConfig(store.home);
     return ok({
+      machine: machineReport(store),
+      known: known(store),
+      /** Told about an incident: only the addresses of the user file, never those of a project. */
+      alerts: alerts.filter((t) => t.type !== 'siem').length,
       scan: this.scan,
       reference: acceptedInventory(store) !== null,
+      accepted: inventoryReference(store),
       // How many, never where: this page is not a map of the traps.
       honeytokens: {
         planted: tokens.length,
@@ -244,11 +255,11 @@ export class ProofApi {
     if (this.busy) return bad('A scan is already running', 409);
     this.busy = true;
     try {
-      const found = await ask<Omit<Scan, 'time'>>(
-        ['inventory', '--json'],
-        this.project,
-        this.store.home,
-      );
+      const [found] = await Promise.all([
+        ask<Omit<Scan, 'time'>>(['inventory', '--json'], this.project, this.store.home),
+        // Its answer is in the store, where the watch writes too.
+        ask(['machine', '--json'], this.project, this.store.home),
+      ]);
       this.scan = { time: new Date().toISOString(), ...found };
       return ok({ ok: true });
     } finally {
@@ -355,6 +366,28 @@ export class ProofApi {
     }
   }
 
+  private async incident(
+    path: string,
+    body: Record<string, unknown>,
+    who: Identity,
+  ): Promise<Reply> {
+    const [, id = '', action = ''] =
+      /^\/api\/incidents\/([0-9a-f]{8})\/(close|known|pause|continue)$/.exec(path) ?? [];
+    const note = typeof body.note === 'string' ? body.note.trim() : '';
+    try {
+      if (path === '/api/incidents/forget')
+        forget(this.store, String(body.rule), String(body.key), who.name);
+      else if (action === 'close') close(this.store, id, who.name, note);
+      else if (action === 'known') accept(this.store, id, who.name, note, Number(body.days) || 90);
+      else if (action)
+        await pause(this.store, id, who.name, action === 'pause' ? 'SIGSTOP' : 'SIGCONT');
+      else return bad('No such action', 404);
+      return ok({ ok: true });
+    } catch (error) {
+      return bad((error as Error).message, 409);
+    }
+  }
+
   async get(path: string, query: URLSearchParams, who: Identity): Promise<Reply | null> {
     const { store } = this;
     const get = (name: string): string | undefined => query.get(name) || undefined;
@@ -398,6 +431,7 @@ export class ProofApi {
   }
 
   async post(path: string, body: Record<string, unknown>, who: Identity): Promise<Reply | null> {
+    if (path.startsWith('/api/incidents/')) return this.incident(path, body, who);
     try {
       switch (path) {
         case '/api/apps/inspect':

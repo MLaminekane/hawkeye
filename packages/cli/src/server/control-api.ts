@@ -34,6 +34,8 @@ import { monitorAlive } from '../monitor.js';
 import { loadPolicy } from '../policy.js';
 import { teamServer, teamState } from '../team/member.js';
 import { machines } from '../team/server.js';
+import { incidents } from '../watch/machine/incidents.js';
+import { watchState } from '../watch/machine/index.js';
 import { honeytokens } from '../watch/honeytokens.js';
 import { acceptedInventory } from '../watch/inventory.js';
 import type { Identity } from './access.js';
@@ -245,6 +247,7 @@ export class ControlApi {
     const followed = machines(store);
     const server = teamServer(store);
     const state = server ? teamState(store) : null;
+    const watch = watchState(store);
     return {
       frozen: store.frozen(),
       stopped: store.stops().find((s) => s.target === '*') ?? null,
@@ -288,6 +291,16 @@ export class ControlApi {
             ? { role: 'member', name: server.name, last: state.at, problem: state.problem }
             : null,
       monitor: monitorAlive(store),
+      machine: {
+        watching: watch.running,
+        watched: watch.watched,
+        open: incidents(store)
+          .filter((i) => i.status === 'open')
+          .map(({ title, severity }) => ({
+            title,
+            urgent: severity === 'critical' || severity === 'high',
+          })),
+      },
       alerts: config.alerts.length,
       outboxFailing: store.outboxSize().failing,
       honeytokens: honeytokens(store).length,
@@ -309,7 +322,7 @@ export class ControlApi {
     const facts = await this.facts();
     const decisions = this.store
       .entries({ limit: 200 })
-      .filter((e) => /^(decision|injection|stop|resume|team|error)$/.test(e.kind))
+      .filter((e) => /^(decision|injection|stop|resume|team|error|machine)$/.test(e.kind))
       .slice(0, 10);
     return ok({
       project: this.project,

@@ -106,6 +106,7 @@ const OUTCOMES: Record<string, { tone: Tone; label: string }> = {
   retention: { tone: 'neutral', label: 'Clean-up' },
   error: { tone: 'bad', label: 'Error' },
   team: { tone: 'neutral', label: 'Machine' },
+  machine: { tone: 'warn', label: 'This machine' },
 };
 
 export function outcome(entry: Pick<AuditEntry, 'kind' | 'decision'> & Partial<AuditEntry>): {

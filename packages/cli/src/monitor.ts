@@ -1,7 +1,7 @@
 /**
  * The background monitor. The hooks protect without it. It adds what a hook cannot do:
  * retry alerts, copy the audit log to another machine, notice that the hooks were removed,
- * verify the log and apply retention.
+ * verify the log, apply retention, and watch the machine itself (`watch/machine`).
  */
 
 import { existsSync } from 'node:fs';
@@ -17,6 +17,7 @@ import {
   type ProjectGuardConfig,
 } from './guard.js';
 import { hookStates } from './hook-config.js';
+import { watchMachine } from './watch/machine/index.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -181,7 +182,15 @@ async function followTeam({ signal, log = () => {} }: MonitorOptions): Promise<v
 }
 
 export async function runMonitor(options: MonitorOptions): Promise<void> {
-  await Promise.all([watch(options), followTeam(options)]);
+  await Promise.all([
+    watch(options),
+    followTeam(options),
+    watchMachine({
+      signal: options.signal,
+      ...(options.log ? { log: options.log } : {}),
+      alert: (store, payload) => queueAll(store, loadMachineConfig(store.home).alerts, payload),
+    }),
+  ]);
 }
 
 async function watch({ signal, every = 5000, log = () => {} }: MonitorOptions): Promise<void> {

@@ -3016,6 +3016,7 @@ async function settingsWebhooks(config: HawkeyeConfig, cwd: string): Promise<voi
     'honeytoken',
     'protection_off',
     'audit_broken',
+    'machine',
   ];
 
   while (true) {

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, type SentinelData } from '../../api';
 import {
   Button,
+  Choice,
   Code,
   Command,
   ConfirmButton,
@@ -16,11 +17,14 @@ import {
 } from '../../components/ui';
 import { ago, count, moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
+import { Safety } from './Safety';
 
 export function SentinelPage() {
   const { can, run } = useProtection();
   const { data, error, reload } = useLoad(api.sentinel);
   const [busy, setBusy] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'inventory' ? 'inventory' : 'safety';
   const scan = async () => {
     setBusy(true);
     await run(api.scan);
@@ -34,20 +38,30 @@ export function SentinelPage() {
         aside={
           can('operator') && (
             <Button look="primary" disabled={busy} onClick={() => void scan()}>
-              {busy ? 'Looking at the machine' : data?.scan ? 'Look again' : 'Look now'}
+              {busy ? 'Looking, about ten seconds' : 'Look now'}
             </Button>
           )
         }
       >
-        What agents and programs can use here, compared with the day you called it normal.
+        Programs that look wrong, who uses your agents, and what changed here.
       </Head>
       {error && <Failure message={error} onRetry={() => void reload()} />}
+      <Choice
+        label="View"
+        value={view}
+        options={[
+          { value: 'safety', label: 'Is it safe?' },
+          { value: 'inventory', label: 'What changed' },
+        ]}
+        onChange={(next) => setParams(next === 'safety' ? {} : { view: next }, { replace: true })}
+      />
       {!data && !error && (
-        <Panel title="Inventory">
+        <Panel title="This machine">
           <Loading lines={5} />
         </Panel>
       )}
-      {data && (
+      {data && view === 'safety' && <Safety data={data} onDone={reload} />}
+      {data && view === 'inventory' && (
         <>
           <Inventory data={data} onDone={reload} />
           <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-6">
@@ -69,7 +83,7 @@ const KINDS: Record<'new' | 'changed' | 'gone', { tone: Tone; label: string }> =
 };
 
 export function Inventory({
-  data: { scan, reference },
+  data: { scan, reference, accepted },
   onDone,
 }: {
   data: SentinelData;
@@ -112,7 +126,8 @@ export function Inventory({
           </p>
         ) : scan.changes.length === 0 ? (
           <p className="flex items-center gap-2 text-hawk-text">
-            <Tag tone="good">No change</Tag> since the state you accepted.
+            <Tag tone="good">No change</Tag> since the state{' '}
+            {accepted ? `that ${accepted.by} accepted ${moment(accepted.at)}` : 'you accepted'}.
           </p>
         ) : (
           <ul className="space-y-1.5">
@@ -132,6 +147,18 @@ export function Inventory({
           </ul>
         )}
       </div>
+      {scan.problems.length > 0 && (
+        <div className="border-b border-hawk-border-subtle px-5 py-3 text-sm">
+          <p className="flex flex-wrap items-center gap-2 text-hawk-text">
+            <Tag tone="warn">Not read</Tag> An empty list below can come from this:
+          </p>
+          <ul className="list-disc pl-5 pt-1 leading-6 text-hawk-text2">
+            {scan.problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {Object.entries(scan.inventory).map(([section, items]) => {
         const names = Object.entries(items);
         return (
@@ -277,7 +304,6 @@ function Destinations({ list }: { list: SentinelData['destinations'] }) {
 }
 
 const MISSING: [string, string][] = [
-  ['Running processes', 'Only ports that listen are listed. A program that calls out is not seen.'],
   ['Remote MCP servers', 'Their calls are checked, their tool definitions are not pinned.'],
   [
     'An MCP tool that takes the name of another',
@@ -293,7 +319,7 @@ const MISSING: [string, string][] = [
 /** Written on the screen, because a page without them would look complete. */
 function NotSeen() {
   return (
-    <Panel title="What this page does not see">
+    <Panel title="What this list does not see">
       <dl className="space-y-2 px-5 py-4 text-sm">
         {MISSING.map(([name, why]) => (
           <div key={name} className="grid gap-x-4 sm:grid-cols-[16rem_minmax(0,1fr)]">

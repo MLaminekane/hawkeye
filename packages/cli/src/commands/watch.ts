@@ -56,10 +56,11 @@ export const inventoryCommand = new Command('inventory')
   .action((options: { accept?: boolean; json?: boolean }) => {
     if (options.accept) refuseInsideAgent();
     return withGuardStore((store) => {
-      const now = takeInventory(findProject(process.cwd()));
+      const problems: string[] = [];
+      const now = takeInventory(findProject(process.cwd()), undefined, problems);
       const saved = acceptedInventory(store);
       const changes = saved ? compareInventory(saved, now) : [];
-      if (options.json) console.log(JSON.stringify({ inventory: now, changes }, null, 2));
+      if (options.json) console.log(JSON.stringify({ inventory: now, changes, problems }, null, 2));
       else if (saved) {
         for (const c of changes)
           console.log(
@@ -71,6 +72,9 @@ export const inventoryCommand = new Command('inventory')
       } else
         for (const [section, items] of Object.entries(now))
           console.log(`  ${section.padEnd(18)} ${Object.keys(items).length}`);
+      if (!options.json)
+        for (const problem of problems)
+          console.log(chalk.yellow(`  Not read: ${printable(problem)}`));
       if (options.accept) {
         acceptInventory(store, now, person());
         console.log(chalk.green('  Accepted as the normal state.'));
