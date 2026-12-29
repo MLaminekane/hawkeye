@@ -58,6 +58,20 @@ describe('hook cost tracking', () => {
     expect(usage?.messageId).toBe('new');
   });
 
+  it('reads half a line again once the agent has finished it', () => {
+    const line = (id: string) =>
+      JSON.stringify({
+        type: 'assistant',
+        message: { id, model: 'claude-opus-5-6', usage: { input_tokens: 1000, output_tokens: 0 } },
+      });
+    const transcript = join(dir, 'growing.jsonl');
+    writeFileSync(transcript, `${line('one')}\n${line('two').slice(0, 40)}`);
+    const read = readClaudeCodeUsage('unused', 0, transcript);
+    expect(read).toMatchObject({ messageId: 'one', newOffset: line('one').length + 1 });
+    writeFileSync(transcript, `${line('one')}\n${line('two')}\n`);
+    expect(readClaudeCodeUsage('unused', read!.newOffset, transcript)?.messageId).toBe('two');
+  });
+
   it('counts attributed file cost without adding it to the session total', () => {
     const storage = new Storage(join(dir, 'traces.db'));
     storage.createSession({

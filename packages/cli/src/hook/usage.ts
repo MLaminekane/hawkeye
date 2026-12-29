@@ -53,6 +53,15 @@ export function estimateMessageCost(
 
 // ── Claude Code JSONL reader — real token usage ──
 
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 interface ClaudeCodeUsageResult {
   inputTokens: number;
   outputTokens: number;
@@ -112,8 +121,13 @@ export function readClaudeCodeUsage(
     readSync(fd, buffer, 0, readSize, fromOffset);
     closeSync(fd);
 
-    const text = buffer.toString('utf8');
-    const lines = text.split('\n').filter((l) => l.trim());
+    // The agent may still be writing its last line. Half a line is read again next time.
+    const complete = buffer.lastIndexOf('\n') + 1;
+    const end = isJson(buffer.toString('utf8', complete)) ? readSize : complete;
+    const lines = buffer
+      .toString('utf8', 0, end)
+      .split('\n')
+      .filter((l) => l.trim());
 
     // Claude Code writes streaming updates — same message ID appears multiple
     // times (partial then final). Deduplicate by message ID, keeping last entry.
@@ -172,7 +186,7 @@ export function readClaudeCodeUsage(
       costUsd,
       model,
       messageId: lastMsgId,
-      newOffset: stats.size,
+      newOffset: fromOffset + end,
     };
   } catch {
     return null;
