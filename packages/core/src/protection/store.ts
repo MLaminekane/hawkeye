@@ -206,7 +206,8 @@ const COLUMNS: [table: string, column: string, type: string][] = [
 const SCHEMA_VERSION = 2;
 /** Order that blocks every change but lets the agents read. */
 const FREEZE = '!changes';
-const PENDING_LIFETIME = 60 * 60_000;
+/** A question nobody answered is forgotten after that. */
+export const PENDING_LIFETIME = 60 * 60_000;
 const ONCE_LIFETIME = 15 * 60_000;
 
 type Row = Record<string, unknown>;
@@ -584,6 +585,19 @@ export class GuardStore {
          ORDER BY created DESC LIMIT @limit`,
       )
       .all({ status: status ?? null, since, limit }) as Row[];
+    return rows.map(readApproval);
+  }
+
+  /** Requests that are over, latest first. One still `pending` here got no answer in time. */
+  closedApprovals(limit = 100): ApprovalRequest[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, fingerprint, project, session, agent, tool, action, reason, score, created,
+                status, scope, decided_by AS decidedBy, decided_at AS decidedAt, detail, votes
+         FROM approvals WHERE status != 'pending' OR created < ?
+         ORDER BY COALESCE(decided_at, created) DESC LIMIT ?`,
+      )
+      .all(new Date(Date.now() - PENDING_LIFETIME).toISOString(), limit) as Row[];
     return rows.map(readApproval);
   }
 

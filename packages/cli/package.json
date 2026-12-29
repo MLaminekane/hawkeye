@@ -42,7 +42,8 @@
   },
   "files": [
     "dist",
-    "dashboard"
+    "dashboard",
+    "evidence.json"
   ],
   "scripts": {
     "build": "tsc",

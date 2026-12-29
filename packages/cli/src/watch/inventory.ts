@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
+import type { GuardStore } from '@mklamine/hawkeye-core/protection';
 
 /** Name of the thing, then what must not change silently. Never a secret. */
 export type Inventory = Record<string, Record<string, string>>;
@@ -65,6 +66,26 @@ function mcpServers(home: string, project: string): Record<string, string> {
       // Not there, or not JSON.
     }
   return out;
+}
+
+const BASELINE = 'inventory:baseline';
+
+/** The state a person accepted as normal, or null. */
+export function acceptedInventory(store: GuardStore): Inventory | null {
+  const saved = store.unseal(BASELINE);
+  return saved ? (JSON.parse(saved) as Inventory) : null;
+}
+
+export function acceptInventory(store: GuardStore, now: Inventory, by: string): void {
+  const before = acceptedInventory(store);
+  const changes = before ? compareInventory(before, now).length : 0;
+  store.seal(BASELINE, JSON.stringify(now));
+  store.append({
+    kind: 'policy',
+    actor: by,
+    tool: 'inventory',
+    reason: `Inventory accepted, ${changes} changes`,
+  });
 }
 
 export function takeInventory(project: string, home = homedir()): Inventory {

@@ -38,7 +38,7 @@ export class GuardApi {
   ) {}
 
   /** Reading the whole log is slow when it is long: the page refreshes more often than needed. */
-  private verify(): ReturnType<GuardStore['verify']> {
+  verify(): ReturnType<GuardStore['verify']> {
     if (!this.verified || Date.now() - this.verified.at > VERIFY_EVERY)
       this.verified = { at: Date.now(), result: this.store.verify() };
     return this.verified.result;
@@ -183,7 +183,15 @@ export class GuardApi {
         if (detail.confirm && body.confirm !== detail.confirm)
           return bad(`Type ${detail.confirm} to allow this action`);
       }
-      const done = store.decide(approval[1]!, body.approve, scope as ApprovalScope, who.name);
+      // Kept with the answer, so that the history says why.
+      const note = typeof body.note === 'string' ? body.note.trim().slice(0, 300) : '';
+      const done = store.decide(
+        approval[1]!,
+        body.approve,
+        scope as ApprovalScope,
+        who.name,
+        note ? `: ${note}` : '',
+      );
       return done ? ok({ ok: true }) : bad('This request was already decided or has expired', 404);
     }
     if (path === '/api/freeze') {

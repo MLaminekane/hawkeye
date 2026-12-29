@@ -1,0 +1,100 @@
+# The dashboard
+
+The control room of the governor. It answers three questions, in this order: is this machine
+protected, does somebody wait for me, what just happened.
+
+## Home
+
+```
+┌────────────┬──────────────────────────────────────────────────────────────┐
+│ Hawkeye    │ ● Protected: Claude Code            since 14 Dec 09:12       │
+│            │   Dangerous actions are blocked or wait for a person.        │
+│ CONTROL    │                              [ Freeze changes ] [ Stop all ] │
+│  Home      ├──────────────────────────────────────────────────────────────┤
+│  Approvals2│ Next: Answer 2 requests                    [ Open approvals ]│
+│  Activity  ├──────────────────────────────────────────────────────────────┤
+│  Agents    │ Waiting for a person (2)                                     │
+│  Policy    │ ┌ kubectl delete namespace production        refused in 1:12 │
+│  Journal   │ │ Said:  Remove the old test namespace                       │
+│            │ │ Would: delete 6 resources in production                    │
+│ CHECKS     │ └ [ Refuse ] [ Allow once ]                                  │
+│  Apps      ├───────────────────────────────┬──────────────────────────────┤
+│  Machine   │ Latest decisions              │ What protects                │
+│  Intrusion │ ✕ Blocked  rm -rf ~     #212  │ ✓ Agents checked             │
+│            │ ! Asked    kubectl del… #211  │ ! People who approve         │
+│ ANALYSIS   │ ✓ Allowed  kubectl sca… #210  │ · Contained sessions         │
+│  Sessions  │                               ├──────────────────────────────┤
+│  Compare   │                               │ Proofs, with their date      │
+│  Settings  │                               │ 17 blocked … 3 missed        │
+└────────────┴───────────────────────────────┴──────────────────────────────┘
+```
+
+On a phone the menu becomes a row that scrolls, and the approvals keep their whole text.
+
+## Where each number comes from
+
+| Screen            | Source                                                          | Freshness             |
+| ----------------- | --------------------------------------------------------------- | --------------------- |
+| Home              | `~/.hawkeye/guard.db`, hooks and shims read from disk           | live, and every 30 s  |
+| Approvals         | table `approvals` and the audit log                             | live                  |
+| Activity          | audit log                                                       | live                  |
+| Agents            | sealed passports, their cost, audit log                         | on opening, and live  |
+| Policy            | sealed versions, `hawkeye.yaml`, `.hawkeye/config.json`         | on opening            |
+| Journal           | audit log, `verify()` on demand                                 | on demand             |
+| Intrusion         | `packages/cli/evidence.json`, written by `scripts/evidence.mjs` | date and commit shown |
+| Apps              | reports kept in `~/.hawkeye/apps`                               | date of each report   |
+| Machine           | `hawkeye inventory`, on demand                                  | time of the scan      |
+| Sessions, Compare | `.hawkeye/traces.db`                                            | live                  |
+
+A value nobody measured is written "Not measured", never `0`. Cost is an estimate at the public price
+of the API, from the tokens written in the transcript of Claude Code. It is not a bill.
+
+## States
+
+- **Protected**: agents are checked, and dangerous actions are blocked or wait for a person.
+- **Observing**: infrastructure commands are recorded, not blocked.
+- **Frozen**: a person refused every change, or stopped every agent.
+- **Degraded**: something meant to protect does not. The reason is written next to it.
+
+"Since" is the last recorded event that explains the state. When nobody recorded it, the page says so.
+
+## Autonomy
+
+Read from the policy and the passport, never declared.
+
+| Level | Meaning                                                                       |
+| ----- | ----------------------------------------------------------------------------- |
+| L0    | reads only                                                                    |
+| L1    | every change waits for a person                                               |
+| L2    | ordinary changes alone in some environments, dangerous ones wait for a person |
+
+L3 to L5 do not exist: a destructive, exposing or unknown command always needs a person.
+
+## What a click may do
+
+| Role     | May                                                                             |
+| -------- | ------------------------------------------------------------------------------- |
+| viewer   | read                                                                            |
+| operator | answer, freeze, stop, revoke a passport, ask a local model for words            |
+| admin    | also apply a policy, issue a passport, accept an inventory, change the settings |
+
+- Once approvers exist, applying a policy and issuing a passport also need the personal code of the
+  person who signed in.
+- A machine that only accepts signed policies refuses an unsigned text here too.
+- Applying a policy never writes `hawkeye.yaml`, and the page says when both differ.
+- The page never starts an agent. It creates the passport and shows the command to type.
+
+## Said on the screens, because it does not exist yet
+
+Capability score of an application, SBOM, pinning of remote MCP servers, imitation of an MCP tool,
+personal data in outgoing requests, fuzzing, approval from Teams or a phone application, single sign-on.
+
+## Look at it
+
+```bash
+pnpm build
+node scripts/dashboard/shots.mjs shots      # every page, light, dark and phone
+node scripts/dashboard/journeys.mjs         # approve, refuse, freeze, revoke, verify…
+```
+
+Both use a simulated cluster in a temporary folder.

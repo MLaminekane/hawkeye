@@ -12,12 +12,14 @@ import {
   closeSync,
   existsSync,
   fstatSync,
+  mkdirSync,
   openSync,
   readdirSync,
   readlinkSync,
   readSync,
+  writeFileSync,
 } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 
 export type FileKind =
   | 'program'
@@ -290,6 +292,16 @@ export function inspectApp(app: string): AppReport {
     identifiers: [...scan.identifiers].sort(),
     files: scan.files.sort((a, b) => (a.path < b.path ? -1 : 1)),
   };
+}
+
+/** Where the report of the version a person accepted is kept. */
+export const keptReport = (home: string, id: string): string =>
+  join(home, 'apps', `${id.replace(/[^\w.-]/g, '_') || 'unknown'}.json`);
+
+export function keepReport(home: string, report: AppReport): void {
+  const file = keptReport(home, report.id);
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(file, JSON.stringify(report), { mode: 0o600 });
 }
 
 export interface AppChange {

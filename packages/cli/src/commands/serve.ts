@@ -27,8 +27,10 @@ import {
   type Role,
 } from '../server/access.js';
 import { handleApi, handlePostApi } from '../server/api.js';
+import { ControlApi } from '../server/control-api.js';
 import { GuardApi, type Reply } from '../server/guard-api.js';
 import { watchActivity } from '../server/live.js';
+import { ProofApi } from '../server/proof-api.js';
 import { person, refuseInsideAgent } from './control.js';
 
 const MIME_TYPES: Record<string, string> = {
@@ -55,7 +57,7 @@ const SECURITY_HEADERS = {
 
 /** What an operator may do. Every other change needs an administrator. */
 const OPERATOR_ACTIONS =
-  /^\/api\/(approvals\/[0-9a-f]{8}|stop|resume|freeze|unfreeze|ingest|sessions\/[^/]+\/end)$/;
+  /^\/api\/(approvals\/[0-9a-f]{8}|passports\/[0-9a-f]{8}\/revoke|policy\/check|sentinel\/scan|apps\/inspect|explain|stop|resume|freeze|unfreeze|ingest|sessions\/[^/]+\/end)$/;
 
 const isLoopback = (host: string): boolean => ['127.0.0.1', '::1', 'localhost'].includes(host);
 
@@ -87,6 +89,8 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
   close: () => void;
 } {
   const guard = new GuardApi(store, project);
+  const control = new ControlApi(store, project, () => guard.verify());
+  const proof = new ProofApi(store, project);
   const clients = new Map<WebSocket, IncomingMessage>();
   const broadcast = (message: Record<string, unknown>): void => {
     const data = JSON.stringify(message);
@@ -113,7 +117,10 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
 
     if (req.method === 'GET') {
       if (pathname === '/api/me') return send(res, { status: 200, body: who });
-      const reply = await guard.get(pathname, searchParams);
+      const reply =
+        (await guard.get(pathname, searchParams)) ??
+        (await control.get(pathname, searchParams)) ??
+        (await proof.get(pathname, searchParams, who));
       if (reply) return send(res, reply);
       return handleApi(url, storage, res, project);
     }
@@ -135,7 +142,11 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
     }
     if (typeof parsed !== 'object' || parsed === null)
       return send(res, { status: 400, body: { error: 'Send a JSON object' } });
-    const reply = guard.post(pathname, parsed as Record<string, unknown>, who);
+    const input = parsed as Record<string, unknown>;
+    const reply =
+      guard.post(pathname, input, who) ??
+      (await control.post(pathname, input, who)) ??
+      (await proof.post(pathname, input, who));
     if (reply) {
       broadcast({ type: 'guard' });
       return send(res, reply);

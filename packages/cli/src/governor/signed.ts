@@ -22,6 +22,9 @@ export interface Bundle {
 const signers = (store: GuardStore): Record<string, string> =>
   JSON.parse(store.unseal(KEYS) ?? '{}') as Record<string, string>;
 
+/** People whose signature is needed. Empty: a person at this machine is enough. */
+export const signerNames = (store: GuardStore): string[] => Object.values(signers(store));
+
 const readKey = (key: string): KeyObject =>
   createPublicKey({ key: Buffer.from(key, 'base64'), type: 'spki', format: 'der' });
 
@@ -89,7 +92,7 @@ export function readSource(
   if (!existsSync(file)) throw new Error(`${file} does not exist: hawkeye governor init`);
   const text = readFileSync(file, 'utf8');
   if (file.endsWith('.json')) return openBundle(store, JSON.parse(text) as Partial<Bundle>);
-  const names = Object.values(signers(store));
+  const names = signerNames(store);
   if (names.length > 0)
     throw new Error(`This machine only accepts policies signed by ${names.join(', ')}`);
   return { source: text, signedBy: null };

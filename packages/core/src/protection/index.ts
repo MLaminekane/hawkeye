@@ -47,6 +47,7 @@ export {
   fingerprint,
   GuardStore,
   hawkeyeHome,
+  PENDING_LIFETIME,
   type ApprovalRequest,
   type ApprovalScope,
   type AuditCheck,

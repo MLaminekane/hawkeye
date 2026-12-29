@@ -11,6 +11,7 @@ import {
   verifyJournal,
   writeJournal,
   writeReport,
+  type PeriodSummary,
 } from '@mklamine/hawkeye-core/governor';
 import type { AuditEntry, GuardStore } from '@mklamine/hawkeye-core/protection';
 import { machineKey } from '../governor/machine-key.js';
@@ -54,6 +55,49 @@ const period = (command: Command): Command =>
     .option('--since <date>', 'only after this date')
     .option('--until <date>', 'only before this date')
     .option('--session <id>', 'only this session');
+
+/** The last days in words, compared with the same number of days before. */
+export function periodReport(
+  store: GuardStore,
+  days: number,
+): { text: string; now: PeriodSummary; from: string; to: string } {
+  const length = days * 24 * 60 * 60_000;
+  if (!(length > 0)) throw new Error('The number of days must be more than 0');
+  const to = new Date();
+  const from = new Date(to.getTime() - length);
+  const earlier = new Date(from.getTime() - length);
+  const now = summarize(select(store, { since: from.toISOString() }));
+  const period = { from: from.toISOString(), to: to.toISOString() };
+  const text = writeReport({
+    ...period,
+    now,
+    before: summarize(select(store, { since: earlier.toISOString(), until: period.from })),
+    problem: store.verify().problem,
+    enforced: activePolicy(store).policy.mode === 'enforce',
+  });
+  return { text, now, ...period };
+}
+
+/** A signed copy, and the key to give apart from it. */
+export function signedJournal(
+  store: GuardStore,
+  filter: Filter,
+): { text: string; entries: number; problem: string | null; key: string } {
+  const { ok, problem } = store.verify();
+  const entries = select(store, filter);
+  const key = machineKey(store.home);
+  const header = {
+    created: new Date().toISOString(),
+    machine: hostname(),
+    source: { ok, problem },
+  };
+  return {
+    text: writeJournal(entries, header, key),
+    entries: entries.length,
+    problem,
+    key: publicKeyText(createPublicKey(key)),
+  };
+}
 
 type Detail = Record<string, unknown>;
 export const field = (entry: AuditEntry, name: string): string => {
@@ -173,23 +217,8 @@ export const journalCommand = new Command('journal')
       .option('--json', 'print the numbers')
       .action(({ days, output, json }: { days: string; output?: string; json?: boolean }) =>
         withGuardStore((store) => {
-          const length = Number(days) * 24 * 60 * 60_000;
-          if (!(length > 0)) throw new Error('--days must be more than 0');
-          const to = new Date();
-          const from = new Date(to.getTime() - length);
-          const earlier = new Date(from.getTime() - length);
-          const now = summarize(select(store, { since: from.toISOString() }));
+          const { text, now } = periodReport(store, Number(days));
           if (json) return console.log(JSON.stringify(now, null, 2));
-          const text = writeReport({
-            from: from.toISOString(),
-            to: to.toISOString(),
-            now,
-            before: summarize(
-              select(store, { since: earlier.toISOString(), until: from.toISOString() }),
-            ),
-            problem: store.verify().problem,
-            enforced: activePolicy(store).policy.mode === 'enforce',
-          });
           if (!output) return process.stdout.write(text);
           writeFileSync(output, text);
           console.log(`  ${output} written`);
@@ -203,21 +232,14 @@ export const journalCommand = new Command('journal')
         .option('-o, --output <file>', 'file to write', 'hawkeye-journal.jsonl'),
     ).action((options: Filter & { output: string }) =>
       withGuardStore((store) => {
-        const { ok, problem } = store.verify();
-        const entries = select(store, options);
-        const key = machineKey(store.home);
-        const header = {
-          created: new Date().toISOString(),
-          machine: hostname(),
-          source: { ok, problem },
-        };
-        writeFileSync(options.output, writeJournal(entries, header, key), { mode: 0o600 });
-        console.log(`  ${entries.length} entries written to ${options.output}`);
-        if (!ok) console.log(chalk.red(`  Warning, written in the file too: ${problem}`));
+        const { text, entries, problem, key } = signedJournal(store, options);
+        writeFileSync(options.output, text, { mode: 0o600 });
+        console.log(`  ${entries} entries written to ${options.output}`);
+        if (problem) console.log(chalk.red(`  Warning, written in the file too: ${problem}`));
         console.log(
           '  Give this key separately, so that the file cannot be replaced with another:',
         );
-        console.log(`    ${publicKeyText(createPublicKey(key))}`);
+        console.log(`    ${key}`);
       }),
     ),
   )

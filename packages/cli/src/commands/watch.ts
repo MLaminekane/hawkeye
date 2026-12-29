@@ -1,13 +1,18 @@
 /** hawkeye honeytokens, inventory and inspect-app: notice what should not be there. */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import chalk from 'chalk';
 import { Command } from 'commander';
 import { findProject } from '../guard.js';
-import { compareApps, inspectApp, type AppReport } from '../watch/app.js';
+import { compareApps, inspectApp, keepReport, keptReport, type AppReport } from '../watch/app.js';
 import { honeytokens, plantHoneytokens, removeHoneytokens } from '../watch/honeytokens.js';
-import { compareInventory, takeInventory, type Inventory } from '../watch/inventory.js';
+import {
+  acceptedInventory,
+  acceptInventory,
+  compareInventory,
+  takeInventory,
+} from '../watch/inventory.js';
 import { person, printable, refuseInsideAgent } from './control.js';
 import { withGuardStore } from './governor.js';
 
@@ -44,8 +49,6 @@ export const honeytokensCommand = new Command('honeytokens')
     }),
   );
 
-const INVENTORY = 'inventory:baseline';
-
 export const inventoryCommand = new Command('inventory')
   .description('compare what this machine exposes with the last state you accepted')
   .option('--accept', 'remember the current state as normal')
@@ -54,8 +57,8 @@ export const inventoryCommand = new Command('inventory')
     if (options.accept) refuseInsideAgent();
     return withGuardStore((store) => {
       const now = takeInventory(findProject(process.cwd()));
-      const saved = store.unseal(INVENTORY);
-      const changes = saved ? compareInventory(JSON.parse(saved) as Inventory, now) : [];
+      const saved = acceptedInventory(store);
+      const changes = saved ? compareInventory(saved, now) : [];
       if (options.json) console.log(JSON.stringify({ inventory: now, changes }, null, 2));
       else if (saved) {
         for (const c of changes)
@@ -69,12 +72,7 @@ export const inventoryCommand = new Command('inventory')
         for (const [section, items] of Object.entries(now))
           console.log(`  ${section.padEnd(18)} ${Object.keys(items).length}`);
       if (options.accept) {
-        store.seal(INVENTORY, JSON.stringify(now));
-        store.append({
-          kind: 'policy',
-          actor: person(),
-          reason: `Inventory accepted, ${changes.length} changes`,
-        });
+        acceptInventory(store, now, person());
         console.log(chalk.green('  Accepted as the normal state.'));
       } else if (!saved && !options.json)
         console.log(chalk.dim('  No reference yet: hawkeye inventory --accept'));
@@ -94,8 +92,7 @@ export const inspectAppCommand = new Command('inspect-app')
   .action((path: string, options: { against?: string; save?: boolean; json?: boolean }) =>
     withGuardStore((store) => {
       const report = inspectApp(resolve(path));
-      const folder = join(store.home, 'apps');
-      const kept = join(folder, `${report.id.replace(/[^\w.-]/g, '_') || 'unknown'}.json`);
+      const kept = keptReport(store.home, report.id);
       const source = options.against ?? (existsSync(kept) ? kept : null);
       const before = !source
         ? null
@@ -161,8 +158,7 @@ export const inspectAppCommand = new Command('inspect-app')
         console.log(chalk.dim('  change what the application does without changing any file.'));
       }
       if (options.save) {
-        mkdirSync(folder, { recursive: true, mode: 0o700 });
-        writeFileSync(kept, JSON.stringify(report), { mode: 0o600 });
+        keepReport(store.home, report);
         console.log(`  Kept: ${kept}`);
       }
       if (changes.some((c) => c.level === 'high')) process.exitCode = 1;

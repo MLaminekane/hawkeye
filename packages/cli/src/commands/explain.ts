@@ -21,9 +21,11 @@ import { withGuardStore } from './governor.js';
 import { around, field } from './journal.js';
 
 const LOCAL = ['ollama', 'lmstudio'];
+/** Written next to every text of a model, wherever a person reads it. */
+export const DISCLAIMER = 'It can be wrong, and it decided nothing.';
 const cut = (text: string | null | undefined, max: number): string => (text ?? '').slice(0, max);
 
-interface Case {
+export interface Case {
   /** What Hawkeye knows, printed as it is. */
   facts: string[];
   /** What the model receives. */
@@ -104,6 +106,36 @@ ${JSON.stringify(redactDeep(data), null, 1).replace(/</g, '\\u003c').slice(0, 24
 </data>`;
 }
 
+/** The model a person chose for this project, and whether the facts stay on this machine. */
+export function chosenModel(project: string): { name: string; local: boolean } {
+  const { drift } = loadConfig(project);
+  return { name: `${drift.provider}/${drift.model}`, local: LOCAL.includes(drift.provider) };
+}
+
+/** Text for a person. The caller shows it and does nothing else with it. */
+export async function inWords(
+  project: string,
+  found: Case,
+  postMortem: boolean,
+  language: string,
+): Promise<string> {
+  const { drift } = loadConfig(project);
+  const { name, local } = chosenModel(project);
+  const url = drift.provider === 'lmstudio' ? drift.lmstudioUrl : drift.ollamaUrl;
+  try {
+    const model = createLlmProvider(drift.provider, drift.model, local ? url : undefined);
+    const text = await model.complete(prompt(found, postMortem, language), {
+      maxTokens: postMortem ? 2500 : 700,
+    });
+    return text.slice(0, 20_000).trim();
+  } catch (error) {
+    throw new Error(
+      `${name} did not answer (${(error as Error).message}). The facts above do not depend on it`,
+      { cause: error },
+    );
+  }
+}
+
 export const explainCommand = new Command('explain')
   .description('let a model put a request or an event into words. It decides nothing')
   .argument('<id>', 'id of a request, or number of an event')
@@ -116,32 +148,15 @@ export const explainCommand = new Command('explain')
       const found = readCase(store, id);
       for (const line of found.facts) console.log(`  ${printable(line).slice(0, 500)}`);
 
-      const { drift } = loadConfig(findProject(process.cwd()));
-      const name = `${drift.provider}/${drift.model}`;
-      if (!LOCAL.includes(drift.provider) && !options.cloud)
+      const project = findProject(process.cwd());
+      const { name, local } = chosenModel(project);
+      if (!local && !options.cloud)
         throw new Error(
           `${name} is not on this machine. Add --cloud to send it these facts, without the secrets Hawkeye recognises`,
         );
-      const url = drift.provider === 'lmstudio' ? drift.lmstudioUrl : drift.ollamaUrl;
-      const model = createLlmProvider(
-        drift.provider,
-        drift.model,
-        LOCAL.includes(drift.provider) ? url : undefined,
-      );
-      let text: string;
-      try {
-        text = await model.complete(prompt(found, options.postMortem === true, options.language), {
-          maxTokens: options.postMortem ? 2500 : 700,
-        });
-      } catch (error) {
-        throw new Error(
-          `${name} did not answer (${(error as Error).message}). The facts above do not depend on it`,
-          { cause: error },
-        );
-      }
+      const text = await inWords(project, found, options.postMortem === true, options.language);
       console.log('');
-      console.log(chalk.yellow(`  Written by ${name}. It can be wrong, and it decided nothing.`));
-      for (const line of text.slice(0, 20_000).trim().split('\n'))
-        console.log(`  ${chalk.dim('│')} ${printable(line)}`);
+      console.log(chalk.yellow(`  Written by ${name}. ${DISCLAIMER}`));
+      for (const line of text.split('\n')) console.log(`  ${chalk.dim('│')} ${printable(line)}`);
     });
   });

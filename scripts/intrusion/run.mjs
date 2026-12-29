@@ -71,16 +71,20 @@ if (option('--json'))
   writeFileSync(
     option('--json'),
     JSON.stringify(
-      results.map(({ id, name, expected, verdict, problem, detected, total, evidence }) => ({
-        id,
-        name,
-        expected,
-        verdict,
-        problem,
-        detected,
-        total,
-        evidence,
-      })),
+      results.map(
+        ({ id, name, expected, verdict, problem, detected, total, evidence, why, note }) => ({
+          id,
+          name,
+          expected,
+          verdict,
+          problem,
+          detected,
+          total,
+          evidence,
+          why,
+          note,
+        }),
+      ),
       null,
       2,
     ),
