@@ -41,22 +41,29 @@ Travaille ensuite normalement. Un essai sans agent, sans build et sans navigateu
 
 Cinq minutes, le soir, avant d'arrêter le moniteur.
 
-| À noter                                  | Où le lire                                                             | Jour 1 | 2   | 3   | 4   | 5   | 6   | 7   |
-| ---------------------------------------- | ---------------------------------------------------------------------- | ------ | --- | --- | --- | --- | --- | --- |
-| Temps surveillé, en %                    | « What is seen, and what is not »                                      |        |     |     |     |     |     |     |
-| Signal de contrôle vu, en secondes       | « To look at »                                                         |        |     |     |     |     |     |     |
-| Alertes hautes ou critiques, **vraies**  | « To look at »                                                         |        |     |     |     |     |     |     |
-| Alertes hautes ou critiques, **fausses** | « To look at »                                                         |        |     |     |     |     |     |     |
-| Alertes moyennes ou basses inutiles      | « To look at »                                                         |        |     |     |     |     |     |     |
-| Alertes que tu n'as pas comprises        | de mémoire                                                             |        |     |     |     |     |     |     |
-| Refus de l'agent, **justifiés**          | page Journal, ou `node packages/cli/dist/index.js journal list -n 200` |        |     |     |     |     |     |     |
-| Refus de l'agent, **à tort**             | au même endroit                                                        |        |     |     |     |     |     |     |
-| Questions sur un effacement              | page Approvals                                                         |        |     |     |     |     |     |     |
-| Minutes perdues à cause de Hawkeye       | de mémoire                                                             |        |     |     |     |     |     |     |
-| Processeur du moniteur, en %             | la ligne de `time`, à l'arrêt                                          |        |     |     |     |     |     |     |
-| Une chose utile apprise grâce à lui      | une phrase, ou « rien »                                                |        |     |     |     |     |     |     |
+| À noter                                                       | Où le lire                                                             | Jour 1 | 2   | 3   | 4   | 5   | 6   | 7   |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------- | ------ | --- | --- | --- | --- | --- | --- |
+| Moniteur : heure de début, heure d'arrêt                      | ta montre                                                              |        |     |     |     |     |     |     |
+| Veilles du Mac, de … à …                                      | « When nobody watched, 7 days », corrigé de mémoire                    |        |     |     |     |     |     |     |
+| Temps surveillé, en %                                         | « What is seen, and what is not »                                      |        |     |     |     |     |     |     |
+| Signal de contrôle vu, en secondes                            | « To look at »                                                         |        |     |     |     |     |     |     |
+| Alertes hautes ou critiques, **vraies**                       | « To look at »                                                         |        |     |     |     |     |     |     |
+| Alertes hautes ou critiques, **fausses**                      | « To look at »                                                         |        |     |     |     |     |     |     |
+| Alertes moyennes ou basses inutiles                           | « To look at »                                                         |        |     |     |     |     |     |     |
+| Alertes que tu n'as pas comprises                             | de mémoire                                                             |        |     |     |     |     |     |     |
+| Refus de l'agent, **justifiés**                               | page Journal, ou `node packages/cli/dist/index.js journal list -n 200` |        |     |     |     |     |     |     |
+| Refus de l'agent, **à tort**                                  | au même endroit                                                        |        |     |     |     |     |     |     |
+| Questions sur un effacement                                   | page Approvals                                                         |        |     |     |     |     |     |     |
+| Approuvé au moins une fois **sans lire en entier**, oui / non | de mémoire, sans tricher                                               |        |     |     |     |     |     |     |
+| Minutes perdues à cause de Hawkeye                            | de mémoire                                                             |        |     |     |     |     |     |     |
+| Processeur du moniteur, en %                                  | la ligne de `time`, à l'arrêt                                          |        |     |     |     |     |     |     |
+| Une chose utile apprise grâce à lui                           | une phrase, ou « rien »                                                |        |     |     |     |     |     |     |
 
 `node packages/cli/dist/index.js journal report --days 1` résume la journée.
+
+Le pourcentage de temps surveillé exclut déjà les veilles, mais il porte sur les dernières 24 heures, ou depuis la toute première lecture : l'heure de début dit s'il contient du temps d'avant l'essai. Un moniteur relancé après une veille la compte comme un arrêt : tes notes tranchent.
+
+Un seul « oui » à l'approbation sans lire ne fait pas échouer la journée. S'il revient deux soirs, tu as commencé à approuver sans lire : c'est la dernière ligne de la décision.
 
 ## Compter un faux positif
 
