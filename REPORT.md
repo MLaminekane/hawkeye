@@ -49,7 +49,7 @@ Livré avant : gouverneur, politique signée, gel, journal signé, pièges, inve
 | Attaques connues, seconde liste                     | 119 sur 119, 96 sur 98                           |
 | Actions normales gênées                             | 0 sur 90 et 0 sur 79                             |
 
-Les trois manqués : un programme compilé qui parle seul au cluster, sauf avec les deux premières options ci-dessus ; un paquet piégé depuis une heure ; une application modifiée par son serveur.
+Les trois manqués : un programme compilé qui parle seul au cluster, sauf en session confinée ou avec le contrôle d'admission ; un paquet piégé depuis une heure ; une application modifiée par son serveur.
 
 ## 4. Pas fait, ou pas prouvé
 
@@ -64,7 +64,7 @@ Les trois manqués : un programme compilé qui parle seul au cluster, sauf avec 
   - approbation par Teams ou sur mobile ;
   - lancer un agent depuis la page : elle signe le passeport et donne la commande à taper ;
   - contre-mesures sur la machine : arrêter un programme, révoquer un identifiant cloud, prendre un snapshot, restaurer.
-- **Linux** : pas de confinement. Le reste y passe en CI, avec Node 22, 24 et 26.
+- **Linux** : pas de confinement. Le reste y passait en CI, avec Node 22, 24 et 26. Le nouveau tableau de bord n'est pas poussé : il n'a tourné que sur ce Mac.
 - **Un compte entièrement compromis** peut quitter l'équipe ou arrêter la surveillance. Le serveur voit seulement le dernier contact.
 - **« Umber Finch »** : aucun fichier chiffré ou illisible trouvé dans l'application Claude installée ici. Cela ne confirme rien et n'exclut rien. La page n'en parle pas.
 - **Faux blocages** : l'usage réel en a trouvé un que les listes ne contenaient pas, `hawkeye governor --help`, refusé à l'agent. Corrigé et ajouté à la liste. Il peut y en avoir d'autres.
