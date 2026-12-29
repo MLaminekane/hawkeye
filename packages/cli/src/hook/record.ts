@@ -109,12 +109,12 @@ export function recordToolCall(
       session.claudeSessionId,
       tracked.lastJsonlOffset ?? 0,
       typeof data.transcript_path === 'string' ? data.transcript_path : undefined,
+      { since: tracked.startedAt, counted: tracked.lastProcessedMsgId },
     );
     if (!read) return null;
-    const counted = read.messageId !== null && read.messageId === tracked.lastProcessedMsgId;
     tracked.lastJsonlOffset = read.newOffset;
     if (read.messageId) tracked.lastProcessedMsgId = read.messageId;
-    if (counted || read.costUsd === 0) return null;
+    if (read.costUsd === 0) return null;
     tracked.totalCostUsd += read.costUsd;
     tracked.model = read.model;
     return read;

@@ -55,6 +55,7 @@ import {
   configToPolicy,
   policyToYaml,
 } from './policy.js';
+import { costText, driftText, NOT_MEASURED, perAction, tokensText } from './usage-text.js';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const packageJson = JSON.parse(readFileSync(join(currentDir, '..', 'package.json'), 'utf8')) as {
@@ -744,20 +745,10 @@ async function runWatchLoop(db: Storage, session: SessionRow): Promise<void> {
       if (!sr.ok || !sr.value) return;
       session = sr.value;
 
-      // Compute live stats from events (session table only updates on end)
+      const current = db.getSession(session.id);
+      const live = current.ok && current.value ? current.value : session;
       const evResult = db.getEvents(session.id);
       const events = evResult.ok ? evResult.value : [];
-      const liveActions = events.length;
-      const liveCost = events.reduce((sum, e) => sum + (e.cost_usd || 0), 0);
-      const liveTokens = events.reduce((sum, e) => {
-        try {
-          const d = JSON.parse(e.data) as Record<string, unknown>;
-          return sum + ((d.totalTokens as number) || 0);
-        } catch {
-          return sum;
-        }
-      }, 0);
-
       // Get latest drift score from drift_snapshots
       const driftSnaps = db.getDriftSnapshots(session.id);
       const drifts = driftSnaps.ok ? driftSnaps.value : [];
@@ -765,10 +756,7 @@ async function runWatchLoop(db: Storage, session: SessionRow): Promise<void> {
 
       // Build live session object for header
       const liveSession: SessionRow = {
-        ...session,
-        total_cost_usd: liveCost,
-        total_tokens: liveTokens,
-        total_actions: liveActions,
+        ...live,
         final_drift_score: latestDrift,
       };
 
@@ -816,7 +804,7 @@ async function runWatchLoop(db: Storage, session: SessionRow): Promise<void> {
       // Move to the header location: we need to track how many lines have been printed
       // Simpler approach: just use the terminal title for live status
       process.stdout.write(
-        `\x1b]0;Hawkeye Watch: ${liveSession.objective.slice(0, 30)} | ${liveSession.status} | ${liveActions}a | $${liveCost.toFixed(2)} | drift:${latestDrift != null ? latestDrift.toFixed(0) : '—'}\x07`,
+        `\x1b]0;Hawkeye Watch: ${liveSession.objective.slice(0, 30)} | ${liveSession.status} | ${liveSession.total_actions}a | ${costText(liveSession, 2)} | drift:${latestDrift != null ? latestDrift.toFixed(0) : '—'}\x07`,
       );
       process.stdout.write('\x1b8'); // restore cursor position
 
@@ -875,6 +863,7 @@ async function cmdStats(dbPath: string, sid: string): Promise<void> {
         return;
       }
       const g = gs.value;
+      const measured = g.measured_sessions > 0;
       console.log('');
       console.log(chalk.bold.white('  Global Statistics'));
       console.log(chalk.dim('  ─'.repeat(20)));
@@ -883,20 +872,21 @@ async function cmdStats(dbPath: string, sid: string): Promise<void> {
       );
       console.log(`  ${chalk.dim('Actions:')}      ${o.bold(String(g.total_actions))}`);
       console.log(
-        `  ${chalk.dim('Total cost:')}   ${chalk.hex('#FFB443')('$' + g.total_cost_usd.toFixed(4))}`,
+        `  ${chalk.dim('Total cost:')}   ${measured ? chalk.hex('#FFB443')('$' + g.total_cost_usd.toFixed(4)) : NOT_MEASURED}`,
       );
-      console.log(`  ${chalk.dim('Total tokens:')} ${o.bold(g.total_tokens.toLocaleString())}`);
-      if (g.avg_drift_score > 0) {
-        const dColor =
-          g.avg_drift_score >= 70
+      console.log(
+        `  ${chalk.dim('Total tokens:')} ${measured ? o.bold(g.total_tokens.toLocaleString('en-US')) : NOT_MEASURED}`,
+      );
+      const drift = g.avg_drift_score;
+      const dColor =
+        drift === null
+          ? chalk.dim
+          : drift >= 70
             ? chalk.green
-            : g.avg_drift_score >= 40
+            : drift >= 40
               ? chalk.yellow
               : chalk.red;
-        console.log(
-          `  ${chalk.dim('Avg drift:')}    ${dColor(g.avg_drift_score.toFixed(0) + '/100')}`,
-        );
-      }
+      console.log(`  ${chalk.dim('Avg drift:')}    ${dColor(driftText(drift))}`);
       if (g.first_session)
         console.log(`  ${chalk.dim('First:')}        ${chalk.dim(g.first_session)}`);
       if (g.last_session)
@@ -1842,8 +1832,8 @@ async function cmdCI(dbPath: string, cwd: string, args: string): Promise<void> {
               ? chalk.yellow(report.overallRisk)
               : chalk.green(report.overallRisk)),
     );
-    console.log(chalk.gray('  Drift:   ') + driftColor(drift !== null ? `${drift}/100` : 'N/A'));
-    console.log(chalk.gray('  Cost:    ') + chalk.white(`$${session.total_cost_usd.toFixed(2)}`));
+    console.log(chalk.gray('  Drift:   ') + driftColor(driftText(drift)));
+    console.log(chalk.gray('  Cost:    ') + chalk.white(costText(session, 2)));
     console.log(chalk.gray('  Actions: ') + chalk.white(`${session.total_actions}`));
 
     if (report.flags.length > 0) {
@@ -2125,7 +2115,6 @@ async function cmdInspect(dbPath: string, args: string): Promise<void> {
   // ─── Quick Stats ───
   const typeCounts: Record<string, number> = {};
   for (const e of events) typeCounts[e.type] = (typeCounts[e.type] || 0) + 1;
-  const totalCost = events.reduce((sum, e) => sum + (e.cost_usd || 0), 0);
 
   console.log(o('  │ ') + chalk.bold('Stats'));
   console.log(o('  │ ') + chalk.dim('─'.repeat(Math.max(10, innerW - 4))));
@@ -2139,7 +2128,7 @@ async function cmdInspect(dbPath: string, args: string): Promise<void> {
       : chalk.dim('—');
   console.log(
     o('  │ ') +
-      `Actions: ${chalk.white(String(events.length))}  Cost: ${chalk.yellow('$' + totalCost.toFixed(4))}  Tokens: ${s.total_tokens.toLocaleString()}  Drift: ${driftStr}`,
+      `Actions: ${chalk.white(String(s.total_actions))}  Cost: ${chalk.yellow(costText(s))}  Tokens: ${tokensText(s)}  Drift: ${driftStr}`,
   );
   const typeStr = Object.entries(typeCounts)
     .sort((a, b) => b[1] - a[1])
@@ -2384,12 +2373,12 @@ async function cmdCompare(dbPath: string, args: string): Promise<void> {
     },
     {
       label: 'Cost',
-      values: comparisons.map((c) => '$' + c.session.total_cost_usd.toFixed(4)),
+      values: comparisons.map((c) => costText(c.session)),
       winner: 'low',
     },
     {
       label: 'Tokens',
-      values: comparisons.map((c) => c.session.total_tokens.toLocaleString()),
+      values: comparisons.map((c) => tokensText(c.session)),
       winner: 'low',
     },
     {
@@ -2442,13 +2431,15 @@ async function cmdCompare(dbPath: string, args: string): Promise<void> {
   console.log('');
   console.log(chalk.dim('  ' + '─'.repeat(labelWidth + colWidth * comparisons.length)));
   const effs = comparisons.map((c) => ({
-    cpa: c.session.total_actions > 0 ? c.session.total_cost_usd / c.session.total_actions : 0,
-    tpa: c.session.total_actions > 0 ? c.session.total_tokens / c.session.total_actions : 0,
+    cpa: perAction(c.session.usage.cost_usd, c.session.total_actions),
+    tpa: perAction(c.session.usage.tokens, c.session.total_actions),
   }));
-  const bestCpa = effs.reduce((b, e, i) => (e.cpa > 0 && e.cpa < effs[b].cpa ? i : b), 0);
+  const costs = effs.map((e) => e.cpa ?? Infinity);
+  const bestCpa = costs.indexOf(Math.min(...costs));
   console.log(
     `  ${chalk.dim('$/action'.padEnd(labelWidth))}${effs
       .map((e, i) => {
+        if (e.cpa === null) return NOT_MEASURED.padEnd(colWidth);
         const v = ('$' + e.cpa.toFixed(4)).padEnd(colWidth);
         return i === bestCpa ? chalk.green(v) : v;
       })
@@ -2456,7 +2447,7 @@ async function cmdCompare(dbPath: string, args: string): Promise<void> {
   );
   console.log(
     `  ${chalk.dim('tok/action'.padEnd(labelWidth))}${effs
-      .map((e) => String(Math.round(e.tpa)).padEnd(colWidth))
+      .map((e) => (e.tpa === null ? NOT_MEASURED : String(Math.round(e.tpa))).padEnd(colWidth))
       .join('')}`,
   );
   console.log('');

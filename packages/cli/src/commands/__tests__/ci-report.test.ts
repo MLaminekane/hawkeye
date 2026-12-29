@@ -23,7 +23,16 @@ const session: SessionRow = {
   final_drift_score: 90,
   metadata: null,
   developer: null,
-} as SessionRow;
+  usage: {
+    responses: 2,
+    tokens: 1000,
+    cached_tokens: 0,
+    cost_usd: 0.25,
+    last_at: null,
+    left_out: 0,
+    counted_twice: false,
+  },
+};
 
 const event = (type: string, data: Record<string, unknown>, n = 1): EventRow =>
   ({
@@ -51,6 +60,15 @@ describe('the report on a pull request', () => {
     expect(result).toMatchObject({ overallRisk: 'low', passed: true, risky: [], refused: [] });
     expect(result.markdown).toContain('Nothing to report.');
     expect(result.markdown).toContain('https://hawkeye.example/session/session-1');
+    expect(result.markdown).toContain('| Cost | $0.25 |');
+  });
+
+  it('does not write that a session cost nothing when nobody measured it', () => {
+    const { markdown } = report([], {
+      total_cost_usd: 0,
+      usage: { ...session.usage, responses: 0, tokens: null, cost_usd: null },
+    });
+    expect(markdown).toContain('| Cost | not measured |');
   });
 
   it('fails when an action ran that the hooks block', () => {

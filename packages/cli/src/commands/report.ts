@@ -28,6 +28,7 @@ import { loadConfig } from '../config.js';
 import { GuardStore } from '@mklamine/hawkeye-core/protection';
 import { sendAlert } from '../alerts.js';
 import { loadGuardConfig } from '../guard.js';
+import { NOT_MEASURED } from '../usage-text.js';
 
 const o = chalk.hex('#ff5f1f');
 
@@ -40,6 +41,8 @@ export interface SessionReport {
   durationMinutes: number;
   stats: {
     totalActions: number;
+    /** False: `totalCostUsd` and `totalTokens` are zero because nobody measured them. */
+    costMeasured: boolean;
     totalCostUsd: number;
     totalTokens: number;
     commands: number;
@@ -139,26 +142,9 @@ export async function generateReport(
     const costResult = storage.getCostByFile(session.id);
     const costByFile = costResult.ok ? costResult.value : [];
 
-    // Compute cost — use live sum for active sessions
-    const sessionCost =
-      session.status === 'recording' || session.status === 'paused'
-        ? events.reduce((sum, e) => sum + e.cost_usd, 0)
-        : session.total_cost_usd;
+    const sessionCost = session.total_cost_usd;
+    const sessionTokens = session.total_tokens;
     totalCostUsd += sessionCost;
-
-    // Compute tokens
-    const sessionTokens =
-      session.status === 'recording' || session.status === 'paused'
-        ? events.reduce((sum, e) => {
-            const d = tryParseJson(e.data);
-            return (
-              sum +
-              (d && typeof d === 'object' && 'totalTokens' in d
-                ? (d as { totalTokens: number }).totalTokens
-                : 0)
-            );
-          }, 0)
-        : session.total_tokens;
 
     // Duration
     const startMs = new Date(session.started_at).getTime();
@@ -245,7 +231,7 @@ export async function generateReport(
           startedAt: session.started_at,
           endedAt: session.ended_at,
           durationMinutes,
-          totalActions: events.length,
+          totalActions: session.total_actions,
           totalCostUsd: sessionCost,
           totalTokens: sessionTokens,
           finalDriftScore: session.final_drift_score,
@@ -270,7 +256,8 @@ export async function generateReport(
       status: session.status,
       durationMinutes,
       stats: {
-        totalActions: stats?.total_events || events.length,
+        totalActions: session.total_actions,
+        costMeasured: session.usage.cost_usd !== null,
         totalCostUsd: sessionCost,
         totalTokens: sessionTokens,
         commands: stats?.command_count || 0,
@@ -305,7 +292,7 @@ export async function generateReport(
 // ─── Terminal rendering ─────────────────────────────────────
 
 function driftColor(score: number | null): string {
-  if (score === null) return chalk.dim('N/A');
+  if (score === null) return chalk.dim(NOT_MEASURED);
   if (score >= 70) return chalk.green(String(score));
   if (score >= 40) return chalk.yellow(String(score));
   return chalk.red(String(score));
@@ -348,7 +335,7 @@ export function renderTerminalReport(report: Report): void {
     console.log(chalk.dim(`  ${hr('─')}`));
     console.log(`  ${statusIcon} ${o.bold(shortId)}  ${chalk.white(s.objective.slice(0, 80))}`);
     console.log(
-      `    ${chalk.dim('Duration:')} ${s.durationMinutes}m  ${chalk.dim('Actions:')} ${s.stats.totalActions}  ${chalk.dim('Cost:')} $${s.stats.totalCostUsd.toFixed(4)}  ${chalk.dim('Drift:')} ${driftColor(s.driftSummary.finalScore)}`,
+      `    ${chalk.dim('Duration:')} ${s.durationMinutes}m  ${chalk.dim('Actions:')} ${s.stats.totalActions}  ${chalk.dim('Cost:')} ${s.stats.costMeasured ? `$${s.stats.totalCostUsd.toFixed(4)}` : NOT_MEASURED}  ${chalk.dim('Drift:')} ${driftColor(s.driftSummary.finalScore)}`,
     );
 
     if (s.stats.errors > 0) {

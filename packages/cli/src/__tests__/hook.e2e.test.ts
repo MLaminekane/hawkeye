@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Storage } from '@mklamine/hawkeye-core';
 import { GuardStore } from '@mklamine/hawkeye-core/protection';
@@ -185,6 +185,38 @@ describe('after a tool ran', () => {
     const data = events.ok ? events.value[0]!.data : '';
     expect(JSON.parse(data)).toMatchObject({ prevented: true, originalType: 'command' });
     expect(data).not.toContain(word);
+  });
+
+  it('bills only what happened since the recording started, not the resumed conversation', () => {
+    const transcript = join(box.project, 'transcript.jsonl');
+    const answer = (id: string, at: number, tokens: number) =>
+      `${JSON.stringify({
+        type: 'assistant',
+        timestamp: new Date(at).toISOString(),
+        message: {
+          id,
+          model: 'claude-opus-5-6',
+          usage: { input_tokens: tokens, output_tokens: 0 },
+        },
+      })}\n`;
+    writeFileSync(transcript, answer('last week', Date.now() - 7 * 86_400_000, 900_000));
+    box.hook('UserPromptSubmit', { prompt: 'go on', transcript_path: transcript });
+    appendFileSync(transcript, answer('now', Date.now() + 1000, 1000));
+    box.hook('PostToolUse', {
+      tool_name: 'Bash',
+      tool_input: { command: 'ls' },
+      tool_response: { stdout: '' },
+      transcript_path: transcript,
+    });
+    const storage = new Storage(join(box.project, '.hawkeye', 'traces.db'));
+    const sessions = storage.listSessions();
+    storage.close();
+    expect(sessions.ok && sessions.value[0]).toMatchObject({
+      model: 'claude-opus-5-6',
+      total_actions: 1,
+      total_tokens: 1000,
+      usage: { responses: 1, left_out: 0 },
+    });
   });
 
   it('names the session after what the person wrote, not after what the editor adds', () => {

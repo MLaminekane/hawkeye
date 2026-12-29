@@ -73,11 +73,16 @@ interface ClaudeCodeUsageResult {
  * the entire file on each hook invocation). Returns the delta usage since
  * the last read plus the latest assistant message ID (to deduplicate
  * multi-tool responses from a single API call).
+ *
+ * `since` leaves out what came before the recording: a resumed conversation starts with a
+ * transcript that can hold days of work. `counted` is a response already billed, written again
+ * because its last lines came later.
  */
 export function readClaudeCodeUsage(
   claudeSessionId: string,
   fromOffset: number,
   transcriptPath?: string,
+  { since, counted }: { since?: string; counted?: string } = {},
 ): ClaudeCodeUsageResult | null {
   // Hooks receive the transcript path; rebuild it only when it is missing.
   // Claude Code encodes the project path by replacing / with -
@@ -123,6 +128,7 @@ export function readClaudeCodeUsage(
       try {
         const entry = JSON.parse(line);
         if (entry.type === 'assistant' && entry.message?.usage) {
+          if (since && Date.parse(entry.timestamp) < Date.parse(since)) continue;
           const u = entry.message.usage;
           const msgId = entry.message.id || entry.uuid || `anon-${byMsgId.size}`;
           model = entry.message.model || model;
@@ -140,6 +146,8 @@ export function readClaudeCodeUsage(
         continue;
       }
     }
+
+    if (counted) byMsgId.delete(counted);
 
     // Sum across deduplicated messages
     let totalInput = 0;

@@ -7,6 +7,7 @@ import {
   resolveSession,
   traceDbExists,
 } from './storage-helpers.js';
+import { costText, driftText, NOT_MEASURED, tokensText } from '../usage-text.js';
 
 export const statsCommand = new Command('stats')
   .description('Show statistics for a session, or global stats if no session given')
@@ -96,8 +97,8 @@ export const statsCommand = new Command('stats')
     console.log(chalk.dim('─'.repeat(50)));
     console.log(`  Duration:  ${durationStr}`);
     console.log(`  Actions:   ${s.total_actions}`);
-    console.log(`  Tokens:    ${s.total_tokens.toLocaleString()}`);
-    console.log(`  Cost:      $${s.total_cost_usd.toFixed(4)}`);
+    console.log(`  Tokens:    ${tokensText(s)}`);
+    console.log(`  Cost:      ${costText(s)}`);
 
     if (s.final_drift_score != null) {
       const driftColor =
@@ -142,7 +143,7 @@ export const statsCommand = new Command('stats')
         const data = JSON.parse(e.data);
         if (!data.path) continue;
         if (!fileMap[data.path]) fileMap[data.path] = { cost: 0, edits: 0, deleted: false };
-        fileMap[data.path].cost += e.cost_usd || 0;
+        fileMap[data.path].cost += e.cost_usd || data.attributedCostUsd || 0;
         fileMap[data.path].edits++;
         if (e.type === 'file_delete') fileMap[data.path].deleted = true;
       }
@@ -170,8 +171,11 @@ function showGlobalStats(storage: Storage): void {
   }
 
   const g = result.value;
+  const drift = g.avg_drift_score;
   const driftColor =
-    g.avg_drift_score >= 70 ? chalk.green : g.avg_drift_score >= 40 ? chalk.yellow : chalk.red;
+    drift === null ? chalk.dim : drift >= 70 ? chalk.green : drift >= 40 ? chalk.yellow : chalk.red;
+  const measured = g.measured_sessions > 0;
+  const of = chalk.dim(`(${g.measured_sessions} of ${g.total_sessions} sessions measured)`);
 
   console.log('');
   console.log(chalk.bold('Global Statistics'));
@@ -182,9 +186,15 @@ function showGlobalStats(storage: Storage): void {
   console.log(`    Aborted:        ${chalk.red(String(g.aborted_sessions))}`);
   console.log('');
   console.log(`  Total Actions:    ${chalk.white(String(g.total_actions))}`);
-  console.log(`  Total Cost:       ${chalk.yellow('$' + g.total_cost_usd.toFixed(4))}`);
-  console.log(`  Total Tokens:     ${chalk.white(g.total_tokens.toLocaleString())}`);
-  console.log(`  Avg Drift Score:  ${driftColor(g.avg_drift_score.toFixed(0) + '/100')}`);
+  console.log(
+    `  Total Cost:       ${measured ? `${chalk.yellow('$' + g.total_cost_usd.toFixed(4))} ${of}` : NOT_MEASURED}`,
+  );
+  console.log(
+    `  Total Tokens:     ${measured ? `${chalk.white(g.total_tokens.toLocaleString('en-US'))} ${chalk.dim(`(${g.cached_tokens.toLocaleString('en-US')} read from the cache)`)}` : NOT_MEASURED}`,
+  );
+  console.log(
+    `  Avg Drift Score:  ${driftColor(driftText(drift))}${drift === null ? '' : chalk.dim(` (${g.scored_sessions} sessions scored)`)}`,
+  );
 
   if (g.first_session) {
     console.log('');

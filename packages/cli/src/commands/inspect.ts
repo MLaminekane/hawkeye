@@ -6,6 +6,7 @@ import {
   resolveSession,
   traceDbExists,
 } from './storage-helpers.js';
+import { costText } from '../usage-text.js';
 
 const o = chalk.hex('#ff5f1f');
 
@@ -95,14 +96,13 @@ export const inspectCommand = new Command('inspect')
     for (const e of events) {
       typeCounts[e.type] = (typeCounts[e.type] || 0) + 1;
     }
-    const totalCost = events.reduce((sum, e) => sum + (e.cost_usd || 0), 0);
 
     console.log(o('│ ') + chalk.bold('Quick Stats'));
     console.log(o('│ ') + chalk.dim('─'.repeat(50)));
     console.log(
       o('│ ') +
-        `Actions: ${chalk.white(String(events.length))}  ` +
-        `Cost: ${chalk.yellow('$' + totalCost.toFixed(4))}  ` +
+        `Actions: ${chalk.white(String(s.total_actions))}  ` +
+        `Cost: ${chalk.yellow(costText(s))}  ` +
         `Drift: ${formatDriftScore(s.final_drift_score)}`,
     );
 

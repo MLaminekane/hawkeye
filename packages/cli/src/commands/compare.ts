@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import chalk from 'chalk';
 import { Storage } from '@mklamine/hawkeye-core';
+import { costText, NOT_MEASURED, perAction, tokensText } from '../usage-text.js';
 
 const o = chalk.hex('#ff5f1f');
 
@@ -114,12 +115,12 @@ export const compareCommand = new Command('compare')
       },
       {
         label: 'Cost',
-        values: comparisons.map((c) => '$' + c.session.total_cost_usd.toFixed(4)),
+        values: comparisons.map((c) => costText(c.session)),
         winner: 'low',
       },
       {
         label: 'Tokens',
-        values: comparisons.map((c) => c.session.total_tokens.toLocaleString()),
+        values: comparisons.map((c) => tokensText(c.session)),
         winner: 'low',
       },
       {
@@ -187,21 +188,16 @@ export const compareCommand = new Command('compare')
 
     // Cost efficiency = cost / action
     const efficiencies = comparisons.map((c) => ({
-      costPerAction:
-        c.session.total_actions > 0 ? c.session.total_cost_usd / c.session.total_actions : 0,
-      tokensPerAction:
-        c.session.total_actions > 0 ? c.session.total_tokens / c.session.total_actions : 0,
+      costPerAction: perAction(c.session.usage.cost_usd, c.session.total_actions),
+      tokensPerAction: perAction(c.session.usage.tokens, c.session.total_actions),
     }));
-
-    const bestCostIdx = efficiencies.reduce(
-      (best, e, i) =>
-        e.costPerAction > 0 && e.costPerAction < efficiencies[best].costPerAction ? i : best,
-      0,
-    );
+    const costs = efficiencies.map((e) => e.costPerAction ?? Infinity);
+    const bestCostIdx = costs.indexOf(Math.min(...costs));
 
     console.log(
       `  ${chalk.dim('$/action'.padEnd(labelWidth))}${efficiencies
         .map((e, i) => {
+          if (e.costPerAction === null) return NOT_MEASURED.padEnd(colWidth);
           const v = ('$' + e.costPerAction.toFixed(4)).padEnd(colWidth);
           return i === bestCostIdx ? chalk.green(v) : v;
         })
@@ -210,7 +206,12 @@ export const compareCommand = new Command('compare')
 
     console.log(
       `  ${chalk.dim('tok/action'.padEnd(labelWidth))}${efficiencies
-        .map((e) => String(Math.round(e.tokensPerAction)).padEnd(colWidth))
+        .map((e) =>
+          (e.tokensPerAction === null
+            ? NOT_MEASURED
+            : String(Math.round(e.tokensPerAction))
+          ).padEnd(colWidth),
+        )
         .join('')}`,
     );
 

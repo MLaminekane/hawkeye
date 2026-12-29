@@ -155,9 +155,91 @@ describe('Storage', () => {
     const session = storage.getSession('test-session-1');
     if (session.ok && session.value) {
       expect(session.value.status).toBe('completed');
-      expect(session.value.total_actions).toBe(1);
+      // A response of the model is not an action.
+      expect(session.value.total_actions).toBe(0);
+      expect(session.value.total_tokens).toBe(150);
       expect(session.value.total_cost_usd).toBeCloseTo(0.005);
       expect(session.value.ended_at).toBeTruthy();
     }
+  });
+
+  describe('what the numbers are worth', () => {
+    let sequence = 0;
+    const add = (type: TraceEvent['type'], data: object, costUsd = 0) =>
+      storage.appendEvent({
+        id: `event-${++sequence}`,
+        sessionId: 'test-session-1',
+        timestamp: new Date(),
+        type,
+        data: data as TraceEvent['data'],
+        durationMs: 0,
+        costUsd,
+      });
+    const response = (totalTokens: number, costUsd: number, more: object = {}) =>
+      add('llm_call', { model: 'claude-opus-5-6', totalTokens, ...more }, costUsd);
+    const session = () => {
+      const result = storage.getSession('test-session-1');
+      if (!result.ok || !result.value) throw new Error('no session');
+      return result.value;
+    };
+    const stats = () => {
+      const result = storage.getGlobalStats();
+      if (!result.ok) throw result.error;
+      return result.value;
+    };
+    beforeEach(() => storage.createSession(makeSession()));
+
+    it('has no drift score when nothing was scored', () => {
+      expect(stats()).toMatchObject({ avg_drift_score: null, scored_sessions: 0 });
+      storage.updateFinalDriftScore('test-session-1', 80);
+      expect(stats()).toMatchObject({ avg_drift_score: 80, scored_sessions: 1 });
+    });
+
+    it('does not call a session free when its responses were not measured', () => {
+      add('command', { command: 'ls' });
+      expect(session().usage).toMatchObject({ tokens: null, cost_usd: null, responses: 0 });
+      expect(stats()).toMatchObject({ measured_sessions: 0, total_actions: 1 });
+    });
+
+    it('gives the tokens, the cost and the model of a session in progress', () => {
+      add('command', { command: 'ls' });
+      response(1000, 0.5, { cacheReadTokens: 900 });
+      expect(session()).toMatchObject({
+        status: 'recording',
+        model: 'claude-opus-5-6',
+        total_actions: 1,
+        total_tokens: 1000,
+        total_cost_usd: 0.5,
+        usage: { responses: 1, tokens: 1000, cached_tokens: 900, cost_usd: 0.5, left_out: 0 },
+      });
+      expect(stats()).toMatchObject({ total_tokens: 1000, total_cost_usd: 0.5 });
+    });
+
+    it('counts once what an older version billed twice', () => {
+      add('file_write', { path: 'a.ts' }, 2);
+      response(1000, 2);
+      expect(session()).toMatchObject({ total_cost_usd: 2, usage: { counted_twice: true } });
+      const events = storage.getEvents('test-session-1');
+      expect(events.ok && events.value.map((e) => e.cost_usd)).toEqual([0, 2]);
+      expect(storage.getCostByFile('test-session-1')).toEqual({
+        ok: true,
+        value: [{ path: 'a.ts', cost: 2, edits: 1 }],
+      });
+    });
+
+    it('leaves out a transcript that is older than the recording', () => {
+      add('file_write', { path: 'a.ts', attributedCostUsd: 77.22 });
+      response(136_393_705, 77.22);
+      response(1000, 0.5);
+      storage.endSession('test-session-1', 'completed');
+      expect(session()).toMatchObject({
+        total_cost_usd: 0.5,
+        total_tokens: 1000,
+        usage: { responses: 1, left_out: 1 },
+      });
+      const files = storage.getCostByFile('test-session-1');
+      expect(files.ok && files.value[0]!.cost).toBe(0);
+      expect(stats()).toMatchObject({ total_cost_usd: 0.5, corrected_sessions: 1 });
+    });
   });
 });

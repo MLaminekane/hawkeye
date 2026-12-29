@@ -24,6 +24,22 @@ export interface SessionRow {
   final_drift_score: number | null;
   metadata: string | null;
   developer: string | null;
+  usage: SessionUsage;
+}
+
+/** What is known about the model responses of a session. `null` means not measured, never zero. */
+export interface SessionUsage {
+  responses: number;
+  tokens: number | null;
+  /** Part of `tokens` that was read again from the cache, at a much lower price. */
+  cached_tokens: number;
+  /** Tokens at the public price of the model. A subscription is billed in another way. */
+  cost_usd: number | null;
+  last_at: string | null;
+  /** Counts that also held responses from before the recording, and are not in the totals. */
+  left_out: number;
+  /** An older version billed the same response twice. It is counted once here. */
+  counted_twice: boolean;
 }
 
 export interface EventRow {
@@ -43,7 +59,97 @@ export interface EventRow {
  * Hook sessions bill an LLM response on its `llm_call` event only, so that summing
  * events gives the real total. The tool event keeps its share as `attributedCostUsd`.
  */
-const ATTRIBUTED_COST_SQL = `CASE WHEN cost_usd > 0 THEN cost_usd ELSE COALESCE(json_extract(data, '$.attributedCostUsd'), 0) END`;
+const attributedCost = (row: EventRow, data: Record<string, unknown>): number =>
+  row.cost_usd > 0 ? row.cost_usd : Number(data.attributedCostUsd ?? 0) || 0;
+
+/**
+ * A response reads one million tokens at most, and nearly each one calls a tool, which is when they
+ * are counted. More than this at once is a transcript from before the recording: older versions
+ * billed all of it to the first tool call.
+ */
+const MOST_TOKENS_AT_ONCE = 2_000_000;
+
+/** What the agent did or tried. Responses of the model, notes and errors are events, not actions. */
+export const ACTION_TYPES: readonly EventType[] = [
+  'command',
+  'file_read',
+  'file_write',
+  'file_delete',
+  'file_rename',
+  'api_call',
+  'git_commit',
+  'git_checkout',
+  'git_push',
+  'git_pull',
+  'git_merge',
+  'guardrail_block',
+];
+const IS_ACTION_SQL = `type IN (${ACTION_TYPES.map((type) => `'${type}'`).join(', ')})`;
+
+const TOKENS_SQL = `CASE WHEN type = 'llm_call' THEN json_extract(data, '$.totalTokens') END`;
+const COUNTED_SQL = `type = 'llm_call' AND COALESCE(json_extract(data, '$.totalTokens'), 0) <= ${MOST_TOKENS_AT_ONCE}`;
+const TOTALS_SQL = `
+  COALESCE(SUM(${IS_ACTION_SQL}), 0) AS actions,
+  COALESCE(SUM(${COUNTED_SQL}), 0) AS responses,
+  SUM(CASE WHEN ${COUNTED_SQL} THEN ${TOKENS_SQL} END) AS tokens,
+  COALESCE(SUM(CASE WHEN ${COUNTED_SQL} THEN json_extract(data, '$.cacheReadTokens') END), 0) AS cached,
+  COALESCE(SUM(CASE WHEN ${COUNTED_SQL} THEN cost_usd END), 0) AS responseCost,
+  COALESCE(SUM(type = 'llm_call' AND cost_usd > 0), 0) AS billed,
+  COALESCE(SUM(CASE WHEN type <> 'llm_call' THEN cost_usd END), 0) AS otherCost,
+  COALESCE(SUM(type = 'llm_call' AND NOT (${COUNTED_SQL})), 0) AS leftOut,
+  MAX(CASE WHEN type = 'llm_call' THEN timestamp END) AS lastAt`;
+
+interface TotalsRow {
+  actions: number;
+  responses: number;
+  tokens: number | null;
+  cached: number;
+  responseCost: number;
+  billed: number;
+  otherCost: number;
+  leftOut: number;
+  lastAt: string | null;
+}
+
+export interface SessionTotals {
+  actions: number;
+  usage: SessionUsage;
+}
+
+function readTotals(row: TotalsRow): SessionTotals {
+  const cost = row.responseCost + (row.billed > 0 ? 0 : row.otherCost);
+  return {
+    actions: row.actions,
+    usage: {
+      responses: row.responses,
+      tokens: row.tokens,
+      cached_tokens: row.cached,
+      cost_usd: row.responses > 0 || cost > 0 ? cost : null,
+      last_at: row.lastAt,
+      left_out: row.leftOut,
+      counted_twice: row.billed > 0 && row.otherCost > 0,
+    },
+  };
+}
+
+/** The same corrections, on the events themselves: what is shown must add up. */
+function correctCosts(rows: EventRow[]): EventRow[] {
+  const isResponse = (row: EventRow | undefined): boolean => row?.type === 'llm_call';
+  const billed = rows.some((row) => isResponse(row) && row.cost_usd > 0);
+  const tooBig = (row: EventRow | undefined): boolean =>
+    isResponse(row) &&
+    Number((JSON.parse(row!.data) as { totalTokens?: number }).totalTokens ?? 0) >
+      MOST_TOKENS_AT_ONCE;
+  if (!billed) return rows;
+  return rows.map((row, i) => {
+    if (isResponse(row)) return tooBig(row) ? { ...row, cost_usd: 0 } : row;
+    const fromBefore = tooBig(rows[i + 1]);
+    if (row.cost_usd === 0 && !fromBefore) return row;
+    const data = JSON.parse(row.data) as Record<string, unknown>;
+    data.attributedCostUsd = fromBefore ? 0 : attributedCost(row, data);
+    return { ...row, cost_usd: 0, data: JSON.stringify(data) };
+  });
+}
 
 const LEGACY_SESSION_TABLES = ['memory_items'];
 
@@ -160,14 +266,7 @@ export class Storage {
     gitCommitAfter?: string,
   ): Result<void> {
     try {
-      const stats = this.db
-        .prepare(
-          `SELECT COUNT(*) as total_actions,
-                  COALESCE(SUM(cost_usd), 0) as total_cost,
-                  COALESCE(SUM(CASE WHEN type = 'llm_call' THEN json_extract(data, '$.totalTokens') ELSE 0 END), 0) as total_tokens
-         FROM events WHERE session_id = ?`,
-        )
-        .get(sessionId) as { total_actions: number; total_cost: number; total_tokens: number };
+      const { actions, usage } = this.sessionTotals(sessionId);
 
       this.db
         .prepare(
@@ -180,9 +279,9 @@ export class Storage {
           status,
           new Date().toISOString(),
           gitCommitAfter ?? null,
-          stats.total_actions,
-          stats.total_cost,
-          stats.total_tokens,
+          actions,
+          usage.cost_usd ?? 0,
+          usage.tokens ?? 0,
           sessionId,
         );
       return { ok: true, value: undefined };
@@ -292,10 +391,17 @@ export class Storage {
     }
   }
 
-  /** The totals of a session are stored when it ends. Until then they come from its events. */
+  /** Totals come from the events: the ones stored at the end can predate a correction. */
   private withTotals(row: SessionRow): SessionRow {
-    if (row.status !== 'recording') return row;
-    const { actions, costUsd } = this.sessionTotals(row.id);
+    const { actions, usage } = this.sessionTotals(row.id);
+    const totals = {
+      total_actions: actions,
+      total_cost_usd: usage.cost_usd ?? 0,
+      total_tokens: usage.tokens ?? 0,
+      model: this.lastModel(row.id) ?? row.model,
+      usage,
+    };
+    if (row.status !== 'recording') return { ...row, ...totals };
     const drift = this.db
       .prepare(
         'SELECT score FROM drift_snapshots WHERE session_id = ? ORDER BY created_at DESC LIMIT 1',
@@ -303,10 +409,20 @@ export class Storage {
       .get(row.id) as { score: number } | undefined;
     return {
       ...row,
-      total_actions: actions,
-      total_cost_usd: costUsd,
+      ...totals,
       final_drift_score: drift?.score ?? row.final_drift_score,
     };
+  }
+
+  /** The model that really answered: the one given at the start can be a guess or change. */
+  private lastModel(sessionId: string): string | null {
+    const row = this.db
+      .prepare(
+        `SELECT json_extract(data, '$.model') AS model FROM events
+         WHERE session_id = ? AND type = 'llm_call' ORDER BY sequence DESC LIMIT 1`,
+      )
+      .get(sessionId) as { model: string | null } | undefined;
+    return row?.model ?? null;
   }
 
   listSessions(options?: { limit?: number; status?: string }): Result<SessionRow[]> {
@@ -351,7 +467,7 @@ export class Storage {
       }
 
       const rows = this.db.prepare(query).all(...params) as EventRow[];
-      return { ok: true, value: rows };
+      return { ok: true, value: correctCosts(rows) };
     } catch (e) {
       return { ok: false, error: e as Error };
     }
@@ -382,12 +498,12 @@ export class Storage {
   }
 
   /** Counts without loading the events. */
-  sessionTotals(sessionId: string): { actions: number; costUsd: number } {
-    return this.db
-      .prepare(
-        'SELECT COUNT(*) AS actions, COALESCE(SUM(cost_usd), 0) AS costUsd FROM events WHERE session_id = ?',
-      )
-      .get(sessionId) as { actions: number; costUsd: number };
+  sessionTotals(sessionId: string): SessionTotals {
+    return readTotals(
+      this.db
+        .prepare(`SELECT ${TOTALS_SQL} FROM events WHERE session_id = ?`)
+        .get(sessionId) as TotalsRow,
+    );
   }
 
   /** Ends the sessions without any event since that time. Returns their ids. */
@@ -540,98 +656,71 @@ export class Storage {
   }
 
   getCostByFile(sessionId: string): Result<Array<{ path: string; cost: number; edits: number }>> {
-    try {
-      const rows = this.db
-        .prepare(
-          `
-        SELECT json_extract(data, '$.path') as path,
-               COALESCE(SUM(${ATTRIBUTED_COST_SQL}), 0) as cost,
-               COUNT(*) as edits
-        FROM events
-        WHERE session_id = ? AND type IN ('file_write', 'file_delete', 'file_rename')
-        AND json_extract(data, '$.path') IS NOT NULL
-        GROUP BY path
-        ORDER BY cost DESC
-      `,
-        )
-        .all(sessionId) as Array<{ path: string; cost: number; edits: number }>;
-      return { ok: true, value: rows };
-    } catch (e) {
-      return { ok: false, error: e as Error };
+    const events = this.getEvents(sessionId);
+    if (!events.ok) return events;
+    const files = new Map<string, { path: string; cost: number; edits: number }>();
+    for (const row of events.value) {
+      if (!['file_write', 'file_delete', 'file_rename'].includes(row.type)) continue;
+      const data = JSON.parse(row.data) as Record<string, unknown>;
+      if (typeof data.path !== 'string') continue;
+      const file = files.get(data.path) ?? { path: data.path, cost: 0, edits: 0 };
+      file.cost += attributedCost(row, data);
+      file.edits++;
+      files.set(data.path, file);
     }
+    return { ok: true, value: [...files.values()].sort((a, b) => b.cost - a.cost) };
   }
 
   getGlobalStats(): Result<GlobalStats> {
     try {
-      // Use a CTE that computes live stats for active sessions from events table,
-      // since sessions table only updates cost/tokens/actions on session end.
-      const row = this.db
+      const sessions = this.db
         .prepare(
-          `
-        WITH session_stats AS (
-          SELECT
-            s.id,
-            s.status,
-            s.final_drift_score,
-            s.started_at,
-            CASE WHEN s.status = 'recording' AND s.total_cost_usd = 0
-              THEN COALESCE((SELECT SUM(e.cost_usd) FROM events e WHERE e.session_id = s.id), 0)
-              ELSE s.total_cost_usd
-            END as real_cost,
-            CASE WHEN s.status = 'recording' AND s.total_tokens = 0
-              THEN COALESCE((SELECT COUNT(*) FROM events e WHERE e.session_id = s.id), 0)
-              ELSE s.total_tokens
-            END as real_tokens,
-            CASE WHEN s.status = 'recording' AND s.total_actions = 0
-              THEN COALESCE((SELECT COUNT(*) FROM events e WHERE e.session_id = s.id), 0)
-              ELSE s.total_actions
-            END as real_actions
-          FROM sessions s
+          `SELECT COUNT(*) AS total_sessions,
+                  COALESCE(SUM(status = 'recording'), 0) AS active_sessions,
+                  COALESCE(SUM(status = 'completed'), 0) AS completed_sessions,
+                  COALESCE(SUM(status = 'aborted'), 0) AS aborted_sessions,
+                  MIN(started_at) AS first_session,
+                  MAX(started_at) AS last_session
+           FROM sessions`,
         )
-        SELECT
-          COUNT(*) as total_sessions,
-          SUM(CASE WHEN status = 'recording' THEN 1 ELSE 0 END) as active_sessions,
-          SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_sessions,
-          SUM(CASE WHEN status = 'aborted' THEN 1 ELSE 0 END) as aborted_sessions,
-          COALESCE(SUM(real_actions), 0) as total_actions,
-          COALESCE(SUM(real_cost), 0) as total_cost_usd,
-          COALESCE(AVG(CASE WHEN final_drift_score IS NOT NULL THEN final_drift_score END), 0) as avg_drift_score,
-          COALESCE(SUM(real_tokens), 0) as total_tokens,
-          MIN(started_at) as first_session,
-          MAX(started_at) as last_session
-        FROM session_stats
-      `,
-        )
-        .get() as GlobalStats;
-      return { ok: true, value: row };
-    } catch (e) {
-      return { ok: false, error: e as Error };
-    }
-  }
-
-  getDevAnalytics(): Result<DeveloperAnalytics[]> {
-    try {
-      const rows = this.db
+        .get() as Pick<
+        GlobalStats,
+        | 'total_sessions'
+        | 'active_sessions'
+        | 'completed_sessions'
+        | 'aborted_sessions'
+        | 'first_session'
+        | 'last_session'
+      >;
+      // A session in progress has no final score yet: its latest one counts.
+      const drift = this.db
         .prepare(
-          `
-        SELECT
-          COALESCE(developer, 'unknown') as developer,
-          COUNT(*) as total_sessions,
-          SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_sessions,
-          SUM(CASE WHEN status = 'aborted' THEN 1 ELSE 0 END) as aborted_sessions,
-          COALESCE(SUM(total_actions), 0) as total_actions,
-          COALESCE(SUM(total_cost_usd), 0) as total_cost_usd,
-          COALESCE(SUM(total_tokens), 0) as total_tokens,
-          COALESCE(AVG(CASE WHEN final_drift_score IS NOT NULL THEN final_drift_score END), 0) as avg_drift_score,
-          MIN(started_at) as first_session,
-          MAX(started_at) as last_session
-        FROM sessions
-        GROUP BY COALESCE(developer, 'unknown')
-        ORDER BY total_sessions DESC
-      `,
+          `SELECT AVG(score) AS avg_drift_score, COUNT(score) AS scored_sessions FROM (
+             SELECT COALESCE(final_drift_score,
+               (SELECT score FROM drift_snapshots d WHERE d.session_id = s.id
+                ORDER BY created_at DESC LIMIT 1)) AS score
+             FROM sessions s)`,
         )
-        .all() as DeveloperAnalytics[];
-      return { ok: true, value: rows };
+        .get() as Pick<GlobalStats, 'avg_drift_score' | 'scored_sessions'>;
+      const totals = (
+        this.db.prepare(`SELECT ${TOTALS_SQL} FROM events GROUP BY session_id`).all() as TotalsRow[]
+      ).map(readTotals);
+      const sum = (value: (t: SessionTotals) => number | null): number =>
+        totals.reduce((total, t) => total + (value(t) ?? 0), 0);
+      return {
+        ok: true,
+        value: {
+          ...sessions,
+          ...drift,
+          total_actions: sum((t) => t.actions),
+          total_cost_usd: sum((t) => t.usage.cost_usd),
+          total_tokens: sum((t) => t.usage.tokens),
+          cached_tokens: sum((t) => t.usage.cached_tokens),
+          measured_sessions: totals.filter((t) => t.usage.cost_usd !== null).length,
+          corrected_sessions: totals.filter((t) => t.usage.left_out > 0 || t.usage.counted_twice)
+            .length,
+        },
+      };
     } catch (e) {
       return { ok: false, error: e as Error };
     }
@@ -696,18 +785,6 @@ export class Storage {
       const now = new Date().toISOString();
 
       const doFork = this.db.transaction(() => {
-        // Recompute totals from copied events
-        const totalCostUsd = events.reduce((sum, e) => sum + (e.cost_usd || 0), 0);
-        const totalActions = events.length;
-        const totalTokens = events.reduce((sum, e) => {
-          try {
-            const data = JSON.parse(e.data);
-            return sum + (data.totalTokens || 0);
-          } catch {
-            return sum;
-          }
-        }, 0);
-
         // Augment metadata with fork info
         let metadata: Record<string, unknown> = {};
         try {
@@ -743,9 +820,9 @@ export class Storage {
             source.started_at,
             now,
             'completed',
-            totalCostUsd,
-            totalTokens,
-            totalActions,
+            0,
+            0,
+            0,
             finalDrift,
             JSON.stringify(metadata),
             source.developer,
@@ -862,6 +939,7 @@ export class Storage {
           ? statsResult.value
           : {
               total_events: 0,
+              action_count: 0,
               command_count: 0,
               file_count: 0,
               llm_count: 0,
@@ -888,24 +966,16 @@ export class Storage {
           )
           .all(sid) as Array<{ path: string }>;
 
-        const topCost = this.db
-          .prepare(
-            `
-          SELECT json_extract(data, '$.path') as path, COALESCE(SUM(${ATTRIBUTED_COST_SQL}), 0) as cost
-          FROM events
-          WHERE session_id = ? AND type IN ('file_write', 'file_delete', 'file_rename')
-          AND json_extract(data, '$.path') IS NOT NULL
-          GROUP BY path ORDER BY cost DESC LIMIT 5
-        `,
-          )
-          .all(sid) as Array<{ path: string; cost: number }>;
+        const byFile = this.getCostByFile(sid);
 
         results.push({
           session,
           stats,
           durationMs,
           filesChanged: files.map((f) => f.path),
-          topCostFiles: topCost,
+          topCostFiles: byFile.ok
+            ? byFile.value.slice(0, 5).map(({ path, cost }) => ({ path, cost }))
+            : [],
         });
       }
       return { ok: true, value: results };
@@ -928,13 +998,16 @@ export class Storage {
           SUM(CASE WHEN type LIKE 'git_%' THEN 1 ELSE 0 END) as git_count,
           SUM(CASE WHEN type = 'error' THEN 1 ELSE 0 END) as error_count,
           SUM(CASE WHEN type IN ('guardrail_trigger','guardrail_block') THEN 1 ELSE 0 END) as guardrail_count,
-          COALESCE(SUM(cost_usd), 0) as total_cost_usd,
           COALESCE(SUM(duration_ms), 0) as total_duration_ms
         FROM events WHERE session_id = ?
       `,
         )
         .get(sessionId) as SessionStats;
-      return { ok: true, value: row };
+      const { actions, usage } = this.sessionTotals(sessionId);
+      return {
+        ok: true,
+        value: { ...row, action_count: actions, total_cost_usd: usage.cost_usd ?? 0 },
+      };
     } catch (e) {
       return { ok: false, error: e as Error };
     }
@@ -947,9 +1020,16 @@ export interface GlobalStats {
   completed_sessions: number;
   aborted_sessions: number;
   total_actions: number;
+  /** Only the sessions whose responses were measured: see `measured_sessions`. */
   total_cost_usd: number;
-  avg_drift_score: number;
   total_tokens: number;
+  cached_tokens: number;
+  measured_sessions: number;
+  /** Sessions with counts of an older version that were left out or counted once. */
+  corrected_sessions: number;
+  /** `null` when no session was scored. Never zero for "not measured". */
+  avg_drift_score: number | null;
+  scored_sessions: number;
   first_session: string | null;
   last_session: string | null;
 }
@@ -967,6 +1047,7 @@ export interface GuardrailViolationRow {
 
 export interface SessionStats {
   total_events: number;
+  action_count: number;
   command_count: number;
   file_count: number;
   llm_count: number;
@@ -984,17 +1065,4 @@ export interface SessionComparison {
   durationMs: number;
   filesChanged: string[];
   topCostFiles: Array<{ path: string; cost: number }>;
-}
-
-export interface DeveloperAnalytics {
-  developer: string;
-  total_sessions: number;
-  completed_sessions: number;
-  aborted_sessions: number;
-  total_actions: number;
-  total_cost_usd: number;
-  total_tokens: number;
-  avg_drift_score: number;
-  first_session: string | null;
-  last_session: string | null;
 }

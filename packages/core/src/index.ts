@@ -19,7 +19,7 @@ export type {
   AppConfig,
 } from './types.js';
 
-export { Storage } from './storage/sqlite.js';
+export { ACTION_TYPES, Storage } from './storage/sqlite.js';
 export type {
   SessionRow,
   EventRow,
@@ -27,7 +27,8 @@ export type {
   GuardrailViolationRow,
   SessionStats,
   SessionComparison,
-  DeveloperAnalytics,
+  SessionTotals,
+  SessionUsage,
 } from './storage/sqlite.js';
 
 export { createRecorder } from './recorder.js';

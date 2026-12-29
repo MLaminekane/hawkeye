@@ -34,6 +34,30 @@ describe('hook cost tracking', () => {
     expect(usage?.costUsd).toBeCloseTo(0.4 + 0.01);
   });
 
+  it('leaves out what came before the recording and what was already counted', () => {
+    const line = (id: string, timestamp: string) =>
+      JSON.stringify({
+        type: 'assistant',
+        timestamp,
+        message: { id, model: 'claude-opus-5-6', usage: { input_tokens: 1000, output_tokens: 0 } },
+      });
+    const transcript = join(dir, 'resumed.jsonl');
+    writeFileSync(
+      transcript,
+      [
+        line('last week', '2026-12-20T10:00:00Z'),
+        line('billed', '2026-12-28T10:00:01Z'),
+        line('new', '2026-12-28T10:00:02Z'),
+      ].join('\n'),
+    );
+    const usage = readClaudeCodeUsage('unused', 0, transcript, {
+      since: '2026-12-28T10:00:00Z',
+      counted: 'billed',
+    });
+    expect(usage?.inputTokens).toBe(1000);
+    expect(usage?.messageId).toBe('new');
+  });
+
   it('counts attributed file cost without adding it to the session total', () => {
     const storage = new Storage(join(dir, 'traces.db'));
     storage.createSession({

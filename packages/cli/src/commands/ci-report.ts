@@ -6,6 +6,7 @@
 import { homedir } from 'node:os';
 import type { EventRow, SessionRow, Storage } from '@mklamine/hawkeye-core';
 import { defaultPolicy, evaluate, hawkeyeHome } from '@mklamine/hawkeye-core/protection';
+import { NOT_MEASURED } from '../usage-text.js';
 
 export type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
 
@@ -145,8 +146,8 @@ export function generateCIReport(input: CIReportInput): CIReportResult {
     '|---|---|',
     `| Objective | ${code(session.objective ?? '')} |`,
     `| Agent | ${code(agent)} |`,
-    `| On track | ${drift === null ? 'not measured' : `${drift}/100`} |`,
-    `| Cost | ${dollars(session.total_cost_usd)} |`,
+    `| On track | ${drift === null ? NOT_MEASURED : `${drift}/100`} |`,
+    `| Cost | ${session.usage.cost_usd === null ? NOT_MEASURED : dollars(session.usage.cost_usd)} |`,
     `| Duration | ${duration(session)} |`,
     `| Actions | ${session.total_actions} (${plural(commands, 'command')}, ${plural(files.size, 'file')} changed) |`,
     '',

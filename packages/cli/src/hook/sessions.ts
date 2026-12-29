@@ -15,7 +15,6 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { slidingDriftScore, type Storage } from '@mklamine/hawkeye-core';
 import { getDeveloperName } from '../config.js';
-import { DEFAULT_MODEL } from './usage.js';
 
 export interface HookSession {
   hawkeyeSessionId: string;
@@ -26,7 +25,8 @@ export interface HookSession {
   eventCount: number;
   totalCostUsd: number;
   driftScores: number[];
-  model: string;
+  /** Known once a response was read. */
+  model?: string;
   /** Bytes of the transcript already counted. */
   lastJsonlOffset?: number;
   /** Last response counted, because one response can call several tools. */
@@ -154,7 +154,6 @@ export function openSession(
       eventCount: 0,
       totalCostUsd: 0,
       driftScores: [],
-      model: DEFAULT_MODEL,
     };
     if (!pending.sessionId) {
       storage.createSession({
@@ -164,7 +163,6 @@ export function openSession(
         status: 'recording',
         metadata: {
           agent,
-          model: DEFAULT_MODEL,
           workingDir: project,
           gitBranch: gitBranch(project),
           developer: getDeveloperName(),

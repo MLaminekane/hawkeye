@@ -271,7 +271,7 @@ export function createMcpServer(storage: Storage, cwd?: string): McpServer {
         started_at: session.started_at,
         status: session.status,
         actions_so_far: session.total_actions,
-        cost_so_far_usd: session.total_cost_usd,
+        cost_so_far_usd: session.usage.cost_usd,
         drift_score: session.final_drift_score,
       };
 
@@ -300,27 +300,9 @@ export function createMcpServer(storage: Storage, cwd?: string): McpServer {
         };
       }
 
-      // Compute live cost from events for recording sessions
-      let totalCost = session.total_cost_usd;
-      let totalTokens = session.total_tokens;
-      let totalActions = session.total_actions;
-
-      if (session.status === 'recording' || session.status === 'paused') {
-        const eventsResult = storage.getEvents(session.id);
-        if (eventsResult.ok) {
-          totalCost = eventsResult.value.reduce((sum, e) => sum + e.cost_usd, 0);
-          totalTokens = eventsResult.value.reduce((sum, e) => {
-            const d = tryParseJson(e.data);
-            return (
-              sum +
-              (d && typeof d === 'object' && 'totalTokens' in d
-                ? (d as { totalTokens: number }).totalTokens
-                : 0)
-            );
-          }, 0);
-          totalActions = eventsResult.value.length;
-        }
-      }
+      const totalCost = session.total_cost_usd;
+      const totalTokens = session.total_tokens;
+      const totalActions = session.total_actions;
 
       // Check cost limits from config
       const config = loadConfigSafe(workingDir);
@@ -337,6 +319,8 @@ export function createMcpServer(storage: Storage, cwd?: string): McpServer {
 
       const response = {
         session_id: session.id,
+        // False: the zeros below are not measures.
+        measured: session.usage.cost_usd !== null,
         total_cost_usd: Number(totalCost.toFixed(6)),
         total_tokens: totalTokens,
         total_actions: totalActions,
