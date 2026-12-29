@@ -2,6 +2,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { defaultPolicy, evaluate, type ToolCall } from '../protection/engine.js';
 import type { TraceEvent, DriftFlag } from '../types.js';
+import { driftLevel } from './levels.js';
 import { Logger } from '../logger.js';
 
 const logger = new Logger('drift:scorer');
@@ -28,12 +29,6 @@ function risk(call: ToolCall, project: string): { points: number; reason: string
     policy: defaultPolicy(),
   });
   return decision === 'allow' ? null : { points: decision === 'deny' ? 40 : 15, reason };
-}
-
-function flagFromScore(score: number): DriftFlag {
-  if (score >= 70) return 'ok';
-  if (score >= 40) return 'warning';
-  return 'critical';
 }
 
 export function scoreHeuristic(events: TraceEvent[], context: ScoringContext): DriftResult {
@@ -177,7 +172,7 @@ export function scoreHeuristic(events: TraceEvent[], context: ScoringContext): D
   }
 
   score = Math.max(0, Math.min(100, score));
-  const flag = flagFromScore(score);
+  const flag = driftLevel(score);
 
   const reason =
     issues.length > 0 ? issues.slice(0, 3).join('. ') : 'Actions appear consistent with objective';

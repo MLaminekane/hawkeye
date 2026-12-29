@@ -33,6 +33,10 @@
     "./models": {
       "import": "./dist/llm/models.js",
       "types": "./dist/llm/models.d.ts"
+    },
+    "./drift-levels": {
+      "import": "./dist/drift/levels.js",
+      "types": "./dist/drift/levels.d.ts"
     }
   },
   "files": [

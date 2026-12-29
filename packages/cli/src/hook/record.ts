@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  DRIFT_CHECK,
   guardrailEventData,
   redactDeep,
   scoreHeuristic,
@@ -19,8 +20,6 @@ import { describeAction, type Verdict } from '../guard.js';
 import { eventData, eventType, type HookCall, type HookData } from './events.js';
 import { withSessions, type HookSession } from './sessions.js';
 import { readClaudeCodeUsage } from './usage.js';
-
-const DRIFT_CHECK_EVERY = 5;
 
 export function openTraces(project: string): Storage {
   mkdirSync(join(project, '.hawkeye'), { recursive: true, mode: 0o700 });
@@ -158,7 +157,7 @@ export function recordToolCall(
     tracked.lastActivityAt = new Date().toISOString();
     return ++tracked.eventCount;
   });
-  const due = count > 0 && count % DRIFT_CHECK_EVERY === 0;
+  const due = count > 0 && count % DRIFT_CHECK.every === 0;
   return { costUsd, drift: due ? checkDrift(project, storage, session, eventId) : null };
 }
 
@@ -168,7 +167,8 @@ function checkDrift(
   session: HookSession,
   eventId: string,
 ): Recorded['drift'] {
-  const events = storage.getEvents(session.hawkeyeSessionId, { limit: 20 });
+  // The latest ones: the first events of a long session say nothing about what it does now.
+  const events = storage.getEvents(session.hawkeyeSessionId, { last: DRIFT_CHECK.events });
   if (!events.ok || events.value.length < 3) return null;
   const result = scoreHeuristic(
     events.value.map((row) => ({

@@ -28,6 +28,7 @@ export type {
   SessionStats,
   SessionComparison,
   SessionTotals,
+  SessionCounts,
   SessionUsage,
 } from './storage/sqlite.js';
 
@@ -79,6 +80,7 @@ export { createDriftEngine } from './drift/engine.js';
 export type { DriftEngine, DriftCheckResult, DriftAlertCallback } from './drift/engine.js';
 
 export { scoreHeuristic, slidingDriftScore } from './drift/scorer.js';
+export { DRIFT_CHECK, DRIFT_LEVELS, driftLevel } from './drift/levels.js';
 export type { DriftResult } from './drift/scorer.js';
 
 export { buildDriftPrompt, parseDriftResponse } from './drift/prompts.js';

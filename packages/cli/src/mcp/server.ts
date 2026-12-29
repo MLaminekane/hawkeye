@@ -4,7 +4,7 @@ import { findProject, Guard } from '../guard.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Storage, EventType } from '@mklamine/hawkeye-core';
-import { analyzeRootCause } from '@mklamine/hawkeye-core';
+import { analyzeRootCause, DRIFT_LEVELS } from '@mklamine/hawkeye-core';
 import { loadConfig } from '../config.js';
 import type { GuardrailRuleSetting } from '../config.js';
 
@@ -215,9 +215,6 @@ export function createMcpServer(storage: Storage, cwd?: string): McpServer {
       const snapshots = driftResult.ok ? driftResult.value : [];
       const latest = snapshots[snapshots.length - 1];
 
-      // Load thresholds from config
-      const config = loadConfigSafe(workingDir);
-
       const response = {
         session_id: session.id,
         objective: session.objective,
@@ -227,9 +224,9 @@ export function createMcpServer(storage: Storage, cwd?: string): McpServer {
         drift_reason: latest?.reason ?? null,
         total_checks: snapshots.length,
         thresholds: {
-          ok: `>= ${config.drift.warningThreshold}`,
-          warning: `${config.drift.criticalThreshold} - ${config.drift.warningThreshold - 1}`,
-          critical: `< ${config.drift.criticalThreshold}`,
+          ok: `>= ${DRIFT_LEVELS.warning}`,
+          warning: `${DRIFT_LEVELS.critical} - ${DRIFT_LEVELS.warning - 1}`,
+          critical: `< ${DRIFT_LEVELS.critical}`,
         },
         recommendation:
           latest?.flag === 'critical'
@@ -754,7 +751,7 @@ export function createMcpServer(storage: Storage, cwd?: string): McpServer {
     async (uri) => {
       const id = uri.pathname.split('/').pop() || '';
       const sessionResult = storage.getSession(id);
-      const eventsResult = storage.getEvents(id, { limit: 50 });
+      const eventsResult = storage.getEvents(id, { last: 50 });
 
       const data = {
         session: sessionResult.ok ? sessionResult.value : null,
@@ -858,7 +855,6 @@ function loadConfigSafe(cwd: string) {
   } catch {}
   // Return minimal defaults
   return {
-    drift: { warningThreshold: 60, criticalThreshold: 30 },
     guardrails: [],
   };
 }
