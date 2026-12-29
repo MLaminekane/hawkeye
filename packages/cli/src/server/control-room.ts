@@ -137,67 +137,46 @@ export function roomState(facts: RoomFacts): RoomState {
   };
 }
 
-/** `held`: blocked or asked about. `none`: not even seen. */
-export type Cover = 'held' | 'none';
-
-export interface Coverage {
-  covers: { id: string; label: string; state: Cover; detail: string }[];
-  /** What Hawkeye does not see or cannot stop on this machine, as it is set up now. */
-  blind: string[];
+/** Agents whose hook is in this project and not in the settings of the account. */
+function checkedHereOnly(facts: RoomFacts): string[] {
+  const everywhere = guarded({ ...facts, hooks: facts.hooks.filter((h) => h.everywhere) });
+  return guarded(facts).filter((name) => !everywhere.includes(name));
 }
 
-/** What is really held today. */
-export function coverage(facts: RoomFacts): Coverage {
-  const agents = guarded(facts);
+/** Why some actions of the agents are not checked, one sentence for each reason. */
+function holes(facts: RoomFacts): string[] {
   const others = unguarded(facts);
   const open = facts.hooks.filter((h) => h.guards && !h.problem && !h.failsClosed);
-  const everywhere = guarded({ ...facts, hooks: facts.hooks.filter((h) => h.everywhere) });
-  const onlyHere = agents.filter((name) => !everywhere.includes(name));
-  return {
-    covers: [
-      {
-        id: 'actions',
-        label: 'Actions of the agents',
-        state: agents.length > 0 ? 'held' : 'none',
-        detail:
-          agents.length > 0
-            ? `${list(agents)}: commands, files and tools are checked before they run. What is dangerous is refused or asked about.${onlyHere.length > 0 ? ` ${list(onlyHere)}: only in this project.` : ''}`
-            : 'No agent asks Hawkeye before it acts in this project.',
-      },
-      {
-        id: 'programs',
-        label: 'Programs started by an agent',
-        state: 'none',
-        detail: 'Nothing limits a program once it runs. Use the sandbox of the agent as well.',
-      },
-    ],
-    blind: [
-      ...(onlyHere.length > 0
-        ? [
-            `Your other projects: ${list(onlyHere)} is only checked where the hooks are installed. For every project: hawkeye hooks install --scope user`,
-          ]
-        : []),
-      ...(others.length > 0 ? [`${list(others)}: no working hook, so nothing is checked.`] : []),
-      ...(open.length > 0
-        ? [
-            `If the hook itself fails, ${list([...new Set(open.map((h) => agentName(h.target)))])} runs the action anyway.`,
-          ]
-        : []),
-      ...(facts.failMode === 'open'
-        ? ['failMode is open: when Hawkeye cannot answer, the action runs.']
-        : []),
-      'What you type yourself, and agents that are not listed here, are not checked by the hooks.',
-      'An attack that looks like ordinary work can pass.',
-    ],
-  };
+  const onlyHere = checkedHereOnly(facts);
+  return [
+    ...(others.length > 0 ? [`${list(others)}: no working hook, so nothing is checked.`] : []),
+    ...(onlyHere.length > 0
+      ? [`${list(onlyHere)}: only in this project, not in your others.`]
+      : []),
+    ...(open.length > 0
+      ? [
+          `If the hook itself fails, ${list([...new Set(open.map((h) => agentName(h.target)))])} runs the action anyway.`,
+        ]
+      : []),
+    ...(facts.failMode === 'open'
+      ? ['failMode is open: when Hawkeye cannot answer, the action runs.']
+      : []),
+  ];
 }
+
+/** True whatever the settings are. */
+export const LIMITS = [
+  'A program once it runs: only the command that starts it is checked. Use the sandbox of the agent as well.',
+  'What you type yourself, and agents that are not listed here.',
+  'An attack that looks like ordinary work.',
+];
 
 export function posture(facts: RoomFacts): PostureItem[] {
   const { approvers } = facts;
   const out: PostureItem[] = [];
   const agents = guarded(facts);
   const broken = facts.hooks.find((h) => h.problem);
-  const open = facts.hooks.filter((h) => h.guards && !h.failsClosed);
+  const gap = holes(facts).join(' ');
   out.push(
     broken
       ? {
@@ -218,14 +197,13 @@ export function posture(facts: RoomFacts): PostureItem[] {
         : {
             id: 'hooks',
             label: 'Agents checked',
-            state: open.length > 0 || facts.failMode === 'open' ? 'partial' : 'on',
-            detail: `${list(agents)}: each action is checked before it runs.`,
-            ...(open.length > 0
-              ? {
-                  gap: `If the hook itself fails, ${list(open.map((h) => agentName(h.target)))} runs the action anyway.`,
-                }
-              : facts.failMode === 'open'
-                ? { gap: 'failMode is open: actions go through when Hawkeye cannot answer.' }
+            state: gap ? 'partial' : 'on',
+            detail: `${list(agents)}: commands, files and tools are checked before they run.`,
+            ...(gap ? { gap } : {}),
+            ...(checkedHereOnly(facts).length > 0
+              ? { command: 'hawkeye hooks install --scope user' }
+              : unguarded(facts).length > 0
+                ? { command: 'hawkeye hooks install' }
                 : {}),
           },
   );

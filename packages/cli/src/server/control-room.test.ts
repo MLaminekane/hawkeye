@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coverage, nextStep, posture, roomState, type RoomFacts } from './control-room.js';
+import { nextStep, posture, roomState, type RoomFacts } from './control-room.js';
 
 const facts = (changes: Partial<RoomFacts> = {}): RoomFacts => ({
   frozen: null,
@@ -61,59 +61,6 @@ describe('roomState', () => {
   });
 });
 
-describe('coverage', () => {
-  const state = (changes: Partial<RoomFacts>, id: string) =>
-    coverage(facts(changes)).covers.find((c) => c.id === id)!.state;
-
-  it('only calls held what can really be stopped', () => {
-    expect(state({}, 'actions')).toBe('held');
-    expect(state({ hooks: [] }, 'actions')).toBe('none');
-    expect(state({}, 'programs')).toBe('none');
-  });
-
-  it('always names blind spots, also when everything is on', () => {
-    expect(coverage(facts()).blind.length).toBeGreaterThan(1);
-    const codex = {
-      target: 'codex',
-      everywhere: true,
-      guards: true,
-      failsClosed: false,
-      problem: null,
-    };
-    const claude = {
-      target: 'claude',
-      everywhere: true,
-      guards: false,
-      failsClosed: false,
-      problem: null,
-    };
-    const blind = coverage(facts({ hooks: [codex, claude], failMode: 'open' })).blind.join('\n');
-    expect(blind).toMatch(/Claude Code: no working hook/);
-    expect(blind).toMatch(/Codex runs the action anyway/);
-    expect(blind).toMatch(/failMode is open/);
-  });
-
-  it('says when the other projects, or another agent, are not checked', () => {
-    const [hook] = facts().hooks;
-    const about = (changes: Partial<RoomFacts>) => {
-      const { covers, blind } = coverage(facts(changes));
-      return { actions: covers[0]!.detail, blind: blind.join('\n') };
-    };
-    const local = about({ hooks: [{ ...hook!, everywhere: false }] });
-    expect(local.actions).toContain('Claude Code: only in this project');
-    expect(local.blind).toContain('Your other projects');
-    // A hook for every project that does not work covers nothing.
-    const broken = { ...hook!, problem: 'gone' };
-    expect(about({ hooks: [{ ...hook!, everywhere: false }, broken] }).blind).toContain(
-      'Your other',
-    );
-    expect(about({}).actions).not.toContain('only in this project');
-    expect(about({}).blind).not.toContain('Your other projects');
-    // Codex has no hook file at all: nothing else would name it.
-    expect(about({ agentsHere: ['claude', 'codex'] }).blind).toContain('Codex: no working hook');
-  });
-});
-
 describe('posture', () => {
   const item = (changes: Partial<RoomFacts>, id: string) =>
     posture(facts(changes)).find((p) => p.id === id)!;
@@ -123,6 +70,26 @@ describe('posture', () => {
     expect(item({ hooks: [] }, 'hooks').command).toContain('hooks install');
     expect(item({ alerts: 2, outboxFailing: 1 }, 'alerts').state).toBe('problem');
     expect(item({ approvers: [] }, 'approvers').state).toBe('partial');
+  });
+
+  it('never calls the agents checked when some of their actions are not', () => {
+    const [hook] = facts().hooks;
+    const hooks = (changes: Partial<RoomFacts>) => item(changes, 'hooks');
+    expect(hooks({})).toMatchObject({ state: 'on' });
+    expect(hooks({}).gap).toBeUndefined();
+    const partly = (changes: Partial<RoomFacts>, why: RegExp) => {
+      expect(hooks(changes).state).toBe('partial');
+      expect(hooks(changes).gap).toMatch(why);
+    };
+    // Codex has no hook file at all: nothing else would name it.
+    partly({ agentsHere: ['claude', 'codex'] }, /^Codex: no working hook/);
+    partly({ failMode: 'open' }, /failMode is open/);
+    partly({ hooks: [{ ...hook!, failsClosed: false }] }, /Claude Code runs the action anyway/);
+    const local = { ...hook!, everywhere: false };
+    partly({ hooks: [local] }, /Claude Code: only in this project/);
+    expect(hooks({ hooks: [local] }).command).toContain('--scope user');
+    // A hook for every project that does not guard covers nothing.
+    partly({ hooks: [local, { ...hook!, guards: false }] }, /only in this project/);
   });
 });
 

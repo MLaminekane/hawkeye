@@ -1,6 +1,6 @@
 /** Turns the state of the protection into words. No React here. */
 
-import type { AuditEntry, Cover, Level, PostureItem } from './api';
+import type { AuditEntry, Level, PostureItem } from './api';
 import type { Tone } from './components/ui';
 
 /** How a level looks. The word is always written: the colour only helps. */
@@ -16,11 +16,6 @@ export const POSTURE: Record<PostureItem['state'], { tone: Tone; label: string }
   partial: { tone: 'warn', label: 'Partly' },
   off: { tone: 'neutral', label: 'Off' },
   problem: { tone: 'bad', label: 'Problem' },
-};
-
-export const COVER: Record<Cover, { tone: Tone; label: string }> = {
-  held: { tone: 'good', label: 'Stops' },
-  none: { tone: 'neutral', label: 'Not covered' },
 };
 
 /** Same limits as the engine: from 0.50 a person decides, from 0.85 it is blocked. */

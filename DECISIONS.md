@@ -148,3 +148,4 @@ Décision de Lamine : garder le contrôle des agents, les approbations, le journ
     - Les anciens shims, dans `~/.hawkeye/shims`, ne marchent plus. S'ils ont été installés, il faut effacer ce dossier et l'enlever du `PATH`.
 93. **Le code d'un approbateur sert maintenant à chaque oui**, dans le terminal. Avant, il ne protégeait que les demandes du gouverneur : un oui à l'agent n'en demandait pas. Refuser ou retirer un oui n'en demande jamais.
 94. **Plus de page d'accueil, de vidéo ni de plan.** `site/`, `scripts/demo`, `docs/PLAN.md` et `docs/PHASE-0.md` décrivaient le gouverneur, et rien ne les publiait.
+95. **Un seul panneau sur l'accueil pour ce qui protège et ce qui ne protège pas.** « What is covered now » et « Protections, one by one » disaient deux fois la même chose. « Agents checked » n'est plus jamais « On » si un autre agent, un autre projet ou une panne du hook échappe au contrôle.

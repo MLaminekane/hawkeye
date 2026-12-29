@@ -19,7 +19,7 @@ import { Entry } from '../components/Entry';
 import { HoldBar } from '../components/Freeze';
 import { Request } from '../components/Request';
 import { ProtectionContext, type Protection } from '../state';
-import { Covered, State } from './home';
+import { Protections, State } from './home';
 import { Verdict } from './journal';
 import { Totals } from './sessions';
 import { Guardrails } from './settings/Guardrails';
@@ -37,7 +37,7 @@ const home: HomeData = {
   stopped: null,
   next: { title: '', why: '' },
   posture: [],
-  coverage: { covers: [], blind: [] },
+  limits: [],
   approvals: [],
   decisions: [],
 };
@@ -100,16 +100,19 @@ describe('home', () => {
   });
 
   it('says what is not covered beside what is', () => {
-    const coverage = {
-      covers: [
-        { id: 'a', label: 'Actions', state: 'held' as const, detail: '' },
-        { id: 'c', label: 'Programs', state: 'none' as const, detail: '' },
-      ],
-      blind: ['Other agents.'],
-    };
-    const text = draw(<Covered coverage={coverage} />);
-    expect(text).toMatch(/Stops .*Actions .*Not covered .*Programs/);
-    expect(text).toMatch(/Blind spots \(1\) .*Other agents\./);
+    const items = [
+      {
+        id: 'a',
+        label: 'Agents checked',
+        state: 'partial' as const,
+        detail: '',
+        gap: 'Not Codex.',
+      },
+      { id: 'b', label: 'Honeytokens', state: 'off' as const, detail: '' },
+    ];
+    const text = draw(<Protections items={items} limits={['A program once it runs.']} />);
+    expect(text).toMatch(/0 of 2 on .*Agents checked .*Not Codex\. .*Honeytokens .*Off/);
+    expect(text).toMatch(/Never checked, whatever the settings .*A program once it runs\./);
     const partial = { ...home, state: { ...home.state, level: 'partial' as const, title: 'T' } };
     expect(draw(<State home={partial} />)).toMatch(/Partly protected .*T /);
   });

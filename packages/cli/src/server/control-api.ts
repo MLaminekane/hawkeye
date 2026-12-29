@@ -14,7 +14,7 @@ import { agentsHere, hookStates } from '../hook-config.js';
 import { monitorAlive } from '../monitor.js';
 import { loadPolicy } from '../policy.js';
 import { honeytokens } from '../honeytokens.js';
-import { coverage, nextStep, posture, roomState, type RoomFacts } from './control-room.js';
+import { LIMITS, nextStep, posture, roomState, type RoomFacts } from './control-room.js';
 import type { Reply } from './guard-api.js';
 
 const DAY = 24 * 60 * 60_000;
@@ -192,7 +192,7 @@ export class ControlApi {
       stopped: facts.stopped,
       next: nextStep(facts),
       posture: posture(facts),
-      coverage: coverage(facts),
+      limits: LIMITS,
       approvals: this.waiting(),
       decisions,
     });

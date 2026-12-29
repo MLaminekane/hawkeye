@@ -110,4 +110,5 @@ If the hooks of this machine point to this checkout, a broken build blocks the a
 - Use existing helpers before adding new ones. No new dependency without a strong reason.
 - Add tests for changes to decisions, rules, access, or status logic.
 - Dashboard: a value nobody measured is `null` and reads "Not measured". Never show a zero, a suggestion or an old answer as a fact. Run `node scripts/dashboard/journeys.mjs` after a change to a screen or its API.
+- Dashboard: say a thing once. What protects and what does not has one panel, on Home.
 - Dashboard: keep logic out of the components, support both themes, handle empty, loading and error states.

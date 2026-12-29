@@ -1,4 +1,4 @@
-import type { Coverage, HomeData, PostureItem } from '../../api';
+import type { HomeData } from '../../api';
 import { Entry } from '../../components/Entry';
 import { FreezeButton, StopButton } from '../../components/Freeze';
 import { Icon, Shield, Sign } from '../../components/icons';
@@ -14,7 +14,7 @@ import {
   Panel,
   Tag,
 } from '../../components/ui';
-import { count, COVER, LEVELS, moment, POSTURE } from '../../protection';
+import { count, LEVELS, moment, POSTURE } from '../../protection';
 import { useProtection } from '../../state';
 
 const SHOWN = 3;
@@ -34,7 +34,6 @@ export function HomePage() {
       <State home={home} />
       {/* The requests are just below: a button that leads to them would say it twice. */}
       {!(home.next.page === '/approvals' && home.approvals.length > 0) && <Next step={home.next} />}
-      <Covered coverage={home.coverage} />
       <Panel
         title={`Waiting for a person (${home.approvals.length})`}
         aside={<More to="/approvals">All approvals</More>}
@@ -55,7 +54,7 @@ export function HomePage() {
         )}
       </Panel>
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] xl:gap-6">
-        <div className="min-w-0 space-y-8">
+        <div className="min-w-0">
           <Panel title="Latest decisions" aside={<More to="/activity">All activity</More>}>
             {home.decisions.length === 0 ? (
               <Empty title="No decision yet">
@@ -67,7 +66,7 @@ export function HomePage() {
             )}
           </Panel>
         </div>
-        <Posture items={home.posture} />
+        <Protections items={home.posture} limits={home.limits} />
       </div>
     </>
   );
@@ -109,38 +108,6 @@ export function State({ home }: { home: HomeData }) {
   );
 }
 
-/** What is held today and what is not: installed and holding are two different things. */
-export function Covered({ coverage }: { coverage: Coverage }) {
-  return (
-    <Panel title="What is covered now">
-      <ul>
-        {coverage.covers.map(({ id, label, state, detail }) => (
-          <li key={id} className="row flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-3">
-            <span className="w-32 shrink-0">
-              <Tag tone={COVER[state].tone}>{COVER[state].label}</Tag>
-            </span>
-            <span className="min-w-0 flex-1 basis-72 text-sm">
-              <span className="block font-medium text-hawk-text">{label}</span>
-              <span className="block text-hawk-text2">{detail}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <details className="border-t border-hawk-border-subtle">
-        <summary className="flex cursor-pointer items-center justify-between gap-3 px-5 py-3 text-sm font-medium text-hawk-text hover:bg-hawk-text/4 focus-visible:-outline-offset-3">
-          Blind spots ({coverage.blind.length})
-          <Icon name="chevron" className="chevron h-5 w-5" />
-        </summary>
-        <ul className="list-disc space-y-1.5 pb-4 pl-10 pr-5 text-sm text-hawk-text">
-          {coverage.blind.map((sentence) => (
-            <li key={sentence}>{sentence}</li>
-          ))}
-        </ul>
-      </details>
-    </Panel>
-  );
-}
-
 function Next({ step }: { step: HomeData['next'] }) {
   return (
     <section
@@ -160,11 +127,12 @@ function Next({ step }: { step: HomeData['next'] }) {
   );
 }
 
-function Posture({ items }: { items: PostureItem[] }) {
+/** What is held today and what is not, in one place. */
+export function Protections({ items, limits }: { items: HomeData['posture']; limits: string[] }) {
   const holes = items.filter((i) => i.state !== 'on').length;
   return (
     <Panel
-      title="Protections, one by one"
+      title="What protects, and what does not"
       aside={
         <span className="text-xs text-hawk-text2">
           {items.length - holes} of {items.length} on
@@ -200,6 +168,14 @@ function Posture({ items }: { items: PostureItem[] }) {
           </li>
         ))}
       </ul>
+      <div className="border-t border-hawk-border-subtle px-5 py-4 text-[0.8125rem] leading-5">
+        <p className="font-medium text-hawk-text">Never checked, whatever the settings</p>
+        <ul className="mt-1.5 list-disc space-y-1 pl-4 text-hawk-text2">
+          {limits.map((sentence) => (
+            <li key={sentence}>{sentence}</li>
+          ))}
+        </ul>
+      </div>
     </Panel>
   );
 }

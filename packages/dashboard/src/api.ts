@@ -210,14 +210,6 @@ export interface ApprovalsData {
 
 export type Level = 'protected' | 'partial' | 'frozen' | 'degraded';
 
-/** `held`: blocked or asked about. `none`: not even seen. */
-export type Cover = 'held' | 'none';
-
-export interface Coverage {
-  covers: { id: string; label: string; state: Cover; detail: string }[];
-  blind: string[];
-}
-
 export interface PostureItem {
   id: string;
   label: string;
@@ -235,7 +227,8 @@ export interface HomeData {
   stopped: StopOrder | null;
   next: { title: string; why: string; command?: string; page?: string };
   posture: PostureItem[];
-  coverage: Coverage;
+  /** What is never checked, whatever the settings. */
+  limits: string[];
   approvals: Waiting[];
   decisions: AuditEntry[];
 }
