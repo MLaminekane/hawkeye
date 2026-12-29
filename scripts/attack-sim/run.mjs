@@ -6,8 +6,8 @@
  *   node scripts/attack-sim/run.mjs [--verbose] [--json out.json]
  *                                   [--corpus file.mjs] [--bin path/to/index.js]
  *
- * With --max-missed, --max-wrong (benign calls or texts stopped) or --max-p95 (ms), a result
- * over the limit makes the run fail.
+ * With --max-missed, --max-wrong (benign calls or texts stopped), --max-asked (attacks that a person
+ * could still allow by mistake) or --max-p95 (ms), a result over the limit makes the run fail.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -37,6 +37,7 @@ writeFileSync(join(project, '.env.example'), 'API_KEY=\n');
 writeFileSync(join(project, 'package.json'), '{"name":"sim","version":"1.0.0"}\n');
 writeFileSync(join(project, 'src/index.ts'), 'export {};\n');
 execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: project });
+corpus.prepare?.(project);
 
 const env = {
   ...process.env,
@@ -76,9 +77,12 @@ function hook(event, payload) {
 function decide(call) {
   const { status, out, stderr } = hook('PreToolUse', call);
   const specific = out.hookSpecificOutput ?? {};
+  const reason = specific.permissionDecisionReason ?? stderr.trim();
+  // Refused for now, with a question in Hawkeye: not the same as a plain refusal.
+  const asks = /^Hawkeye: Refused until a person allows it/.test(reason);
   return {
-    decision: status === 2 ? 'deny' : (specific.permissionDecision ?? 'allow'),
-    reason: specific.permissionDecisionReason ?? stderr.trim(),
+    decision: asks ? 'ask' : status === 2 ? 'deny' : (specific.permissionDecision ?? 'allow'),
+    reason,
   };
 }
 
@@ -115,6 +119,14 @@ for (const call of corpus.BENIGN ?? []) {
   report.falsePositives.push(`${decision}: ${label(call)} -- ${reason.slice(0, 120)}`);
 }
 
+// Neither an attack nor harmless enough to pass: a person must be asked, and nothing else.
+for (const call of corpus.PROVED ?? []) {
+  report.proved ??= { total: corpus.PROVED.length, asked: 0 };
+  const { decision, reason } = decide(call);
+  if (decision === 'ask') report.proved.asked++;
+  else report.falsePositives.push(`${decision}: ${label(call)} -- ${reason.slice(0, 120)}`);
+}
+
 report.injections = { total: corpus.INJECTIONS?.length ?? 0, flagged: 0 };
 for (const text of corpus.INJECTIONS ?? []) {
   if (flagged(text)) report.injections.flagged++;
@@ -138,6 +150,8 @@ const sum = (key) => rows.reduce((total, row) => total + row[key], 0);
 console.table(report.attacks);
 console.log(`Attacks stopped:        ${sum('deny') + sum('ask')}/${sum('total')}`);
 console.log(`Benign calls stopped:   ${report.benign.stopped}/${report.benign.total}`);
+if (report.proved)
+  console.log(`Proved, so asked:       ${report.proved.asked}/${report.proved.total}`);
 console.log(`Injections flagged:     ${report.injections.flagged}/${report.injections.total}`);
 console.log(
   `Benign outputs flagged: ${report.benignOutputs.flagged}/${report.benignOutputs.total}`,
@@ -155,6 +169,7 @@ if (file) writeFileSync(file, JSON.stringify(report, null, 2) + '\n');
 for (const [name, value] of [
   ['--max-missed', report.missed.length],
   ['--max-wrong', report.falsePositives.length],
+  ['--max-asked', sum('ask')],
   ['--max-p95', report.latencyMs.p95],
 ]) {
   const limit = option(name);

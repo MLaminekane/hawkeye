@@ -173,6 +173,28 @@ describe('a request', () => {
     );
   });
 
+  it('shows both paths of a script that Hawkeye hesitates about, and no lasting yes', () => {
+    const detail = {
+      effect: 'destructive',
+      environment: 'local files',
+      facts: {},
+      resources: ['/app/build/out'],
+      preview: 'Sensitive path named: /bin/sh\nReally deleted:       /app/build/out',
+      intent: null,
+      people: 1,
+      onceOnly: true,
+      confirm: null,
+      retry: true,
+    };
+    const item = { ...waiting, votes: [], waitsUntil: null, detail };
+    const text = draw(<Request item={item} at={NOW} />);
+    for (const part of ['Why Hawkeye hesitates', '/bin/sh', '/app/build/out', 'Allow once'])
+      expect(text).toContain(part);
+    for (const part of ['dry run', 'Allow for longer', 'Nothing was declared'])
+      expect(text).not.toContain(part);
+    expect(text).toMatch(/Already refused, can be allowed .*tell the agent to try again/);
+  });
+
   it('writes the text of an agent as text', () => {
     const item = { ...waiting, action: '<img src=x onerror=alert(1)>', detail: null };
     expect(draw(<Request item={item} at={NOW} />)).toContain('&lt;img src=x onerror=alert(1)&gt;');

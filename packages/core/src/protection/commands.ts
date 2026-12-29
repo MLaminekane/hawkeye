@@ -8,6 +8,7 @@ import {
   type PathContext,
 } from './paths.js';
 import { findCredentials } from './content.js';
+import type { DeletionProof } from './deletion.js';
 import { signal, type Signal, type SignalId } from './signals.js';
 import { SHELLS, parseShell, type ShellCommand, type Word } from './shell.js';
 
@@ -22,6 +23,17 @@ export interface CommandContext extends PathContext {
   badPackages: ReadonlySet<string>;
   /** Tools the governor decides on. */
   governed?: ReadonlySet<string>;
+  /** What the script of this command line deletes, when that is proved. */
+  proof?: DeletionProof | null;
+  /** The disk agrees with the proof: no link, no other name for the same place. */
+  proofOnDisk?: boolean;
+}
+
+/** A script that deletes one thing and only names another. Every path is absolute. */
+export interface NamedDeletion {
+  named: string[];
+  deletes: string[];
+  writes: string[];
 }
 
 export interface CommandFacts {
@@ -36,6 +48,8 @@ export interface CommandFacts {
   /** Brings outside content into the session. */
   readsRemote: boolean;
   packages: { ecosystem: string; name: string; version?: string }[];
+  /** Set when only the disk can still say that the sensitive path is safe. */
+  namedDeletion: NamedDeletion | null;
 }
 
 const INTERPRETERS = /^(python[\d.]*|node|deno|bun|perl|ruby|php|osascript|lua|Rscript)$/;
@@ -189,6 +203,7 @@ export function analyzeShell(source: string, ctx: CommandContext): CommandFacts 
     sendsOut: analysis.sendsOut,
     readsRemote: analysis.readsRemote,
     packages: analysis.packages,
+    namedDeletion: analysis.namedDeletion,
   };
 }
 
@@ -205,6 +220,7 @@ class Analysis {
   readonly packages: CommandFacts['packages'] = [];
   sendsOut = false;
   readsRemote = false;
+  namedDeletion: NamedDeletion | null = null;
   /** Files fetched from the network by this command line. */
   private readonly downloads = new Set<string>();
   private readonly newRemotes = new Set<string>();
@@ -1045,11 +1061,13 @@ class Analysis {
       );
 
     if (isInterpreter) {
-      const inline = args.findIndex((a) => /^(-c|-e|-p|-pe|-r|--eval|--print|eval)$/.test(a.text));
-      const code = [inline >= 0 ? args[inline + 1]?.text : undefined, command.stdin].filter(
-        (c) => c !== undefined,
+      // `node -r ./file.js -e "…"`: the first option that may hold code is not always the one.
+      const code = args.flatMap((a, i) =>
+        /^(-c|-e|-p|-pe|-r|--eval|--print|eval)$/.test(a.text)
+          ? [args[i + 1]?.text]
+          : [/^--(?:eval|print)=(.*)$/s.exec(a.text)?.[1]],
       );
-      for (const c of code) this.code(c, command);
+      for (const c of [...code, command.stdin]) if (c !== undefined) this.code(c, command);
     }
   }
 
@@ -1057,6 +1075,20 @@ class Analysis {
     const info = this.locate(word, command);
     if (info && this.downloads.has(info.path))
       this.add('run_download', shorten(info.path, this.ctx));
+  }
+
+  /** Compared as names only. The caller compares them on the disk. */
+  private named(code: string, command: ShellCommand): NamedDeletion | null {
+    const { proof } = this.ctx;
+    const { cwd } = command;
+    if (!proof || cwd === null || proof.code !== code) return null;
+    const absolute = (path: string): string =>
+      classifyPath(resolvePath(path, cwd, this.ctx.home), this.ctx).path;
+    return {
+      named: [],
+      deletes: proof.deletes.map(absolute),
+      writes: proof.writes.map(absolute),
+    };
   }
 
   /** Inline Python, Node, Perl… read with patterns: a filter, not a proof. */
@@ -1080,6 +1112,20 @@ class Analysis {
         code,
       );
 
+    const proved = deletes ? this.named(code, command) : null;
+    const plain = (text: string): Word => ({
+      text,
+      dynamic: false,
+      glob: false,
+      vars: [],
+      subs: [],
+    });
+    if (proved) {
+      // Read by the proof itself, so that no other way to read the script can miss one.
+      for (const path of proved.deletes) this.deletes(plain(path), command, true);
+      for (const path of proved.writes) this.touch(classifyPath(path, this.ctx), 'write');
+    }
+
     for (const text of [
       ...strings,
       ...[...joined.matchAll(/(["'])([^"'\n]+)\1/g)].map((m) => m[2]!),
@@ -1098,12 +1144,18 @@ class Analysis {
           (info.guard || info.agentConfig || info.persistence)
         )
           this.touch(info, 'write');
-        if (deletes && (isPath || text === '/'))
-          this.deletes({ text, dynamic: false, glob: false, vars: [], subs: [] }, command, true);
+        if (deletes && (isPath || text === '/')) {
+          if (proved && this.onlyNames(info, proved)) this.paths.push({ info, mode: 'read' });
+          else this.deletes(plain(text), command, true);
+        }
         const host = /^[a-z]+:\/\//i.test(text) ? hostOf(text) : null;
         if (host && !isLocalHost(host)) this.hosts.add(host);
       } else if (spawns) {
-        const inner = analyzeShell(text, { ...this.ctx, cwd: command.cwd ?? this.ctx.cwd });
+        const inner = analyzeShell(text, {
+          ...this.ctx,
+          cwd: command.cwd ?? this.ctx.cwd,
+          proof: null,
+        });
         for (const s of inner.signals) this.add(s.id, s.evidence, s.score);
       }
     }
@@ -1133,6 +1185,28 @@ class Analysis {
       /\b(print|console\.log|puts)/.test(code)
     )
       this.add('env_dump', command.name);
+  }
+
+  /**
+   * True when a critical path is only named by a script whose deletions are proved and elsewhere.
+   * Files of Hawkeye and of the agents are not concerned: naming them is judged as before.
+   */
+  private onlyNames(info: PathClass, proved: NamedDeletion): boolean {
+    const { path } = info;
+    if (info.guard || info.agentConfig) return false;
+    if (!isCritical(path, this.ctx) && !info.system && !/(^|\/)\.git$/.test(path)) return false;
+    if ([...proved.deletes, ...proved.writes].some((touched) => overlap(touched, path)))
+      return false;
+    this.namedDeletion ??= proved;
+    if (!proved.named.includes(path)) proved.named.push(path);
+    if (!this.ctx.proofOnDisk) return false;
+    this.add(
+      'delete_named',
+      `names ${proved.named.map((p) => shorten(p, this.ctx)).join(', ')}, deletes ${proved.deletes
+        .map((p) => shorten(p, this.ctx))
+        .join(', ')}`,
+    );
+    return true;
   }
 
   // ── Packages ──
@@ -1392,6 +1466,15 @@ function isCritical(path: string, ctx: PathContext): boolean {
       target.slice(home.length + 1),
     )
   );
+}
+
+/** One is the other, or holds it. Case is ignored, as macOS does. */
+export function overlap(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((path) => `${path.toLowerCase().replace(/\/+$/, '')}/`) as [
+    string,
+    string,
+  ];
+  return x.startsWith(y) || y.startsWith(x);
 }
 
 export function shorten(path: string, ctx: PathContext): string {

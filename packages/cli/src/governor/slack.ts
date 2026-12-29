@@ -155,7 +155,8 @@ export async function runSlack(store: GuardStore, options: SlackOptions): Promis
     const { policy } = activePolicy(store);
     if (!policy.slack) return;
     for (const request of store.approvals('pending')) {
-      if (!request.detail || store.get(POSTED + request.id)) continue;
+      // The hook asks on this machine only.
+      if (!request.detail || request.detail.retry || store.get(POSTED + request.id)) continue;
       const sent = await call('chat.postMessage', options.botToken, {
         channel: policy.slack.channel,
         ...slackMessage(request),

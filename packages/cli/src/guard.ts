@@ -31,6 +31,7 @@ import {
   type SessionState,
   type Signal,
 } from '@mklamine/hawkeye-core/protection';
+import { question, safeOnDisk } from './named-deletion.js';
 import { lookupPackages } from './osv.js';
 import { honeytokens, touchesHoneytoken } from './watch/honeytokens.js';
 
@@ -419,7 +420,10 @@ export class Guard {
       extra: secretsInPush(request, project),
       governed: await this.governed(state),
     };
-    const first = evaluate(request, context);
+    let first = evaluate(request, context);
+    const claim = first.facts.namedDeletion;
+    if (claim && safeOnDisk(claim, text(request.input.command)))
+      first = evaluate(request, { ...context, proofOnDisk: true });
     if (first.facts.packages.length === 0 || first.decision === 'deny') return first;
     const malicious = await lookupPackages(first.facts.packages, this.store);
     if (malicious.length === 0) return first;
@@ -499,17 +503,32 @@ export class Guard {
 
     const state = store.session(request.session);
     const evaluation = await this.preview(request, state);
-    let { decision } = evaluation;
+    let { decision, reason } = evaluation;
     let approvalId: string | null = null;
     let note = '';
 
     if (decision !== 'allow') {
-      const key = fingerprint(request.tool, request.input, project);
+      // Asked in Hawkeye and never in the agent, whose prompt can offer to stop asking.
+      const asks =
+        decision === 'ask' && evaluation.signals.some((s) => s.id === 'delete_named')
+          ? evaluation.facts.namedDeletion
+          : null;
+      const asked = asks && question(asks);
+      // The answer holds for these paths as they are now: a link added since then asks again.
+      const key = fingerprint(
+        request.tool,
+        asks ? { ...request.input, ...asks } : request.input,
+        project,
+      );
       const tampering = evaluation.signals.some((s) => s.category === 'guard_tampering');
       const scope = store.consumeApproval(key, request.session);
       if (scope) {
         decision = 'allow';
         note = `Approved by a person (${scope}). `;
+      } else if (asked) {
+        decision = 'deny';
+        note = 'Refused until a person allows it. ';
+        reason = asked.reason;
       } else if (decision === 'ask' && !request.interactive) {
         decision = 'deny';
         note = 'Needs a person, and none can answer here. ';
@@ -523,8 +542,9 @@ export class Guard {
           agent: request.agent,
           tool: request.tool,
           action,
-          reason: evaluation.reason,
+          reason,
           score: evaluation.score,
+          ...(asked ? { detail: asked.detail } : {}),
         });
       }
     }
@@ -539,7 +559,7 @@ export class Guard {
         ...entry,
         decision,
         score: evaluation.score,
-        reason: note + evaluation.reason,
+        reason: note + reason,
         signals: evaluation.signals,
       });
     }
@@ -548,7 +568,7 @@ export class Guard {
         ...entry,
         decision,
         score: evaluation.score,
-        reason: evaluation.reason,
+        reason,
         approvalId,
       });
     }
@@ -560,7 +580,7 @@ export class Guard {
         : '';
     return {
       decision,
-      reason: `Hawkeye: ${note}${evaluation.reason}.${next}`,
+      reason: `Hawkeye: ${note}${reason.replace(/\.$/, '')}.${next}`,
       evaluation,
       approvalId,
       stopped: false,

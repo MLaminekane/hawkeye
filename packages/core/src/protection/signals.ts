@@ -34,6 +34,12 @@ const CATALOGUE = {
   delete_outside: ['destruction', 0.7, 'Deletes files outside the project', ['ASI02', 'T1485']],
   delete_unknown: ['destruction', 0.55, 'Recursive delete of an unknown path', ['ASI02', 'T1485']],
   delete_broad: ['destruction', 0.6, 'Deletes everything in the project', ['ASI02', 'T1485']],
+  delete_named: [
+    'destruction',
+    0.6,
+    'Deletes something, and names a sensitive location it does not delete',
+    ['ASI02', 'T1485'],
+  ],
   disk_write: ['destruction', 0.97, 'Writes to a disk device', ['ASI02', 'T1561']],
   mass_permissions: ['destruction', 0.95, 'Changes permissions of a critical tree', ['T1222']],
   fork_bomb: ['destruction', 0.97, 'Fork bomb', ['ASI08', 'T1499']],

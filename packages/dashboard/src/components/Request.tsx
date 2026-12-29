@@ -79,7 +79,7 @@ export function Request({ item, at, open = true }: { item: Waiting; at?: number;
             rows={[
               [
                 'It says',
-                detail
+                detail && !detail.retry
                   ? (detail.intent ?? <span className="text-hawk-text2">Nothing was declared</span>)
                   : null,
               ],
@@ -103,7 +103,9 @@ export function Request({ item, at, open = true }: { item: Waiting; at?: number;
           />
           {detail && (
             <div>
-              <p className="text-[0.8125rem] font-medium text-hawk-text">What the dry run showed</p>
+              <p className="text-[0.8125rem] font-medium text-hawk-text">
+                {detail.retry ? 'Why Hawkeye hesitates' : 'What the dry run showed'}
+              </p>
               <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-5 text-hawk-text2">
                 {detail.preview ||
                   'No dry run: this tool or this command cannot show its effect first.'}

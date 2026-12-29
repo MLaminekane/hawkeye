@@ -33,6 +33,7 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/core/src/protection/engine.ts`: `evaluate()`, the only function that decides
 - `packages/core/src/protection/signals.ts`: every risk, its weight and its OWASP or MITRE reference
 - `packages/core/src/protection/shell.ts`, `commands.ts`: read a command like a shell, then judge it
+- `packages/core/src/protection/deletion.ts`: proves what a short Node script deletes, or nothing. It lists what it knows and refuses the rest: never add a case that recognises a trick. `packages/cli/src/named-deletion.ts` checks the links on the disk
 - `packages/core/src/protection/policy.ts`: merges organisation, user and project rules
 - `packages/core/src/protection/store.ts`: `~/.hawkeye/guard.db`: log, approvals, stops, session state
 - `packages/cli/src/guard.ts`: the engine with its state, used by the hook, the MCP proxy and the API
@@ -79,12 +80,13 @@ Two databases, two purposes: `.hawkeye/traces.db` belongs to the project, `~/.ha
 - Redact secrets before storing or sending text.
 - Say what is only detected. Never write that Hawkeye blocks everything.
 
-After a change to the engine, run both lists and report both numbers:
+After a change to the engine, run the three lists and report every number:
 
 ```bash
 pnpm build
 node scripts/attack-sim/run.mjs
 node scripts/attack-sim/run.mjs --corpus scripts/attack-sim/heldout.mjs
+node scripts/attack-sim/run.mjs --corpus scripts/attack-sim/deletion.mjs --max-asked 0
 node scripts/intrusion/run.mjs --report docs/INTRUSION.md
 ```
 

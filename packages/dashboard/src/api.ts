@@ -216,6 +216,8 @@ export interface Approval {
     people: number;
     onceOnly: boolean;
     confirm: string | null;
+    /** Asked by the hook: a comparison of the paths, not a dry run. */
+    retry?: boolean;
   } | null;
   votes?: { by: string; at: string }[];
 }

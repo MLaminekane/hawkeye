@@ -84,7 +84,7 @@ export interface Waiting extends ApprovalRequest {
 export function withDeadline(request: ApprovalRequest, policy: GovernorPolicy): Waiting {
   const created = Date.parse(request.created);
   const waits =
-    (request.detail !== null && !request.session.startsWith('cluster:')) ||
+    (request.detail !== null && !request.detail.retry && !request.session.startsWith('cluster:')) ||
     request.tool === 'network';
   return {
     ...request,

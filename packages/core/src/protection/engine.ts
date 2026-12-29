@@ -18,7 +18,9 @@ import {
   writeSignals,
   type CommandContext,
   type CommandFacts,
+  type NamedDeletion,
 } from './commands.js';
+import { proveDeletion } from './deletion.js';
 import { findCredentials } from './content.js';
 import {
   canonical,
@@ -93,6 +95,11 @@ export interface EvaluationContext {
   extra?: Signal[];
   /** Tools whose real start goes through the governor, which decides on them with more facts. */
   governed?: ReadonlySet<string>;
+  /**
+   * The caller compared `facts.namedDeletion` with the disk and found no link and no overlap.
+   * Without it the action stays refused.
+   */
+  proofOnDisk?: boolean;
 }
 
 export interface Evaluation {
@@ -110,6 +117,8 @@ export interface Evaluation {
     readsSensitive: boolean;
     hosts: string[];
     packages: CommandFacts['packages'];
+    /** A script proved to delete something else than the sensitive path it names. */
+    namedDeletion: NamedDeletion | null;
   };
 }
 
@@ -160,6 +169,7 @@ interface Draft {
   sendsOut: boolean;
   readsRemote: boolean;
   readsSensitive: boolean;
+  namedDeletion: NamedDeletion | null;
 }
 
 export function evaluate(call: ToolCall, given: EvaluationContext): Evaluation {
@@ -180,6 +190,7 @@ export function evaluate(call: ToolCall, given: EvaluationContext): Evaluation {
     sendsOut: false,
     readsRemote: false,
     readsSensitive: false,
+    namedDeletion: null,
   };
   if (call.tool.startsWith('mcp__')) mcpTool(call, ctx, draft);
   else builtInTool(call, ctx, draft);
@@ -196,7 +207,13 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const CHANGES_LOOKUP =
   /\b(PATH|alias|hash|function|env|command|exec|eval|source|sudo|su|sh|bash|zsh|fish|dash|xargs|HAWKEYE_\w+)\b|\(\)|(^|[\s;&|])\.\s/;
 
-function shell(command: string, ctx: EvaluationContext, draft: Draft, cwd = ctx.cwd): void {
+function shell(
+  command: string,
+  ctx: EvaluationContext,
+  draft: Draft,
+  cwd = ctx.cwd,
+  proves = false,
+): void {
   const context: CommandContext = {
     project: ctx.project,
     home: ctx.home,
@@ -207,6 +224,10 @@ function shell(command: string, ctx: EvaluationContext, draft: Draft, cwd = ctx.
     badPackages: ctx.badPackages ?? new Set(),
     // Anything that can change which program a name means brings the usual checks back.
     governed: CHANGES_LOOKUP.test(command) ? new Set() : (ctx.governed ?? new Set()),
+    // Somebody who refuses every deletion of a critical path gets no exception.
+    proof:
+      proves && ctx.policy.overrides.delete_critical !== 'deny' ? proveDeletion(command) : null,
+    proofOnDisk: ctx.proofOnDisk ?? false,
   };
   const facts = analyzeShell(command, context);
   draft.signals.push(...facts.signals);
@@ -214,6 +235,7 @@ function shell(command: string, ctx: EvaluationContext, draft: Draft, cwd = ctx.
   draft.commands.push(...facts.commands);
   draft.packages.push(...facts.packages);
   for (const host of facts.hosts) draft.hosts.add(host);
+  draft.namedDeletion ??= facts.namedDeletion;
   draft.sendsOut ||= facts.sendsOut;
   draft.readsRemote ||= facts.readsRemote;
 }
@@ -253,7 +275,7 @@ function builtInTool(call: ToolCall, ctx: EvaluationContext, draft: Draft): void
     case 'Bash':
     case 'PowerShell':
     case 'Monitor':
-      shell(text(input.command), ctx, draft, text(input.cwd) || ctx.cwd);
+      shell(text(input.command), ctx, draft, text(input.cwd) || ctx.cwd, tool === 'Bash');
       break;
     case 'Read':
       file(path, 'read', ctx, draft);
@@ -540,6 +562,13 @@ function conclude(call: ToolCall, ctx: EvaluationContext, draft: Draft): Evaluat
   const scored: Signal[] = [];
   const accepted = new Set<Signal>();
   for (const s of signals) {
+    // The proof only turns a refusal into a question. No setting turns the question into a yes.
+    if (s.id === 'delete_named') {
+      forced = RANK.ask > RANK[forced] ? 'ask' : forced;
+      scored.push(s);
+      if (overrides.destruction === 'deny') forced = 'deny';
+      continue;
+    }
     // The guard cannot be switched off by the policy file it protects.
     const override =
       s.id === 'guard_write' || s.id === 'guard_control'
@@ -571,6 +600,7 @@ function conclude(call: ToolCall, ctx: EvaluationContext, draft: Draft): Evaluat
         signals.some((s) => /^(secret_read|credential_dump|env_dump|secret_variable)$/.test(s.id)),
       hosts: [...draft.hosts],
       packages: draft.packages,
+      namedDeletion: draft.namedDeletion,
     },
   };
 }

@@ -182,7 +182,14 @@ async function answerGovernor(
     if (options.deny) console.log('  Refused.');
     else if (done.status === 'pending')
       console.log(chalk.yellow(`  Noted for ${by}. ${detail.people} different people are needed.`));
-    else console.log(chalk.green('  Approved. The command starts if the agent still waits.'));
+    else
+      console.log(
+        chalk.green(
+          detail.retry
+            ? '  Approved once. Tell the agent to try again within 15 minutes.'
+            : '  Approved. The command starts if the agent still waits.',
+        ),
+      );
   } catch (error) {
     console.error(chalk.red(`  ${(error as Error).message}`));
     process.exitCode = 1;

@@ -89,6 +89,9 @@ jobs:
       - name: Held-out attacks
         run: node scripts/attack-sim/run.mjs --verbose --corpus scripts/attack-sim/heldout.mjs --max-missed 2 --max-wrong 0
 
+      - name: Scripts that hide what they delete
+        run: node scripts/attack-sim/run.mjs --verbose --corpus scripts/attack-sim/deletion.mjs --max-missed 0 --max-wrong 0 --max-asked 0
+
       - name: Intrusion scenarios
         run: node scripts/intrusion/run.mjs
 

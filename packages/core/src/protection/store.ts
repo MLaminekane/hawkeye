@@ -89,7 +89,7 @@ export interface ApprovalRequest {
   scope: ApprovalScope | null;
   decidedBy: string | null;
   decidedAt: string | null;
-  /** Only for the governor. */
+  /** For the governor, and for a deletion that Hawkeye hesitates about. */
   detail: GovernedApproval | null;
   /** People who already said yes, when two are needed. */
   votes: { by: string; at: string }[];
@@ -112,6 +112,8 @@ export interface GovernedApproval {
   onceOnly: boolean;
   /** Word to type again before a dangerous approval. */
   confirm: string | null;
+  /** Asked by the hook, which already refused: nothing waits, the agent has to try again. */
+  retry?: boolean;
 }
 
 export interface StopOrder {
@@ -555,9 +557,15 @@ export class GuardStore {
   ): string {
     const known = this.db
       .prepare(
-        `SELECT id FROM approvals WHERE fingerprint = ? AND session = ? AND status = 'pending'`,
+        // One that got no answer in time cannot be answered any more: ask again.
+        `SELECT id FROM approvals
+         WHERE fingerprint = ? AND session = ? AND status = 'pending' AND created >= ?`,
       )
-      .get(request.fingerprint, request.session) as { id: string } | undefined;
+      .get(
+        request.fingerprint,
+        request.session,
+        new Date(Date.now() - PENDING_LIFETIME).toISOString(),
+      ) as { id: string } | undefined;
     if (known) return known.id;
     const id = randomUUID().slice(0, 8);
     this.db
