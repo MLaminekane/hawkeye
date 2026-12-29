@@ -47,7 +47,7 @@ Il reste surtout ce que le code ne peut pas fournir : des accès, des accords et
 
 | Quoi                         | Valeur                                             | Comment la refaire                         |
 | ---------------------------- | -------------------------------------------------- | ------------------------------------------ |
-| Hook, médiane et 95 %        | 79 ms et 107 ms                                    | `node scripts/attack-sim/run.mjs`          |
+| Hook, médiane et 95 %        | 102 ms et 131 ms (79 et 109 une heure plus tôt)    | `node scripts/attack-sim/run.mjs`          |
 | Shim, lecture `kubectl`      | 105 ms, dont 44 ms pour le faux `kubectl` lui-même | 30 appels dans le laboratoire              |
 | Attaques connues arrêtées    | 119 sur 119                                        | même commande                              |
 | Attaques de la seconde liste | 96 sur 98                                          | `--corpus scripts/attack-sim/heldout.mjs`  |
