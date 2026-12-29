@@ -49,10 +49,7 @@ export function Alerts({
         </Empty>
       )}
       {hooks.map((hook, index) => (
-        <div
-          key={index}
-          className="space-y-3 border-b border-hawk-border-subtle px-4 py-3 last:border-b-0"
-        >
+        <div key={index} className="space-y-3 row px-5 py-3">
           <Labelled label="Address of the webhook">
             <input
               className={`${INPUT} font-mono`}
@@ -139,10 +136,7 @@ export function AlertState({
         {alerts.map((alert, i) => {
           const { tone, label } = alertState(alert.tested);
           return (
-            <li
-              key={i}
-              className="flex flex-wrap items-center gap-3 border-b border-hawk-border-subtle px-4 py-2.5 text-sm last:border-b-0"
-            >
+            <li key={i} className="flex flex-wrap items-center gap-3 row px-5 py-2.5 text-sm">
               <Tag tone={tone}>{label}</Tag>
               <span className="text-hawk-text">
                 {alert.type}, {alert.to}
@@ -157,7 +151,7 @@ export function AlertState({
         })}
       </ul>
       {outbox.waiting > 0 && (
-        <p className="border-t border-hawk-border-subtle px-4 py-2 text-sm text-hawk-text">
+        <p className="border-t border-hawk-border-subtle px-5 py-2 text-sm text-hawk-text">
           {count(outbox.waiting, 'message')} not sent yet, {outbox.failing} after an error. The
           monitor tries again.
         </p>

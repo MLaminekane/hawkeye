@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
 import { api, type AuditEntry } from '../api';
-import { ago, blast, categoryName, outcome, rule, toolName } from '../protection';
+import { ago, blast, categoryName, outcome, plain, rule, toolName } from '../protection';
 import { useProtection } from '../state';
-import { ConfirmButton, Facts, Tag } from './ui';
+import { Icon, Sign } from './icons';
+import { ConfirmButton, Facts, Folder } from './ui';
 
 const said = (entry: AuditEntry, name: string): string => {
   const value = entry.detail?.[name];
@@ -14,31 +15,27 @@ export function Entry({ entry, open }: { entry: AuditEntry; open?: boolean }) {
   const { tone, label } = outcome(entry);
   const would = blast(entry.detail);
   return (
-    <details
-      open={open}
-      className="group border-b border-hawk-border-subtle last:border-b-0"
-      id={`entry-${entry.seq}`}
-    >
-      <summary className="grid cursor-pointer grid-cols-[1fr_auto] items-start gap-x-3 gap-y-1 px-4 py-2.5 hover:bg-hawk-surface2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hawk-orange sm:grid-cols-[8.5rem_minmax(0,1fr)_auto]">
-        <span>
-          <Tag tone={tone}>{label}</Tag>
-        </span>
-        <span className="order-last col-span-2 min-w-0 sm:order-none sm:col-span-1">
-          <span className="block truncate font-mono text-sm text-hawk-text">
+    <details open={open} className="row" id={`entry-${entry.seq}`}>
+      <summary className="flex cursor-pointer items-start gap-3 px-5 py-3 transition-colors hover:bg-hawk-surface2/60 focus-visible:-outline-offset-3">
+        <Sign tone={tone} className="mt-0.5 h-[1.125rem] w-[1.125rem]" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-mono text-[0.8125rem] leading-5 text-hawk-text">
             {entry.action || entry.reason || toolName(entry.tool)}
           </span>
-          <span className="block truncate text-sm text-hawk-text2">
-            {(entry.action && entry.reason) || rule(entry) || `By ${entry.actor}`}
+          <span className="block truncate text-[0.8125rem] leading-5 text-hawk-text2">
+            <span className="font-medium text-hawk-text">{label}</span>{' '}
+            {plain((entry.action && entry.reason) || rule(entry) || `By ${entry.actor}`)}
           </span>
         </span>
-        <span className="whitespace-nowrap text-right text-xs leading-6 text-hawk-text3">
+        <span className="whitespace-nowrap text-right text-xs leading-5 text-hawk-text3">
           <time dateTime={entry.time} title={new Date(entry.time).toLocaleString()}>
             {ago(entry.time)}
           </time>{' '}
-          <span className="tabular-nums">#{entry.seq}</span>
+          <span className="block tabular-nums">#{entry.seq}</span>
         </span>
+        <Icon name="chevron" className="chevron mt-0.5 h-4 w-4 text-hawk-text3" />
       </summary>
-      <div className="space-y-3 bg-hawk-surface2/50 px-4 py-3 text-sm">
+      <div className="space-y-4 px-5 pb-5 pl-[3.125rem] text-sm">
         {entry.action && (
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-sm text-hawk-text">
             {entry.action}
@@ -49,7 +46,7 @@ export function Entry({ entry, open }: { entry: AuditEntry; open?: boolean }) {
             ['It said', said(entry, 'intent')],
             ['Effect', would?.line],
             ['Where', would?.place],
-            ['Decision', entry.reason],
+            ['Decision', plain(entry.reason)],
             ['Rule', rule(entry)],
             ['Policy', said(entry, 'policy') && `version ${said(entry, 'policy')}`],
             [
@@ -61,14 +58,11 @@ export function Entry({ entry, open }: { entry: AuditEntry; open?: boolean }) {
             ['By', entry.actor],
             ['Agent', entry.agent && entry.agent !== entry.actor ? entry.agent : ''],
             ['Tool', toolName(entry.tool)],
-            [
-              'Project',
-              entry.project && <span className="break-all font-mono text-xs">{entry.project}</span>,
-            ],
+            ['Project', entry.project && <Folder path={entry.project} />],
           ]}
         />
         {said(entry, 'preview') && (
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-hawk-surface px-3 py-2 font-mono text-xs leading-5 text-hawk-text">
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-hawk-surface2 px-4 py-3 font-mono text-xs leading-5 text-hawk-text">
             {said(entry, 'preview')}
           </pre>
         )}
@@ -118,7 +112,7 @@ function Signals({ entry }: { entry: AuditEntry }) {
 function Actions({ entry }: { entry: AuditEntry }) {
   const { can, run } = useProtection();
   const passport = said(entry, 'passport');
-  const link = 'text-sm text-hawk-text underline hover:no-underline';
+  const link = 'link';
   const agentSession = entry.kind === 'decision' && entry.session;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

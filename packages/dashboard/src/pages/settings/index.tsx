@@ -139,7 +139,7 @@ export function SettingsPage() {
       )}
 
       {draft && (changed || done || error) && (
-        <div className="sticky bottom-4 z-30 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hawk-border bg-hawk-surface2 px-4 py-3 shadow-lg">
+        <div className="sticky bottom-4 z-30 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hawk-border bg-hawk-surface2 px-5 py-3 shadow-lg">
           <div role="status" className="text-sm text-hawk-text">
             {error ? (
               <span className="text-hawk-red">Not saved. {error}</span>

@@ -20,7 +20,7 @@ export function LocalModel({
   if (provider !== 'ollama' && provider !== 'lmstudio') return null;
   const { tone, label, why, command } = localState(provider, model, found);
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-hawk-border-subtle px-3 py-2 text-sm text-hawk-text">
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-hawk-border-subtle px-3 py-2 text-sm text-hawk-text">
       <Tag tone={tone}>{label}</Tag>
       <span className="min-w-0 flex-1 basis-60">{why}</span>
       {command && <Command>{command}</Command>}
@@ -76,7 +76,7 @@ export function Drift({
         </Button>
       }
     >
-      <div className="space-y-3 px-4 py-3">
+      <div className="space-y-3 px-5 py-3">
         <p className="text-sm text-hawk-text2">
           A score from 0 to 100: how close the actions stay to the objective. With the hooks it
           comes from local rules. The model below is used by <Code>hawkeye record</Code>,{' '}
@@ -172,7 +172,7 @@ export function Keys({
 }) {
   return (
     <Panel title="API keys">
-      <div className="space-y-3 px-4 py-3">
+      <div className="space-y-3 px-5 py-3">
         <p className="text-sm text-hawk-text2">
           Only for the drift model. They are written in clear in the settings file: an environment
           variable is safer. This page never receives the full keys.

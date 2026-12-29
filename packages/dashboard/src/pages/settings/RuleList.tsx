@@ -67,12 +67,8 @@ export function Rules({
       {rules.map((rule, index) => {
         const type = RULE_TYPES[rule.type]!;
         return (
-          <details
-            key={index}
-            open={rule.name === open || undefined}
-            className="border-b border-hawk-border-subtle last:border-b-0"
-          >
-            <summary className="flex cursor-pointer flex-wrap items-center gap-3 px-4 py-2.5 hover:bg-hawk-surface2">
+          <details key={index} open={rule.name === open || undefined} className="row">
+            <summary className="flex cursor-pointer flex-wrap items-center gap-3 px-5 py-2.5 hover:bg-hawk-surface2/60">
               <span className="w-36 text-sm font-medium text-hawk-text">{type.label}</span>
               <span className="min-w-0 flex-1 truncate font-mono text-xs text-hawk-text2">
                 {ruleText(rule)}
@@ -85,7 +81,7 @@ export function Rules({
                   : 'Off'}
               </Tag>
             </summary>
-            <div className="space-y-3 bg-hawk-surface2/50 px-4 py-3">
+            <div className="space-y-3 px-5 py-3">
               <p className="text-sm text-hawk-text2">{type.help}</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {type.fields.map(({ key, label, kind, hint }) => (
@@ -201,11 +197,11 @@ export function PolicyFile() {
   if (!policy?.rules?.length) return null;
   return (
     <Panel title="Rules shared in the repository">
-      <p className="px-4 pt-3 text-sm text-hawk-text2">
+      <p className="px-5 pt-3 text-sm text-hawk-text2">
         From <Code>.hawkeye/policies.yml</Code>. Change them there, so that they are reviewed like
         code.
       </p>
-      <ul className="px-4 py-2">
+      <ul className="px-5 py-2">
         {policy.rules.map((rule) => (
           <li key={rule.name} className="flex flex-wrap items-center gap-3 py-1.5 text-sm">
             <Tag tone={rule.enabled ? 'good' : 'neutral'}>{rule.enabled ? 'On' : 'Off'}</Tag>

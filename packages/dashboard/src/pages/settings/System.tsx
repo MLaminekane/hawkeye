@@ -14,7 +14,7 @@ export function ApprovalSettings() {
   const { waitSeconds, twoPeople, delaySeconds } = data.approvals;
   return (
     <Panel title="Who answers, and how">
-      <div className="space-y-4 px-4 py-4">
+      <div className="space-y-4 px-5 py-4">
         <Facts
           rows={[
             [
@@ -72,7 +72,7 @@ export function Team({ system: { team, access } }: { system: SystemData }) {
           </Empty>
         )}
         {team?.role === 'member' && (
-          <div className="px-4 py-4">
+          <div className="px-5 py-4">
             <Facts
               rows={[
                 ['Follows', `${team.name}, ${team.url}`],
@@ -94,7 +94,7 @@ export function Team({ system: { team, access } }: { system: SystemData }) {
             {team.machines.map((machine) => (
               <li
                 key={machine.name}
-                className="flex flex-wrap items-center gap-3 border-b border-hawk-border-subtle px-4 py-2.5 text-sm last:border-b-0"
+                className="flex flex-wrap items-center gap-3 row px-5 py-2.5 text-sm"
               >
                 <span className="font-medium text-hawk-text">{machine.name}</span>
                 <Tag tone={machine.broken ? 'bad' : machine.mode === 'enforce' ? 'good' : 'warn'}>
@@ -119,7 +119,7 @@ export function Team({ system: { team, access } }: { system: SystemData }) {
             {access.map((grant) => (
               <li
                 key={grant.id}
-                className="flex flex-wrap items-center gap-3 border-b border-hawk-border-subtle px-4 py-2.5 text-sm last:border-b-0"
+                className="flex flex-wrap items-center gap-3 row px-5 py-2.5 text-sm"
               >
                 <span className="font-medium text-hawk-text">{grant.name}</span>
                 <span className="text-hawk-text2">
@@ -132,7 +132,7 @@ export function Team({ system: { team, access } }: { system: SystemData }) {
             ))}
           </ul>
         )}
-        <div className="space-y-2 border-t border-hawk-border-subtle px-4 py-3 text-sm text-hawk-text2">
+        <div className="space-y-2 border-t border-hawk-border-subtle px-5 py-3 text-sm text-hawk-text2">
           <p>
             Sign-in with your company account (SSO) does not exist. People open a link made in a
             terminal, which works once:
@@ -147,7 +147,7 @@ export function Team({ system: { team, access } }: { system: SystemData }) {
 export function Data({ system }: { system: SystemData }) {
   return (
     <Panel title="What is kept, and where">
-      <div className="px-4 py-4">
+      <div className="px-5 py-4">
         <Facts
           rows={[
             ['Version', system.version],

@@ -94,14 +94,14 @@ export function SessionsPage() {
       {error && <Failure message={error} onRetry={() => void load()} />}
       {stats && stats.total_sessions > 0 && <Totals stats={stats} />}
       <Panel title="Recorded sessions">
-        <div className="flex flex-wrap items-center gap-2 border-b border-hawk-border-subtle px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 border-b border-hawk-border-subtle px-5 py-2.5">
           <input
             type="search"
             aria-label="Search the sessions"
             placeholder="Objective, agent, branch, person or id"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="min-w-48 flex-1 rounded-lg border border-hawk-border bg-hawk-bg px-3 py-1.5 text-sm text-hawk-text placeholder:text-hawk-text3 focus-visible:outline-2 focus-visible:outline-hawk-orange"
+            className="min-w-48 flex-1 rounded-[10px] border border-hawk-border-subtle bg-hawk-bg px-3 py-2 text-sm text-hawk-text placeholder:text-hawk-text3"
           />
           <Choice
             label="Status"
@@ -131,7 +131,7 @@ export function SessionsPage() {
             return (
               <li
                 key={session.id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hawk-border-subtle px-4 py-2.5 last:border-b-0 hover:bg-hawk-surface2"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 row px-5 py-2.5 hover:bg-hawk-surface2/60"
               >
                 <span className="w-24">
                   <Tag tone={tone}>{label}</Tag>
@@ -214,10 +214,7 @@ export function Totals({ stats }: { stats: GlobalStatsData }) {
     ],
   ];
   return (
-    <section
-      aria-label="Totals"
-      className="rounded-xl border border-hawk-border-subtle bg-hawk-surface px-4 py-4"
-    >
+    <section aria-label="Totals" className="card px-5 py-4">
       <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {tiles.map(([name, value, about]) => (
           <div key={name}>

@@ -50,7 +50,7 @@ export function SentinelPage() {
       {data && (
         <>
           <Inventory data={data} onDone={reload} />
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-6">
             <Traps data={data} />
             <Contained data={data} />
           </div>
@@ -104,7 +104,7 @@ export function Inventory({
         </span>
       }
     >
-      <div className="border-b border-hawk-border-subtle px-4 py-3 text-sm">
+      <div className="border-b border-hawk-border-subtle px-5 py-3 text-sm">
         {!reference ? (
           <p className="text-hawk-text">
             Nothing to compare with yet. Read the list, then choose “This is normal”: later changes
@@ -135,15 +135,15 @@ export function Inventory({
       {Object.entries(scan.inventory).map(([section, items]) => {
         const names = Object.entries(items);
         return (
-          <details key={section} className="border-b border-hawk-border-subtle last:border-b-0">
-            <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-sm text-hawk-text hover:bg-hawk-surface2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hawk-orange">
+          <details key={section} className="row">
+            <summary className="flex cursor-pointer items-center justify-between gap-3 px-5 py-2.5 text-sm text-hawk-text hover:bg-hawk-surface2/60 focus-visible:-outline-offset-3">
               {section}
               <span className="tabular-nums text-hawk-text2">
                 {names.length === 0 ? 'None found' : names.length}
               </span>
             </summary>
             {names.length > 0 && (
-              <ul className="max-h-72 space-y-1 overflow-auto px-4 pb-3 font-mono text-xs leading-5">
+              <ul className="max-h-72 space-y-1 overflow-auto px-5 pb-3 font-mono text-xs leading-5">
                 {names.map(([name, value]) => (
                   <li key={name} className="break-all text-hawk-text">
                     {name} <span className="text-hawk-text3">{value}</span>
@@ -162,7 +162,7 @@ function Traps({ data: { honeytokens } }: { data: SentinelData }) {
   const { planted, missing, touched } = honeytokens;
   return (
     <Panel title="Traps">
-      <div className="space-y-3 px-4 py-4 text-sm text-hawk-text">
+      <div className="space-y-3 px-5 py-4 text-sm text-hawk-text">
         {planted === 0 ? (
           <>
             <p>
@@ -203,7 +203,7 @@ function Contained({ data: { contained } }: { data: SentinelData }) {
   return (
     <Panel title="Contained sessions, 7 days">
       {contained.length === 0 ? (
-        <div className="space-y-3 px-4 py-4 text-sm text-hawk-text">
+        <div className="space-y-3 px-5 py-4 text-sm text-hawk-text">
           <p>
             None. In a contained session macOS itself refuses credentials, other folders and unknown
             hosts, also to a compiled program.
@@ -213,10 +213,7 @@ function Contained({ data: { contained } }: { data: SentinelData }) {
       ) : (
         <ul>
           {contained.map(({ time, agent, session, project }) => (
-            <li
-              key={session}
-              className="border-b border-hawk-border-subtle px-4 py-2.5 text-sm last:border-b-0"
-            >
+            <li key={session} className="row px-5 py-2.5 text-sm">
               <Link
                 to={`/activity?session=${encodeURIComponent(session)}`}
                 className="text-hawk-text hover:underline"
@@ -246,7 +243,7 @@ function Destinations({ list }: { list: SentinelData['destinations'] }) {
             <thead className="text-xs text-hawk-text2">
               <tr>
                 {['Host', 'Times', 'Refused', 'Last'].map((name) => (
-                  <th key={name} scope="col" className="px-4 py-2 font-medium">
+                  <th key={name} scope="col" className="px-5 py-2 font-medium">
                     {name}
                   </th>
                 ))}
@@ -255,7 +252,7 @@ function Destinations({ list }: { list: SentinelData['destinations'] }) {
             <tbody>
               {list.map(({ host, times, refused, last }) => (
                 <tr key={host} className="border-t border-hawk-border-subtle">
-                  <th scope="row" className="break-all px-4 py-2 font-mono text-xs font-normal">
+                  <th scope="row" className="break-all px-5 py-2 font-mono text-xs font-normal">
                     <Link
                       to={`/activity?show=all&q=${encodeURIComponent(host)}`}
                       className="text-hawk-text hover:underline"
@@ -263,16 +260,16 @@ function Destinations({ list }: { list: SentinelData['destinations'] }) {
                       {host}
                     </Link>
                   </th>
-                  <td className="px-4 py-2 tabular-nums text-hawk-text">{times}</td>
-                  <td className="px-4 py-2 tabular-nums text-hawk-text">{refused}</td>
-                  <td className="whitespace-nowrap px-4 py-2 text-hawk-text2">{ago(last)}</td>
+                  <td className="px-5 py-2 tabular-nums text-hawk-text">{times}</td>
+                  <td className="px-5 py-2 tabular-nums text-hawk-text">{refused}</td>
+                  <td className="whitespace-nowrap px-5 py-2 text-hawk-text2">{ago(last)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <p className="border-t border-hawk-border-subtle px-4 py-2 text-xs leading-5 text-hawk-text2">
+      <p className="border-t border-hawk-border-subtle px-5 py-2 text-xs leading-5 text-hawk-text2">
         Not a list of every connection: plain actions without a risk are not written there.
       </p>
     </Panel>
@@ -297,7 +294,7 @@ const MISSING: [string, string][] = [
 function NotSeen() {
   return (
     <Panel title="What this page does not see">
-      <dl className="space-y-2 px-4 py-4 text-sm">
+      <dl className="space-y-2 px-5 py-4 text-sm">
         {MISSING.map(([name, why]) => (
           <div key={name} className="grid gap-x-4 sm:grid-cols-[16rem_minmax(0,1fr)]">
             <dt className="font-medium text-hawk-text">{name}</dt>
@@ -305,7 +302,7 @@ function NotSeen() {
           </div>
         ))}
       </dl>
-      <p className="border-t border-hawk-border-subtle px-4 py-2 text-xs text-hawk-text2">
+      <p className="border-t border-hawk-border-subtle px-5 py-2 text-xs text-hawk-text2">
         MCP servers of this project:{' '}
         <Link to="/settings?part=protection" className="underline">
           settings

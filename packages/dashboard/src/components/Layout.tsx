@@ -4,37 +4,44 @@ import { api, ApiError, hawkeyeWs, type HomeData, type Role } from '../api';
 import { LEVELS, moment } from '../protection';
 import { ProtectionContext, useProtection } from '../state';
 import { FreezeButton, HoldBar } from './Freeze';
+import { Icon, type IconName } from './icons';
 import { Code, Failure, Loading, Tag } from './ui';
 
+interface Page {
+  to: string;
+  label: string;
+  icon: IconName;
+}
+
 /** First what decides, then what checks, then what only looks back. */
-const MENU = [
+const MENU: { title: string; pages: Page[] }[] = [
   {
     title: 'Control',
     pages: [
-      { to: '/', label: 'Home' },
-      { to: '/approvals', label: 'Approvals' },
-      { to: '/activity', label: 'Activity' },
-      { to: '/agents', label: 'Agents' },
-      { to: '/policy', label: 'Policy' },
-      { to: '/journal', label: 'Journal' },
+      { to: '/', label: 'Home', icon: 'home' },
+      { to: '/approvals', label: 'Approvals', icon: 'approvals' },
+      { to: '/activity', label: 'Activity', icon: 'activity' },
+      { to: '/agents', label: 'Agents', icon: 'agents' },
+      { to: '/policy', label: 'Policy', icon: 'policy' },
+      { to: '/journal', label: 'Journal', icon: 'journal' },
     ],
   },
   {
     title: 'Checks',
     pages: [
-      { to: '/apps', label: 'Applications' },
-      { to: '/sentinel', label: 'This machine' },
-      { to: '/intrusion', label: 'Intrusion tests' },
+      { to: '/apps', label: 'Applications', icon: 'apps' },
+      { to: '/sentinel', label: 'This machine', icon: 'machine' },
+      { to: '/intrusion', label: 'Intrusion tests', icon: 'intrusion' },
     ],
   },
   {
     title: 'Analysis',
     pages: [
-      { to: '/sessions', label: 'Sessions' },
-      { to: '/compare', label: 'Compare' },
+      { to: '/sessions', label: 'Sessions', icon: 'sessions' },
+      { to: '/compare', label: 'Compare', icon: 'compare' },
     ],
   },
-  { title: 'Setup', pages: [{ to: '/settings', label: 'Settings' }] },
+  { title: 'Setup', pages: [{ to: '/settings', label: 'Settings', icon: 'settings' }] },
 ];
 
 function ThemeButton() {
@@ -51,9 +58,9 @@ function ThemeButton() {
       type="button"
       onClick={toggle}
       aria-label={light ? 'Use the dark theme' : 'Use the light theme'}
-      className="rounded-lg px-2 py-1.5 text-hawk-text2 hover:bg-hawk-surface2 hover:text-hawk-text focus-visible:outline-2 focus-visible:outline-hawk-orange"
+      className="rounded-full p-1.5 text-hawk-text2 transition hover:bg-hawk-surface3/60 hover:text-hawk-text"
     >
-      {light ? '☾' : '☀'}
+      <Icon name={light ? 'moon' : 'sun'} className="h-[1.125rem] w-[1.125rem]" />
     </button>
   );
 }
@@ -61,7 +68,8 @@ function ThemeButton() {
 function SignIn({ expired }: { expired: boolean }) {
   return (
     <main className="mx-auto max-w-lg px-6 py-24">
-      <h1 className="text-xl font-semibold text-hawk-text">
+      <img src="/favicon.svg" alt="" className="mb-6 h-14 w-14" />
+      <h1 className="text-3xl font-bold tracking-tight text-hawk-text">
         {expired ? 'This link was already used or is too old' : 'Sign in'}
       </h1>
       <p className="mt-3 text-sm leading-6 text-hawk-text2">
@@ -79,41 +87,123 @@ function SignIn({ expired }: { expired: boolean }) {
   );
 }
 
-function Menu() {
+function Waiting() {
   const { home } = useProtection();
   const waiting = home?.approvals.length ?? 0;
+  if (waiting === 0) return null;
   return (
-    <div className="scrollbar-hide flex gap-1 overflow-x-auto lg:block lg:space-y-5 lg:overflow-visible">
-      {MENU.map(({ title, pages }) => (
-        <div key={title} className="contents lg:block">
-          <p className="hidden px-3 pb-1 text-xs font-medium text-hawk-text3 lg:block">{title}</p>
-          {pages.map(({ to, label }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                `flex items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-hawk-orange ${
-                  isActive
-                    ? 'bg-hawk-surface3 font-medium text-hawk-text'
-                    : 'text-hawk-text2 hover:bg-hawk-surface2 hover:text-hawk-text'
-                }`
-              }
-            >
-              {label}
-              {to === '/approvals' && waiting > 0 && (
-                <span
-                  aria-label={`${waiting} waiting for a decision`}
-                  className="rounded-full bg-hawk-orange px-1.5 text-xs font-semibold tabular-nums text-hawk-bg"
-                >
-                  {waiting}
-                </span>
-              )}
-            </NavLink>
-          ))}
+    <span
+      aria-label={`${waiting} waiting for a decision`}
+      className="min-w-5 rounded-full bg-hawk-accent px-1.5 text-center text-xs font-semibold leading-5 tabular-nums text-white"
+    >
+      {waiting}
+    </span>
+  );
+}
+
+function PageLink({ page: { to, label, icon }, onClick }: { page: Page; onClick?: () => void }) {
+  return (
+    <NavLink
+      to={to}
+      end={to === '/'}
+      onClick={onClick}
+      className={({ isActive }) =>
+        `flex items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-sm transition-colors ${
+          isActive
+            ? 'bg-hawk-surface3/70 font-medium text-hawk-text'
+            : 'text-hawk-text hover:bg-hawk-surface3/40'
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <Icon
+            name={icon}
+            className={`h-[1.125rem] w-[1.125rem] ${isActive ? 'text-hawk-orange' : 'text-hawk-text2'}`}
+          />
+          <span className="flex-1">{label}</span>
+          {to === '/approvals' && <Waiting />}
+        </>
+      )}
+    </NavLink>
+  );
+}
+
+const Menu = ({ onClick }: { onClick?: () => void }) => (
+  <div className="space-y-5">
+    {MENU.map(({ title, pages }) => (
+      <div key={title}>
+        <p className="px-2.5 pb-1 text-xs font-semibold text-hawk-text3">{title}</p>
+        {pages.map((page) => (
+          <PageLink key={page.to} page={page} onClick={onClick} />
+        ))}
+      </div>
+    ))}
+  </div>
+);
+
+/** On a phone: what is needed in a hurry under the thumb, and the rest one touch away. */
+function Tabs() {
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const { me } = useProtection();
+  const first = MENU[0]!.pages.slice(0, 4);
+  const inMore = !first.some(({ to }) => to === pathname);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false);
+    addEventListener('keydown', close);
+    return () => removeEventListener('keydown', close);
+  }, [open]);
+  const tab = (active: boolean) =>
+    `relative flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[0.6875rem] font-medium ${active ? 'text-hawk-orange' : 'text-hawk-text2'}`;
+  return (
+    <nav aria-label="Main" className="lg:hidden">
+      {open && (
+        <div className="fixed inset-0 z-40 bg-black/40" onClick={() => setOpen(false)}>
+          <div
+            id="more-pages"
+            className="card absolute inset-x-3 bottom-24 max-h-[70vh] overflow-y-auto p-3"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <Menu onClick={() => setOpen(false)} />
+            <div className="mt-4 flex items-center justify-between border-t border-hawk-border-subtle px-2.5 pt-3 text-sm text-hawk-text2">
+              {me.name}, {me.role}
+              <ThemeButton />
+            </div>
+          </div>
         </div>
-      ))}
-    </div>
+      )}
+      <div className="bar fixed inset-x-0 bottom-0 z-50 flex border-t border-hawk-border-subtle px-2 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1">
+        {first.map(({ to, label, icon }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === '/'}
+            onClick={() => setOpen(false)}
+            className={({ isActive }) => tab(isActive && !open)}
+          >
+            <Icon name={icon} className="h-6 w-6" />
+            {label}
+            {to === '/approvals' && (
+              <span className="absolute left-1/2 top-0 ml-1.5">
+                <Waiting />
+              </span>
+            )}
+          </NavLink>
+        ))}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="more-pages"
+          onClick={() => setOpen(!open)}
+          className={tab(open || inMore)}
+        >
+          <Icon name="more" className="h-6 w-6" />
+          More
+        </button>
+      </div>
+    </nav>
   );
 }
 
@@ -122,44 +212,56 @@ function Shell() {
   const level = home && LEVELS[home.state.level];
   const { pathname } = useLocation();
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">
+    <div className="min-h-screen lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
       <a
         href="#content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-hawk-surface focus:px-3 focus:py-2 focus:text-hawk-text"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-full focus:bg-hawk-surface focus:px-4 focus:py-2 focus:text-hawk-text"
       >
         Skip the menu
       </a>
       <nav
         aria-label="Main"
-        className="sticky top-0 z-40 border-b border-hawk-border-subtle bg-hawk-surface px-3 py-2 lg:flex lg:h-screen lg:flex-col lg:gap-5 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:py-4"
+        className="bar sticky top-0 hidden h-screen flex-col gap-6 overflow-y-auto border-r border-hawk-border-subtle px-3 py-5 lg:flex"
       >
-        <div className="flex items-center justify-between gap-2 pb-2 lg:px-1 lg:pb-0">
-          <Link to="/" className="flex items-center gap-2 font-semibold text-hawk-text">
-            <img src="/favicon.svg" alt="" className="h-6 w-6" />
+        <div className="flex items-center justify-between gap-2 pl-2.5">
+          <Link to="/" className="flex items-center gap-2.5 text-[0.9375rem] font-semibold">
+            <img src="/favicon.svg" alt="" className="h-7 w-7" />
             Hawkeye
           </Link>
-          <span className="flex items-center gap-2">
-            <span className="lg:hidden">{level && <Tag tone={level.tone}>{level.label}</Tag>}</span>
-            <ThemeButton />
-          </span>
+          <ThemeButton />
         </div>
-        {/* The home page says it in full, just beside. */}
-        {level && pathname !== '/' && (
-          <Link to="/" className="hidden px-3 lg:block">
-            <Tag tone={level.tone}>{level.label}</Tag>
-          </Link>
-        )}
         <Menu />
-        <div className="hidden space-y-3 lg:mt-auto lg:block">
-          {pathname !== '/' && <FreezeButton />}
-          <p className="px-1 text-xs text-hawk-text3">
-            {me.name}, {me.role}
+        <div className="mt-auto space-y-4 px-2.5">
+          {/* The home page says it in full, just beside. */}
+          {level && pathname !== '/' && (
+            <div className="space-y-3">
+              <Link to="/" className="block">
+                <Tag tone={level.tone}>{level.label}</Tag>
+              </Link>
+              <FreezeButton />
+            </div>
+          )}
+          <p className="flex items-center gap-2.5 text-[0.8125rem] text-hawk-text">
+            <span
+              aria-hidden="true"
+              className="grid h-8 w-8 place-items-center rounded-full bg-hawk-surface3 text-sm font-semibold uppercase"
+            >
+              {me.name.slice(0, 1)}
+            </span>
+            <span>
+              {me.name}
+              <span className="sr-only">, </span>
+              <span className="block text-xs capitalize text-hawk-text2">{me.role}</span>
+            </span>
           </p>
         </div>
       </nav>
       <div className="min-w-0">
         <HoldBar />
-        <main id="content" className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6">
+        <main
+          id="content"
+          className="mx-auto max-w-5xl space-y-8 px-4 pb-28 pt-8 sm:px-8 lg:pb-16 lg:pt-10"
+        >
           {error && home && readAt && (
             <Failure
               message={`${error} This page shows ${moment(new Date(readAt).toISOString())}.`}
@@ -170,6 +272,7 @@ function Shell() {
           <Outlet />
         </main>
       </div>
+      <Tabs />
     </div>
   );
 }

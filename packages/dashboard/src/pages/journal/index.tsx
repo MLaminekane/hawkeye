@@ -29,13 +29,17 @@ export function JournalPage() {
     <>
       <Head
         title="Journal and proofs"
-        aside={<ButtonLink to="/activity?show=all">Search it</ButtonLink>}
+        aside={
+          <ButtonLink look="plain" to="/activity?show=all">
+            Search it
+          </ButtonLink>
+        }
       >
         Everything that was decided, by whom and why. Each entry carries the hash of the one before:
         changing an old one breaks the chain.
       </Head>
       <Incident event={event} onChoose={(wanted) => setParams(wanted ? { event: wanted } : {})} />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-6">
         <Integrity />
         <Export />
       </div>
@@ -62,7 +66,7 @@ function Integrity() {
   };
   return (
     <Panel title="Is it intact?">
-      <div className="space-y-3 px-4 py-4 text-sm">
+      <div className="space-y-3 px-5 py-4 text-sm">
         <Button look="primary" disabled={busy} onClick={() => void verify()}>
           {busy ? 'Reading every entry' : 'Verify the journal'}
         </Button>
@@ -107,7 +111,7 @@ function Export() {
     });
   return (
     <Panel title="Give it to somebody">
-      <div className="space-y-3 px-4 py-4 text-sm text-hawk-text">
+      <div className="space-y-3 px-5 py-4 text-sm text-hawk-text">
         <div className="flex flex-wrap items-center gap-2">
           <Choice
             label="Period"
@@ -119,9 +123,7 @@ function Export() {
             ]}
             onChange={setDays}
           />
-          <Button look="primary" onClick={() => void make()}>
-            Export, signed
-          </Button>
+          <Button onClick={() => void make()}>Export, signed</Button>
         </div>
         {made ? (
           <div role="status" className="space-y-2">
@@ -174,13 +176,13 @@ function Report() {
       {error && <Failure message={error} onRetry={() => void reload()} />}
       {!data && !error && <Loading lines={5} />}
       {data && (
-        <div className="max-h-[36rem] space-y-3 overflow-auto px-4 py-4 text-sm leading-6 text-hawk-text">
+        <div className="max-h-[36rem] space-y-3 overflow-auto px-5 py-4 text-sm leading-6 text-hawk-text">
           {readBlocks(data.text).map((block, i) => (
             <Part key={i} block={block} />
           ))}
         </div>
       )}
-      <p className="border-t border-hawk-border-subtle px-4 py-2 text-xs text-hawk-text2">
+      <p className="border-t border-hawk-border-subtle px-5 py-2 text-xs text-hawk-text2">
         Counted from the journal, without any language model.
       </p>
     </Panel>

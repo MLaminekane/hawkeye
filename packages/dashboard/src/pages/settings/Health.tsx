@@ -29,12 +29,12 @@ export function Health() {
         (busy ? (
           <Loading />
         ) : (
-          <p className="px-4 py-3 text-sm text-hawk-text2">
+          <p className="px-5 py-3 text-sm text-hawk-text2">
             Tests the hooks, the rules, the journal and the alerts, like <Code>hawkeye doctor</Code>
           </p>
         ))}
       {checks && (
-        <ul className="px-4 py-2">
+        <ul className="px-5 py-2">
           {checks.map((item, i) => (
             <li key={i} className="flex flex-wrap gap-x-3 gap-y-1 py-1.5 text-sm">
               <span className="w-36 shrink-0">

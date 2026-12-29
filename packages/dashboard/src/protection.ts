@@ -168,3 +168,7 @@ export const moment = (time: string): string =>
     hour: '2-digit',
     minute: '2-digit',
   });
+
+/** The server marks code with backticks. In a sentence they only add noise. */
+export const plain = (sentence: string | null | undefined): string =>
+  (sentence ?? '').replace(/`([^`]+)`/g, '$1');

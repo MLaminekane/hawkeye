@@ -1,28 +1,32 @@
-import type { EventData } from '../../api';
+import type { Tone } from '../../components/ui';
 
 export type DiffLine = { type: 'add' | 'remove' | 'same'; content: string; lineNum?: number };
 
-export const EVENT_TYPE_CONFIG: Record<string, { label: string; bg: string; text: string }> = {
-  command: { label: 'CMD', bg: 'bg-blue-500/15', text: 'text-blue-400' },
-  file_write: { label: 'FILE', bg: 'bg-hawk-green/15', text: 'text-hawk-green' },
-  file_delete: { label: 'DEL', bg: 'bg-hawk-red/15', text: 'text-hawk-red' },
-  file_read: { label: 'READ', bg: 'bg-hawk-text3/15', text: 'text-hawk-text3' },
-  file_rename: { label: 'REN', bg: 'bg-hawk-amber/15', text: 'text-hawk-amber' },
-  llm_call: { label: 'LLM', bg: 'bg-purple-500/15', text: 'text-purple-400' },
-  api_call: { label: 'API', bg: 'bg-cyan-500/15', text: 'text-cyan-400' },
-  decision: { label: 'DEC', bg: 'bg-indigo-500/15', text: 'text-indigo-400' },
-  git_commit: { label: 'GIT', bg: 'bg-hawk-green/15', text: 'text-hawk-green' },
-  git_checkout: { label: 'GIT', bg: 'bg-blue-500/15', text: 'text-blue-400' },
-  git_push: { label: 'GIT', bg: 'bg-cyan-500/15', text: 'text-cyan-400' },
-  git_pull: { label: 'GIT', bg: 'bg-cyan-500/15', text: 'text-cyan-400' },
-  git_merge: { label: 'GIT', bg: 'bg-purple-500/15', text: 'text-purple-400' },
-  guardrail_trigger: { label: 'GUARD', bg: 'bg-hawk-red/15', text: 'text-hawk-red' },
-  guardrail_block: { label: 'BLOCK', bg: 'bg-hawk-red/15', text: 'text-hawk-red' },
-  drift_alert: { label: 'DRIFT', bg: 'bg-hawk-amber/15', text: 'text-hawk-amber' },
-  session_start: { label: 'START', bg: 'bg-hawk-green/15', text: 'text-hawk-green' },
-  session_end: { label: 'END', bg: 'bg-hawk-text3/15', text: 'text-hawk-text3' },
-  error: { label: 'ERR', bg: 'bg-hawk-red/15', text: 'text-hawk-red' },
+const KINDS: Record<string, { label: string; tone?: Tone }> = {
+  command: { label: 'Command' },
+  file_write: { label: 'Write' },
+  file_delete: { label: 'Delete' },
+  file_read: { label: 'Read' },
+  file_rename: { label: 'Rename' },
+  llm_call: { label: 'Model' },
+  api_call: { label: 'Network' },
+  decision: { label: 'Decision' },
+  git_commit: { label: 'Git' },
+  git_checkout: { label: 'Git' },
+  git_push: { label: 'Git' },
+  git_pull: { label: 'Git' },
+  git_merge: { label: 'Git' },
+  guardrail_trigger: { label: 'Rule', tone: 'warn' },
+  guardrail_block: { label: 'Blocked', tone: 'bad' },
+  drift_alert: { label: 'Drift', tone: 'warn' },
+  session_start: { label: 'Start' },
+  session_end: { label: 'End' },
+  error: { label: 'Error', tone: 'bad' },
 };
+
+/** The word for a kind of action. A tone only where a person should look. */
+export const kindOf = (type: string): { label: string; tone?: Tone } =>
+  KINDS[type] ?? { label: type.replace(/_/g, ' ') };
 
 export function parseDiffText(text: string): DiffLine[] {
   if (!text) return [];
@@ -97,13 +101,12 @@ export function computeSimpleDiff(before: string[], after: string[]): DiffLine[]
 export function getEventInfo(
   type: string,
   parsed: Record<string, unknown>,
-  event: EventData,
 ): { summary: string; detail?: string } {
   switch (type) {
     case 'command': {
       const cmd = `${parsed.command || ''} ${((parsed.args as string[]) || []).join(' ')}`.trim();
       const exit =
-        parsed.exitCode != null && parsed.exitCode !== 0 ? ` → exit ${parsed.exitCode}` : '';
+        parsed.exitCode != null && parsed.exitCode !== 0 ? `, exit code ${parsed.exitCode}` : '';
       const detail =
         parsed.stdout || parsed.stderr
           ? `${parsed.stdout ? String(parsed.stdout).slice(0, 1000) : ''}${parsed.stderr ? '\n' + String(parsed.stderr).slice(0, 1000) : ''}`.trim()
@@ -124,35 +127,34 @@ export function getEventInfo(
     case 'file_read':
       return { summary: `Read ${shortenPath(String(parsed.path || ''))}` };
     case 'llm_call': {
-      const model = String(parsed.model || 'unknown');
+      const model = String(parsed.model || 'Model not named');
       const tokens = Number(parsed.totalTokens || 0);
-      const cost = event.cost_usd > 0 ? ` ($${event.cost_usd.toFixed(4)})` : '';
-      const provider = String(parsed.provider || '');
+      const used = tokens > 0 ? `${tokens.toLocaleString('en-US')} tokens` : 'tokens not measured';
       const detail = parsed.prompt
         ? `Prompt: ${String(parsed.prompt).slice(0, 800)}${parsed.response ? '\n\nResponse: ' + String(parsed.response).slice(0, 800) : ''}`
-        : `${provider}/${model} — ${tokens.toLocaleString()} tokens`;
-      return { summary: `${provider}/${model} → ${tokens.toLocaleString()} tokens${cost}`, detail };
+        : undefined;
+      return { summary: `${model}, ${used}`, detail };
     }
     case 'api_call': {
       const method = String(parsed.method || 'GET');
       const url = String(parsed.url || '');
-      const status = parsed.statusCode ? ` → ${parsed.statusCode}` : '';
+      const status = parsed.statusCode ? `, answered ${parsed.statusCode}` : '';
       return { summary: `${method} ${url}${status}` };
     }
     case 'guardrail_trigger':
     case 'guardrail_block': {
       const desc = String(parsed.description || parsed.blockedAction || 'Guardrail triggered');
-      const rule = parsed.ruleName ? `[${parsed.ruleName}] ` : '';
+      const rule = parsed.ruleName ? `${parsed.ruleName}: ` : '';
       return {
         summary: `${rule}${desc}`,
         detail: parsed.blockedAction ? String(parsed.blockedAction) : undefined,
       };
     }
     case 'drift_alert': {
-      const score = parsed.score != null ? `Score: ${parsed.score}` : '';
+      const score = parsed.score != null ? `${parsed.score}/100` : '';
       const reason = String(parsed.reason || '');
       return {
-        summary: `${score} — ${reason}`,
+        summary: [score, reason].filter(Boolean).join(', '),
         detail: parsed.suggestion ? String(parsed.suggestion) : undefined,
       };
     }
@@ -169,7 +171,7 @@ export function getEventInfo(
     }
     case 'file_rename':
       return {
-        summary: `Renamed ${shortenPath(String(parsed.oldPath || ''))} → ${shortenPath(String(parsed.path || ''))}`,
+        summary: `Renamed ${shortenPath(String(parsed.oldPath || ''))} to ${shortenPath(String(parsed.path || ''))}`,
       };
     case 'git_commit': {
       const hash = parsed.commitHash ? String(parsed.commitHash).slice(0, 7) : '';

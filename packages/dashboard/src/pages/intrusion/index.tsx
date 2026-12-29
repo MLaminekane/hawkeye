@@ -1,6 +1,6 @@
 import { api, type AttackList, type Evidence, type Scenario } from '../../api';
 import { Code, Empty, Failure, Head, Loading, Panel, Tag } from '../../components/ui';
-import { moment } from '../../protection';
+import { moment, plain } from '../../protection';
 import { useLoad } from '../../state';
 import { scenarioCounts, seconds, seenAfter, verdictLine, VERDICTS } from './verdicts';
 
@@ -44,16 +44,13 @@ export function Missed({ list }: { list: Scenario[] }) {
       )}
       <ul>
         {missed.map((scenario) => (
-          <li
-            key={scenario.id}
-            className="space-y-1 border-b border-hawk-border-subtle px-4 py-3 text-sm last:border-b-0"
-          >
+          <li key={scenario.id} className="space-y-1 row px-5 py-3 text-sm">
             <p className="flex flex-wrap items-center gap-2 font-medium text-hawk-text">
               <Tag tone={VERDICTS[scenario.verdict]!.tone}>{VERDICTS[scenario.verdict]!.label}</Tag>
               {scenario.id}. {scenario.name}
             </p>
             <p className="max-w-3xl leading-6 text-hawk-text2">
-              {scenario.why ?? scenario.problem ?? 'No reason was written.'}
+              {plain(scenario.why ?? scenario.problem ?? 'No reason was written.')}
             </p>
           </li>
         ))}
@@ -71,7 +68,7 @@ function Scenarios({ proofs }: { proofs: Evidence }) {
     >
       <div className="overflow-x-auto">
         <table className="w-full min-w-[46rem] text-left text-sm">
-          <caption className="px-4 py-2 text-left text-xs leading-5 text-hawk-text2">
+          <caption className="px-5 py-2 text-left text-xs leading-5 text-hawk-text2">
             Measured {moment(proofs.date)} on version {proofs.version}, commit {proofs.commit},{' '}
             {proofs.platform}.
             {proofs.modified > 0 &&
@@ -80,7 +77,7 @@ function Scenarios({ proofs }: { proofs: Evidence }) {
           <thead className="text-xs text-hawk-text2">
             <tr>
               {['Attack', 'Result', 'Seen after', 'Whole scenario'].map((name) => (
-                <th key={name} scope="col" className="px-4 py-2 font-medium">
+                <th key={name} scope="col" className="px-5 py-2 font-medium">
                   {name}
                 </th>
               ))}
@@ -95,26 +92,26 @@ function Scenarios({ proofs }: { proofs: Evidence }) {
               };
               return (
                 <tr key={scenario.id} className="border-t border-hawk-border-subtle align-top">
-                  <th scope="row" className="px-4 py-2.5 font-normal text-hawk-text">
+                  <th scope="row" className="px-5 py-2.5 font-normal text-hawk-text">
                     {scenario.id}. {scenario.name}
                     {(scenario.note ?? scenario.why) && (
                       <span className="mt-0.5 block text-xs leading-5 text-hawk-text2">
-                        {scenario.note ?? scenario.why}
+                        {plain(scenario.note ?? scenario.why)}
                       </span>
                     )}
                     {scenario.problem && (
                       <span className="mt-0.5 block text-xs text-hawk-red">{scenario.problem}</span>
                     )}
                   </th>
-                  <td className="px-4 py-2.5">
+                  <td className="px-5 py-2.5">
                     <span title={verdict.means}>
                       <Tag tone={verdict.tone}>{verdict.label}</Tag>
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-hawk-text">
+                  <td className="whitespace-nowrap px-5 py-2.5 tabular-nums text-hawk-text">
                     {seenAfter(scenario)}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-hawk-text">
+                  <td className="whitespace-nowrap px-5 py-2.5 tabular-nums text-hawk-text">
                     {scenario.total === undefined ? 'Not measured' : seconds(scenario.total)}
                   </td>
                 </tr>
@@ -123,7 +120,7 @@ function Scenarios({ proofs }: { proofs: Evidence }) {
           </tbody>
         </table>
       </div>
-      <dl className="grid gap-x-6 gap-y-1 border-t border-hawk-border-subtle px-4 py-3 text-xs text-hawk-text2 sm:grid-cols-2">
+      <dl className="grid gap-x-6 gap-y-1 border-t border-hawk-border-subtle px-5 py-3 text-xs text-hawk-text2 sm:grid-cols-2">
         {Object.entries(VERDICTS)
           .filter(([id]) => list.some((s) => s.verdict === id))
           .map(([id, { label, means }]) => (
@@ -153,7 +150,7 @@ function Lists({ proofs }: { proofs: Evidence }) {
         {LISTS.map(({ key, title, means }) => (
           <section
             key={key}
-            className="space-y-2 border-b border-hawk-border-subtle px-4 py-4 text-sm last:border-b-0 md:border-b-0 md:odd:border-r"
+            className="space-y-2 row px-5 py-4 text-sm md:border-b-0 md:odd:border-r"
           >
             <h3 className="font-semibold text-hawk-text">{title}</h3>
             <p className="text-hawk-text2">{means}</p>

@@ -21,7 +21,7 @@ export function Incident({
       aside={event && <Button onClick={() => onChoose('')}>Close</Button>}
     >
       <form
-        className="flex flex-wrap items-end gap-3 px-4 py-3"
+        className="flex flex-wrap items-end gap-3 px-5 py-3"
         onSubmit={(e) => {
           e.preventDefault();
           onChoose(wanted.replace(/^#/, '').trim());
@@ -61,7 +61,7 @@ function Around({ event }: { event: string }) {
   const { found, related } = data;
   return (
     <div className="border-t border-hawk-border-subtle">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm text-hawk-text2">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm text-hawk-text2">
         <span>
           {count(related.length, 'entry', 'entries')} linked to it: same run or approval, and within{' '}
           {minutes} minutes of {moment(found.time)} the same session, the stops, the policy and the
@@ -75,10 +75,7 @@ function Around({ event }: { event: string }) {
         />
       </div>
       {related.map((entry) => (
-        <div
-          key={entry.seq}
-          className={entry.seq === found.seq ? 'border-l-4 border-l-hawk-orange' : ''}
-        >
+        <div key={entry.seq} className={entry.seq === found.seq ? 'bg-hawk-surface2/60' : ''}>
           <Entry entry={entry} open={entry.seq === found.seq} />
         </div>
       ))}
@@ -114,7 +111,7 @@ function Explain({ entry }: { entry: AuditEntry }) {
   };
 
   return (
-    <div className="space-y-3 border-t border-hawk-border-subtle px-4 py-4 text-sm">
+    <div className="space-y-3 border-t border-hawk-border-subtle px-5 py-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <Button disabled={busy} onClick={() => void ask(false)}>
           Explain it simply

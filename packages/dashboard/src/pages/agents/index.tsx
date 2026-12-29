@@ -88,7 +88,7 @@ function NewPassport({ data, onClose }: { data: AgentsData; onClose: () => void 
         title={`Passport ${given.id} is ready`}
         aside={<Button onClick={onClose}>Done</Button>}
       >
-        <div className="space-y-4 px-4 py-4 text-sm text-hawk-text">
+        <div className="space-y-4 px-5 py-4 text-sm text-hawk-text">
           <p>
             Start the agent in a terminal, in its project. The token is shown once: this page cannot
             show it again.
@@ -108,7 +108,7 @@ function NewPassport({ data, onClose }: { data: AgentsData; onClose: () => void 
   return (
     <Panel title="Send an agent" aside={<Button onClick={onClose}>Cancel</Button>}>
       <form
-        className="space-y-4 px-4 py-4"
+        className="space-y-4 px-5 py-4"
         onSubmit={(event) => {
           event.preventDefault();
           setTried(true);
@@ -270,12 +270,12 @@ function Passports({ data }: { data: AgentsData }) {
       }
     >
       {data.passportsProblem && (
-        <p className="px-4 py-3 text-sm text-hawk-red">
+        <p className="px-5 py-3 text-sm text-hawk-red">
           The passports cannot be read: {data.passportsProblem}. Agents that show one are refused.
         </p>
       )}
       {!data.passportsRequired && (
-        <p className="border-b border-hawk-border-subtle px-4 py-2.5 text-sm text-hawk-text2">
+        <p className="border-b border-hawk-border-subtle px-5 py-2.5 text-sm text-hawk-text2">
           Passports are optional today: an agent without one follows the policy only. To make them
           needed, write <Code>passports: required</Code> in the{' '}
           <Link to="/policy" className="underline">
@@ -301,14 +301,11 @@ export function PassportCard({ passport }: { passport: PassportRow }) {
   const { tone, label } = standing(passport);
   const { budget, spent } = passport;
   return (
-    <article
-      aria-label={`Passport of ${passport.agent}`}
-      className="space-y-3 border-b border-hawk-border-subtle px-4 py-4 last:border-b-0"
-    >
+    <article aria-label={`Passport of ${passport.agent}`} className="space-y-3 row px-5 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-semibold text-hawk-text">{passport.agent}</h3>
         <Tag tone={tone}>{label}</Tag>
-        <Tag tone="neutral">{passport.autonomy.title}</Tag>
+        <span className="text-[0.8125rem] text-hawk-text2">{passport.autonomy.title}</span>
         <span className="ml-auto font-mono text-xs text-hawk-text3">{passport.id}</span>
       </div>
       <p className="break-words text-sm text-hawk-text">{passport.mandate}</p>
@@ -390,7 +387,7 @@ function Working({ data }: { data: OverviewData }) {
         {data.sessions.map((session) => (
           <li
             key={session.id}
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hawk-border-subtle px-4 py-3 last:border-b-0"
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 row px-5 py-3"
           >
             <span className="min-w-0 flex-1 basis-64">
               <Link
@@ -418,10 +415,7 @@ function Working({ data }: { data: OverviewData }) {
           </li>
         ))}
         {others.map((stop) => (
-          <li
-            key={stop.target}
-            className="space-y-1.5 border-b border-hawk-border-subtle px-4 py-3 last:border-b-0"
-          >
+          <li key={stop.target} className="space-y-1.5 row px-5 py-3">
             <span className="break-all font-mono text-xs text-hawk-text2">{stop.target}</span>
             {release(stop.target, stop.reason)}
           </li>
@@ -448,7 +442,7 @@ function Agents({ list }: { list: AgentRow[] }) {
               <tr>
                 {['Agent', 'Autonomy', 'Sessions', 'Allowed', 'Asked', 'Refused', 'Changes'].map(
                   (name) => (
-                    <th key={name} scope="col" className="px-4 py-2 font-medium">
+                    <th key={name} scope="col" className="px-5 py-2 font-medium">
                       {name}
                     </th>
                   ),
@@ -458,7 +452,10 @@ function Agents({ list }: { list: AgentRow[] }) {
             <tbody>
               {list.map((agent) => (
                 <tr key={agent.name} className="border-t border-hawk-border-subtle align-top">
-                  <th scope="row" className="px-4 py-2.5 font-medium text-hawk-text">
+                  <th
+                    scope="row"
+                    className="whitespace-nowrap px-5 py-2.5 font-medium text-hawk-text"
+                  >
                     <Link
                       to={`/activity?show=all&agent=${encodeURIComponent(agent.name)}`}
                       className="hover:underline"
@@ -469,13 +466,13 @@ function Agents({ list }: { list: AgentRow[] }) {
                       {ago(agent.last)}
                     </span>
                   </th>
-                  <td className="px-4 py-2.5 text-hawk-text">
+                  <td className="px-5 py-2.5 text-hawk-text">
                     {agent.autonomy.title}
                     <span className="block text-xs text-hawk-text2">{agent.autonomy.detail}</span>
                   </td>
                   {[agent.sessions, agent.allowed, agent.asked, agent.refused, agent.changes].map(
                     (value, i) => (
-                      <td key={i} className="px-4 py-2.5 tabular-nums text-hawk-text">
+                      <td key={i} className="px-5 py-2.5 tabular-nums text-hawk-text">
                         {value.toLocaleString()}
                       </td>
                     ),
@@ -486,7 +483,7 @@ function Agents({ list }: { list: AgentRow[] }) {
           </table>
         </div>
       )}
-      <p className="border-t border-hawk-border-subtle px-4 py-2 text-xs leading-5 text-hawk-text2">
+      <p className="border-t border-hawk-border-subtle px-5 py-2 text-xs leading-5 text-hawk-text2">
         Autonomy is read from the policy and the passport. L0 reads only, L1 asks before each
         change, L2 makes ordinary changes alone. Nothing goes further: a dangerous command always
         needs a person.
@@ -503,7 +500,7 @@ function Limits({ data: { budget, needsCode } }: { data: AgentsData }) {
     value === null ? 'No limit' : `$${value.toFixed(2)}, then Hawkeye ${then}`;
   return (
     <Panel title="Limits for every agent">
-      <div className="grid gap-4 px-4 py-4 md:grid-cols-2">
+      <div className="grid gap-4 px-5 py-4 md:grid-cols-2">
         <Facts
           rows={[
             ['Each session', money(budget.perSession)],
@@ -529,7 +526,7 @@ function Limits({ data: { budget, needsCode } }: { data: AgentsData }) {
           ]}
         />
       </div>
-      <p className="border-t border-hawk-border-subtle px-4 py-2 text-xs leading-5 text-hawk-text2">
+      <p className="border-t border-hawk-border-subtle px-5 py-2 text-xs leading-5 text-hawk-text2">
         Money and tokens come from what the agent writes about itself. An agent that writes nothing
         cannot be stopped this way.{' '}
         <Link to="/settings?part=protection" className="underline">
@@ -546,10 +543,7 @@ function Machines({ list }: { list: NonNullable<OverviewData['team']> }) {
     <Panel title={`Machines of the team (${list.length})`}>
       <ul>
         {list.map(({ name, seen, mode, broken }) => (
-          <li
-            key={name}
-            className="flex items-center justify-between gap-3 border-b border-hawk-border-subtle px-4 py-3 last:border-b-0"
-          >
+          <li key={name} className="flex items-center justify-between gap-3 row px-5 py-3">
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium text-hawk-text">{name}</span>
               <span className="text-xs text-hawk-text2">Last contact {ago(seen)}</span>

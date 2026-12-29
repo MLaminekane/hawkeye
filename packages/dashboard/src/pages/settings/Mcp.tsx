@@ -41,10 +41,7 @@ export function McpTools() {
       {data && (
         <ul>
           {data.servers.map(({ name, kind }) => (
-            <li
-              key={name}
-              className="flex flex-wrap items-center gap-3 border-b border-hawk-border-subtle px-4 py-2.5 text-sm last:border-b-0"
-            >
+            <li key={name} className="flex flex-wrap items-center gap-3 row px-5 py-2.5 text-sm">
               <span className="font-mono text-hawk-text">{name}</span>
               <Tag tone={KINDS[kind].tone}>{KINDS[kind].label}</Tag>
               <span className="text-hawk-text2">
@@ -64,7 +61,7 @@ export function McpTools() {
           {held.map(({ server, tool, detail }) => (
             <li
               key={`${server}/${tool}`}
-              className="flex flex-wrap items-center gap-3 border-b border-hawk-border-subtle px-4 py-2.5 text-sm last:border-b-0"
+              className="flex flex-wrap items-center gap-3 row px-5 py-2.5 text-sm"
             >
               <Tag tone="bad">Hidden</Tag>
               <span className="font-mono text-hawk-text">

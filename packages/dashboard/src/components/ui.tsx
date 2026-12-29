@@ -2,25 +2,15 @@
 
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Icon, Sign } from './icons';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
 
-const TONES: Record<Tone, string> = {
-  good: 'border-hawk-green/30 bg-hawk-green/10 text-hawk-green',
-  warn: 'border-hawk-amber/30 bg-hawk-amber/10 text-hawk-amber',
-  bad: 'border-hawk-red/30 bg-hawk-red/10 text-hawk-red',
-  neutral: 'border-hawk-border bg-hawk-surface2 text-hawk-text2',
-};
-
-const SYMBOLS: Record<Tone, string> = { good: '✓', warn: '!', bad: '✕', neutral: '·' };
-
-/** The symbol and the word carry the meaning, the colour only helps. */
+/** The shape and the word carry the meaning, the colour only helps. */
 export function Tag({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium ${TONES[tone]}`}
-    >
-      <span aria-hidden="true">{SYMBOLS[tone]}</span>
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.8125rem] font-medium text-hawk-text">
+      <Sign tone={tone} className="h-3.5 w-3.5" />
       {children}
     </span>
   );
@@ -37,10 +27,10 @@ export function Head({
   aside?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-3">
+    <header className="flex flex-wrap items-end justify-between gap-4 pb-1">
       <div className="min-w-0 max-w-3xl">
-        <h1 className="text-xl font-semibold text-hawk-text">{title}</h1>
-        {children && <p className="mt-1 text-sm leading-6 text-hawk-text2">{children}</p>}
+        <h1 className="text-3xl font-bold tracking-tight text-hawk-text">{title}</h1>
+        {children && <p className="mt-2 text-[0.9375rem] leading-6 text-hawk-text2">{children}</p>}
       </div>
       {aside}
     </header>
@@ -50,7 +40,7 @@ export function Head({
 /** Names and values. A missing value is said, never drawn as a zero. */
 export function Facts({ rows }: { rows: [name: string, value: ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] content-start gap-x-3 gap-y-1.5 text-sm">
+    <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] content-start gap-x-4 gap-y-2 text-sm">
       {rows
         .filter(([, value]) => value !== null && value !== undefined && value !== '')
         .map(([name, value]) => (
@@ -64,7 +54,7 @@ export function Facts({ rows }: { rows: [name: string, value: ReactNode][] }) {
 }
 
 export const INPUT =
-  'w-full rounded-lg border border-hawk-border bg-hawk-bg px-3 py-1.5 text-sm text-hawk-text placeholder:text-hawk-text3 focus-visible:outline-2 focus-visible:outline-hawk-orange disabled:opacity-60';
+  'w-full rounded-[10px] border border-hawk-border-subtle bg-hawk-bg px-3 py-2 text-sm text-hawk-text placeholder:text-hawk-text3 disabled:opacity-60';
 
 export function Labelled({
   label,
@@ -76,8 +66,8 @@ export function Labelled({
   children: ReactNode;
 }) {
   return (
-    <label className="block space-y-1">
-      <span className="text-xs text-hawk-text2">{label}</span>
+    <label className="block space-y-1.5">
+      <span className="text-[0.8125rem] text-hawk-text2">{label}</span>
       {children}
       {hint && <span className="block text-xs text-hawk-text3">{hint}</span>}
     </label>
@@ -110,7 +100,7 @@ export function Copy({ text, label = 'Copy' }: { text: string; label?: string })
 export function Command({ children }: { children: string }) {
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <code className="min-w-0 break-all rounded-lg bg-hawk-surface2 px-2.5 py-1.5 font-mono text-sm text-hawk-text">
+      <code className="min-w-0 break-all rounded-[10px] bg-hawk-surface2 px-3 py-1.5 font-mono text-[0.8125rem] text-hawk-text">
         {children}
       </code>
       <Copy text={children} />
@@ -128,24 +118,44 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-hawk-border-subtle bg-hawk-surface">
-      <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-hawk-border-subtle px-4 py-2">
-        <h2 className="text-sm font-semibold text-hawk-text">{title}</h2>
+    <section>
+      <header className="flex min-h-9 flex-wrap items-center justify-between gap-2 pb-2.5">
+        <h2 className="text-lg font-semibold tracking-tight text-hawk-text">{title}</h2>
         {aside}
       </header>
-      {children}
+      <div className="card">{children}</div>
     </section>
   );
 }
 
+/** Leads to the page that says everything. */
+export function More({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="link inline-flex items-center gap-0.5">
+      {children}
+      <Icon name="chevron" className="h-3.5 w-3.5" />
+    </Link>
+  );
+}
+
+/** The name of a folder. Its whole path stays one hover, or one screen reader, away. */
+export function Folder({ path }: { path: string }) {
+  return (
+    <span title={path}>
+      <span aria-hidden="true">{path.split(/[\\/]/).filter(Boolean).at(-1) ?? path}</span>
+      <span className="sr-only">{path}</span>
+    </span>
+  );
+}
+
 const BUTTONS = {
-  primary: 'border-transparent bg-hawk-orange text-hawk-bg hover:opacity-90',
-  plain: 'border-hawk-border bg-hawk-surface2 text-hawk-text hover:bg-hawk-surface3',
-  danger: 'border-hawk-red/40 bg-hawk-red/10 text-hawk-red hover:bg-hawk-red/20',
+  primary: 'bg-hawk-accent text-white hover:brightness-110',
+  plain: 'bg-hawk-text/7 text-hawk-text hover:bg-hawk-text/12',
+  danger: 'bg-hawk-text/7 text-hawk-red hover:bg-hawk-text/12',
 };
 
 const BUTTON =
-  'rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hawk-orange disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-8 items-center justify-center rounded-full px-4 py-1 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40';
 
 export function Button({
   look = 'plain',
@@ -156,9 +166,17 @@ export function Button({
 }
 
 /** Goes to another page. It looks like a button because it is the next thing to do. */
-export function ButtonLink({ to, children }: { to: string; children: ReactNode }) {
+export function ButtonLink({
+  to,
+  look = 'primary',
+  children,
+}: {
+  to: string;
+  look?: keyof typeof BUTTONS;
+  children: ReactNode;
+}) {
   return (
-    <Link to={to} className={`${BUTTON} ${BUTTONS.primary}`}>
+    <Link to={to} className={`${BUTTON} ${BUTTONS[look]}`}>
       {children}
     </Link>
   );
@@ -223,7 +241,7 @@ export function Choice<T extends string | number>({
     <div
       role="group"
       aria-label={label}
-      className="inline-flex flex-wrap rounded-lg border border-hawk-border bg-hawk-surface p-0.5"
+      className="inline-flex max-w-full flex-wrap rounded-[10px] bg-hawk-text/7 p-0.5"
     >
       {options.map((option) => (
         <button
@@ -231,9 +249,9 @@ export function Choice<T extends string | number>({
           type="button"
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
-          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-hawk-orange ${
+          className={`rounded-lg px-3 py-1 text-[0.8125rem] font-medium transition ${
             value === option.value
-              ? 'bg-hawk-surface3 text-hawk-text'
+              ? 'bg-hawk-raised text-hawk-text shadow-sm'
               : 'text-hawk-text2 hover:text-hawk-text'
           }`}
         >
@@ -246,8 +264,8 @@ export function Choice<T extends string | number>({
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="px-4 py-8 text-center">
-      <p className="text-sm font-medium text-hawk-text">{title}</p>
+    <div className="px-5 py-10 text-center">
+      <p className="text-[0.9375rem] font-semibold text-hawk-text">{title}</p>
       {children && <div className="mx-auto mt-1 max-w-lg text-sm text-hawk-text2">{children}</div>}
     </div>
   );
@@ -265,13 +283,11 @@ export function Failure({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hawk-red/30 bg-hawk-red/10 px-4 py-3 text-sm text-hawk-text"
+      className="card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-sm text-hawk-text"
     >
-      <span>
-        <span aria-hidden="true" className="mr-2 text-hawk-red">
-          ✕
-        </span>
-        {message}
+      <span className="flex min-w-0 items-center gap-2.5">
+        <Sign tone="bad" />
+        <span className="min-w-0 break-words">{message}</span>
       </span>
       {onRetry && <Button onClick={onRetry}>{label}</Button>}
     </div>
@@ -280,12 +296,12 @@ export function Failure({
 
 export function Loading({ lines = 3 }: { lines?: number }) {
   return (
-    <div role="status" className="space-y-3 p-4">
+    <div role="status" className="space-y-3 p-5">
       <span className="sr-only">Loading</span>
       {Array.from({ length: lines }, (_, i) => (
         <div
           key={i}
-          className="h-4 animate-pulse rounded bg-hawk-surface3 motion-reduce:animate-none"
+          className="h-4 animate-pulse rounded-full bg-hawk-surface2 motion-reduce:animate-none"
           style={{ width: `${90 - i * 12}%` }}
         />
       ))}
@@ -295,7 +311,7 @@ export function Loading({ lines = 3 }: { lines?: number }) {
 
 export function Code({ children }: { children: ReactNode }) {
   return (
-    <code className="rounded bg-hawk-surface2 px-1.5 py-0.5 font-mono text-[0.85em] text-hawk-text">
+    <code className="rounded-md bg-hawk-text/6 px-1.5 py-0.5 font-mono text-[0.85em] text-hawk-text">
       {children}
     </code>
   );

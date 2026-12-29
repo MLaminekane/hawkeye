@@ -81,9 +81,9 @@ export function ComparePage() {
             <table className="w-full min-w-[36rem] text-sm">
               <thead>
                 <tr className="border-b border-hawk-border-subtle align-bottom">
-                  <td className="w-36 px-4 py-2.5" />
+                  <td className="w-36 px-5 py-2.5" />
                   {runs.map((run) => (
-                    <th key={run.session.id} scope="col" className="px-4 py-2.5 text-left">
+                    <th key={run.session.id} scope="col" className="px-5 py-2.5 text-left">
                       <Link
                         to={`/session/${run.session.id}`}
                         className="line-clamp-2 font-medium text-hawk-text hover:underline"
@@ -108,7 +108,7 @@ export function ComparePage() {
                     >
                       <th
                         scope="row"
-                        className="px-4 py-2 text-left text-sm font-normal text-hawk-text2"
+                        className="w-64 px-5 py-2.5 text-left text-sm font-normal text-hawk-text"
                       >
                         {metric.label}
                         <span className="block text-xs text-hawk-text3">{metric.source}</span>
@@ -116,7 +116,7 @@ export function ComparePage() {
                       {values.map((value, index) => (
                         <td
                           key={runs[index]!.session.id}
-                          className={`px-4 py-2 align-top tabular-nums ${value === null ? 'text-hawk-text2' : best.includes(index) ? 'font-semibold text-hawk-green' : 'text-hawk-text'}`}
+                          className={`px-5 py-2 align-top tabular-nums ${value === null ? 'text-hawk-text2' : best.includes(index) ? 'font-semibold text-hawk-green' : 'text-hawk-text'}`}
                         >
                           {value === null ? NOT_MEASURED : metric.text(value)}
                           {best.includes(index) && (
@@ -130,12 +130,12 @@ export function ComparePage() {
                 <tr className="align-top">
                   <th
                     scope="row"
-                    className="px-4 py-2 text-left text-sm font-normal text-hawk-text2"
+                    className="px-5 py-2 text-left text-sm font-normal text-hawk-text2"
                   >
                     About the cost
                   </th>
                   {runs.map(({ session }) => (
-                    <td key={session.id} className="px-4 py-2 text-xs leading-5 text-hawk-text2">
+                    <td key={session.id} className="px-5 py-2 text-xs leading-5 text-hawk-text2">
                       {usageSource(session)}
                       {session.usage.last_at &&
                         ` Last answer read: ${moment(session.usage.last_at)}.`}
@@ -167,14 +167,14 @@ export function ComparePage() {
           </Empty>
         ) : (
           <>
-            <div className="border-b border-hawk-border-subtle px-4 py-2.5">
+            <div className="border-b border-hawk-border-subtle px-5 py-2.5">
               <input
                 type="search"
                 aria-label="Search the sessions"
                 placeholder="Objective, agent, branch, person or id"
                 value={words}
                 onChange={(e) => setWords(e.target.value)}
-                className="w-full rounded-lg border border-hawk-border bg-hawk-bg px-3 py-1.5 text-sm text-hawk-text placeholder:text-hawk-text3 focus-visible:outline-2 focus-visible:outline-hawk-orange"
+                className="w-full rounded-[10px] border border-hawk-border-subtle bg-hawk-bg px-3 py-2 text-sm text-hawk-text placeholder:text-hawk-text3"
               />
             </div>
             {shown.length === 0 && <Empty title="No session matches" />}
@@ -184,7 +184,7 @@ export function ComparePage() {
               return (
                 <label
                   key={session.id}
-                  className={`flex items-center gap-3 border-b border-hawk-border-subtle px-4 py-2.5 last:border-b-0 ${full ? 'opacity-50' : 'cursor-pointer hover:bg-hawk-surface2'}`}
+                  className={`flex items-center gap-3 row px-5 py-2.5 ${full ? 'opacity-50' : 'cursor-pointer hover:bg-hawk-surface2'}`}
                 >
                   <input
                     type="checkbox"

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { useProtection } from '../state';
+import { Sign } from './icons';
 import { Button, ConfirmButton, INPUT } from './ui';
 
 /** Refuses every change of every agent, with a reason that the agents and the journal receive. */
@@ -17,7 +18,7 @@ export function FreezeButton() {
     );
   return (
     <form
-      className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-hawk-red/40 bg-hawk-surface p-2"
+      className="flex w-full flex-wrap items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         setOpen(false);
@@ -61,12 +62,15 @@ export function HoldBar() {
   return (
     <div
       role="alert"
-      className={`flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5 text-sm text-hawk-text sm:px-6 ${stopped ? 'border-hawk-red/40 bg-hawk-red/15' : 'border-hawk-amber/40 bg-hawk-amber/15'}`}
+      className="bar sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-hawk-border-subtle px-4 py-2.5 text-sm text-hawk-text sm:px-8"
     >
-      <span className="min-w-0 break-words">
-        <strong>{stopped ? 'Every agent is stopped' : 'Every change is frozen'}</strong> by{' '}
-        {order.by}: {order.reason}
-        {!stopped && '. Agents can still read.'}
+      <span className="flex min-w-0 items-center gap-2.5">
+        <Sign tone={stopped ? 'bad' : 'warn'} />
+        <span className="min-w-0 break-words">
+          <strong>{stopped ? 'Every agent is stopped' : 'Every change is frozen'}</strong> by{' '}
+          {order.by}: {order.reason}
+          {!stopped && '. Agents can still read.'}
+        </span>
       </span>
       {can('operator') && (
         <ConfirmButton

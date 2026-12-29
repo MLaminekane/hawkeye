@@ -49,7 +49,7 @@ export function Editor({
 
   return (
     <Panel title="Change the policy" aside={<Button onClick={onClose}>Close</Button>}>
-      <div className="space-y-4 px-4 py-4">
+      <div className="space-y-4 px-5 py-4">
         <div className="flex flex-wrap items-center gap-3 text-sm text-hawk-text2">
           Start from
           <Choice label="Start from" value={source} options={starts} onChange={onChange} />
@@ -138,7 +138,7 @@ export function Changes({ lines, first }: { lines: ReturnType<typeof hunks>; fir
       <p className="text-xs text-hawk-text2">
         {count(changed, 'line')} changed, compared with the version in force
       </p>
-      <pre className="mt-1 max-h-72 overflow-auto rounded-lg border border-hawk-border-subtle bg-hawk-surface2/50 py-2 font-mono text-xs leading-5">
+      <pre className="mt-1 max-h-72 overflow-auto rounded-xl border border-hawk-border-subtle py-2 font-mono text-xs leading-5">
         {lines.map((line, i) =>
           line ? (
             <span key={i} className={`block whitespace-pre-wrap px-3 ${LOOK[line.kind]}`}>
@@ -200,12 +200,9 @@ export function Impact({ result }: { result: PolicyCheck }) {
             {impact.refused} would be refused. {count(impact.changed.length, 'answer')} would
             change.
           </p>
-          <ul className="max-h-72 overflow-auto rounded-lg border border-hawk-border-subtle">
+          <ul className="max-h-72 overflow-auto rounded-xl border border-hawk-border-subtle">
             {impact.changed.map((item) => (
-              <li
-                key={`${item.time}${item.action}`}
-                className="space-y-1 border-b border-hawk-border-subtle px-3 py-2 last:border-b-0"
-              >
+              <li key={`${item.time}${item.action}`} className="space-y-1 row px-3 py-2">
                 <code className="block break-words font-mono text-xs">{item.action}</code>
                 <span className="flex flex-wrap items-center gap-2 text-xs text-hawk-text2">
                   <Tag tone={DECISIONS[item.before].tone}>{DECISIONS[item.before].label}</Tag>

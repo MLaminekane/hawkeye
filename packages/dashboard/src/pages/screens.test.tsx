@@ -106,7 +106,7 @@ const waiting: Waiting = {
 describe('home', () => {
   it('says the state with a word, a reason, and what is not known', () => {
     const text = draw(<State home={home} />);
-    expect(text).toMatch(/Protected .*Protected: Claude Code .*Why\. .*Nobody recorded/);
+    expect(text).toMatch(/Protected .*Claude Code\. .*Why\. .*nobody recorded/);
     expect(text).toContain('Freeze changes');
   });
 

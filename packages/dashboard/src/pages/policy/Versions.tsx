@@ -27,10 +27,7 @@ export function Versions({ data }: { data: GovernorData }) {
         {data.versions.map((version) => {
           const active = version.number === data.active?.number;
           return (
-            <li
-              key={version.number}
-              className="space-y-3 border-b border-hawk-border-subtle px-4 py-3 last:border-b-0"
-            >
+            <li key={version.number} className="space-y-3 row px-5 py-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
                 <span className="font-medium tabular-nums text-hawk-text">
                   Version {version.number}

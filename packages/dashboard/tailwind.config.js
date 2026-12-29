@@ -12,6 +12,8 @@ export default {
           surface3: 'var(--hawk-surface3)',
           border: 'var(--hawk-border)',
           'border-subtle': 'var(--hawk-border-subtle)',
+          raised: 'var(--hawk-raised)',
+          accent: 'var(--hawk-accent)',
           orange: 'var(--hawk-orange)',
           green: 'var(--hawk-green)',
           amber: 'var(--hawk-amber)',

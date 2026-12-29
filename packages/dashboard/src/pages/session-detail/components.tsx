@@ -1,15 +1,25 @@
 import { useState, type ReactNode } from 'react';
 import { api, type EventData } from '../../api';
+import { Icon, Sign } from '../../components/icons';
+import { Button, Choice, ConfirmButton, Empty, Facts, Panel } from '../../components/ui';
+import { costText, NOT_MEASURED } from '../sessions/measures';
 import {
-  EVENT_TYPE_CONFIG,
   computeSimpleDiff,
   formatBytes,
-  getDriftColor,
   getEventInfo,
+  kindOf,
   parseDiffText,
   shortenPath,
   type DiffLine,
 } from './utils';
+
+const read = (event: EventData): Record<string, unknown> => {
+  try {
+    return JSON.parse(event.data) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+};
 
 export function Fact({
   label,
@@ -22,39 +32,20 @@ export function Fact({
 }) {
   return (
     <div>
-      <dt className="text-xs text-hawk-text2">{label}</dt>
-      <dd className={`text-sm font-medium tabular-nums ${tone}`}>{children}</dd>
+      <dt className="text-[0.8125rem] text-hawk-text2">{label}</dt>
+      <dd className={`mt-0.5 text-[0.9375rem] font-semibold tabular-nums ${tone}`}>{children}</dd>
     </div>
   );
 }
 
-export function EventBadge({ type }: { type: string }) {
-  const config = EVENT_TYPE_CONFIG[type] || {
-    label: type.toUpperCase(),
-    bg: 'bg-hawk-surface3',
-    text: 'text-hawk-text3',
-  };
+/** The word of an action, always as wide, so that the texts line up. */
+function Kind({ type }: { type: string }) {
+  const { label, tone } = kindOf(type);
   return (
-    <span
-      className={`inline-flex items-center rounded-sm px-1.5 py-0.5 font-mono text-xs font-bold uppercase tracking-wide ${config.bg} ${config.text}`}
-    >
-      {config.label}
+    <span className="flex w-20 shrink-0 items-center gap-1.5 text-[0.8125rem] font-medium first-letter:uppercase">
+      {tone && <Sign tone={tone} className="h-3.5 w-3.5" />}
+      <span className={tone ? 'text-hawk-text' : 'text-hawk-text2'}>{label}</span>
     </span>
-  );
-}
-
-function DriftBar({ score }: { score: number }) {
-  const color = score >= 70 ? 'bg-hawk-green' : score >= 40 ? 'bg-hawk-amber' : 'bg-hawk-red';
-  return (
-    <div className="flex w-24 shrink-0 items-center gap-2">
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hawk-surface3">
-        <div
-          className={`h-full rounded-full ${color}`}
-          style={{ width: `${Math.min(100, score)}%` }}
-        />
-      </div>
-      <span className={`w-6 text-right font-mono text-xs ${getDriftColor(score)}`}>{score}</span>
-    </div>
   );
 }
 
@@ -67,234 +58,178 @@ export function EventRow({
   expanded: boolean;
   onToggle: () => void;
 }) {
-  const eventTime = new Date(event.timestamp);
-  const timeStr = eventTime.toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-  let parsed: Record<string, unknown> = {};
-  try {
-    parsed = JSON.parse(event.data);
-  } catch {}
-
-  const { summary, detail } = getEventInfo(event.type, parsed, event);
+  const time = new Date(event.timestamp).toLocaleTimeString('en-GB');
+  const parsed = read(event);
+  const { summary, detail } = getEventInfo(event.type, parsed);
+  const isRule = event.type === 'guardrail_trigger' || event.type === 'guardrail_block';
   const hasDiff =
     (event.type === 'file_write' || event.type === 'guardrail_trigger') &&
     (parsed.contentBefore != null || parsed.contentAfter != null || parsed.diff != null);
-  const isGuardrail = event.type === 'guardrail_trigger' || event.type === 'guardrail_block';
-  const canRevert = event.type === 'file_write' && parsed.path != null;
-
-  const driftFlag = event.drift_flag;
-  const rowBg =
-    driftFlag === 'critical' ? 'bg-hawk-red/5' : driftFlag === 'warning' ? 'bg-hawk-amber/5' : '';
 
   return (
-    <div className={`${rowBg} transition-colors hover:bg-hawk-surface2/50`}>
-      <div className="flex cursor-pointer items-center gap-3 px-4 py-2.5" onClick={onToggle}>
-        <span className="hidden shrink-0 font-mono text-xs text-hawk-text3 sm:block sm:w-16 sm:text-xs">
-          {timeStr}
+    <li id={`event-${event.id}`} className="row">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={onToggle}
+        className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-left transition-colors hover:bg-hawk-text/4 focus-visible:-outline-offset-2 sm:flex-nowrap"
+      >
+        <span className="shrink-0 text-[0.8125rem] tabular-nums text-hawk-text2">{time}</span>
+        <Kind type={event.type} />
+        <span
+          className={`order-last w-full min-w-0 text-sm text-hawk-text sm:order-none sm:w-auto sm:flex-1 ${
+            expanded ? 'break-words' : 'truncate'
+          }`}
+        >
+          {summary}
         </span>
-        <EventBadge type={event.type} />
-        <span className="min-w-0 flex-1 truncate font-mono text-sm text-hawk-text">{summary}</span>
-        {event.cost_usd > 0 && (
-          <span className="shrink-0 font-mono text-xs text-hawk-amber">
-            ${event.cost_usd.toFixed(4)}
-          </span>
-        )}
-        {event.drift_score != null && <DriftBar score={event.drift_score} />}
-        <span className="text-xs text-hawk-text3">{expanded ? '▾' : '▸'}</span>
-      </div>
+        <span className="ml-auto flex shrink-0 items-center gap-4 text-[0.8125rem] tabular-nums text-hawk-text2">
+          {event.cost_usd > 0 && <span>{costText(event.cost_usd)}</span>}
+          {event.drift_score != null && (
+            <span className="flex items-center gap-1.5">
+              {event.drift_flag === 'critical' && <Sign tone="bad" className="h-3.5 w-3.5" />}
+              {event.drift_flag === 'warning' && <Sign tone="warn" className="h-3.5 w-3.5" />}
+              Drift {event.drift_score}/100
+            </span>
+          )}
+          <Icon name="chevron" className={`chevron h-4 w-4 ${expanded ? 'rotate-90' : ''}`} />
+        </span>
+      </button>
 
       {expanded && (
-        <div className="ml-4 px-4 pb-3 sm:ml-[5.5rem]">
-          {isGuardrail && <GuardrailDetail parsed={parsed} />}
+        <div className="space-y-3 px-5 pb-4">
+          {isRule && <Rule parsed={parsed} />}
           {hasDiff ? (
-            <FileDiffSideBySide
+            <FileDiff
               before={parsed.contentBefore as string | undefined}
               after={parsed.contentAfter as string | undefined}
               diffText={parsed.diff as string | undefined}
               path={String(parsed.path || '')}
               eventId={event.id}
-              canRevert={canRevert}
+              canRevert={event.type === 'file_write' && parsed.path != null}
             />
-          ) : detail ? (
-            <div className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-sm border border-hawk-border/50 bg-hawk-surface3/50 px-3 py-2 font-mono text-xs text-hawk-text2">
+          ) : detail && !isRule ? (
+            <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-hawk-surface2 px-4 py-3 font-mono text-xs leading-5 text-hawk-text">
               {detail}
-            </div>
-          ) : !isGuardrail ? (
-            <div className="rounded-sm border border-hawk-border/50 bg-hawk-surface3/50 px-3 py-2 font-mono text-xs text-hawk-text3">
-              No additional details
-            </div>
-          ) : null}
+            </pre>
+          ) : (
+            !isRule && (
+              <p className="text-sm text-hawk-text2">Nothing more was recorded for this action.</p>
+            )
+          )}
         </div>
       )}
-    </div>
+    </li>
   );
 }
 
 export function CostBreakdown({ events }: { events: EventData[] }) {
-  const llmEvents = events.filter((e) => e.type === 'llm_call' && e.cost_usd > 0);
-  if (llmEvents.length === 0) {
-    return (
-      <div className="rounded-xl border border-hawk-border-subtle bg-hawk-surface p-3">
-        <h3 className="mb-3 font-display text-sm font-semibold text-hawk-text">Cost Breakdown</h3>
-        <p className="font-mono text-xs text-hawk-text3">
-          Not measured: no answer of the model has a cost in this recording
-        </p>
-      </div>
-    );
+  const byModel = new Map<string, { cost: number; tokens: number; calls: number }>();
+  for (const event of events) {
+    if (event.type !== 'llm_call' || !(event.cost_usd > 0)) continue;
+    const data = read(event);
+    const name = String(data.model || 'Model not named');
+    const sum = byModel.get(name) ?? { cost: 0, tokens: 0, calls: 0 };
+    byModel.set(name, {
+      cost: sum.cost + event.cost_usd,
+      tokens: sum.tokens + (Number(data.totalTokens) || 0),
+      calls: sum.calls + 1,
+    });
   }
 
-  const byModel: Record<string, { cost: number; tokens: number; calls: number }> = {};
-  llmEvents.forEach((e) => {
-    let data: Record<string, unknown> = {};
-    try {
-      data = JSON.parse(e.data);
-    } catch {}
-    const key = `${data.provider || 'unknown'}/${data.model || 'unknown'}`;
-    if (!byModel[key]) byModel[key] = { cost: 0, tokens: 0, calls: 0 };
-    byModel[key].cost += e.cost_usd;
-    byModel[key].tokens += Number(data.totalTokens) || 0;
-    byModel[key].calls += 1;
-  });
-
-  const totalCost = Object.values(byModel).reduce((s, v) => s + v.cost, 0);
-  const colors = ['#a78bfa', '#ff5f1f', '#22c55e', '#3B82F6', '#f0a830', '#06b6d4'];
-
   return (
-    <div className="rounded-xl border border-hawk-border-subtle bg-hawk-surface p-3">
-      <h3 className="mb-3 font-display text-sm font-semibold text-hawk-text">Cost Breakdown</h3>
-
-      <div className="mb-4 flex h-3 overflow-hidden rounded-full bg-hawk-surface3">
-        {Object.entries(byModel).map(([model, data], i) => (
-          <div
-            key={model}
-            className="h-full transition-all"
-            style={{
-              width: `${(data.cost / totalCost) * 100}%`,
-              backgroundColor: colors[i % colors.length],
-            }}
-            title={`${model}: $${data.cost.toFixed(4)}`}
-          />
-        ))}
-      </div>
-
-      <div className="space-y-2">
-        {Object.entries(byModel).map(([model, data], i) => (
-          <div key={model} className="flex items-center gap-2 font-mono text-xs">
-            <span
-              className="h-2.5 w-2.5 shrink-0 rounded-xs"
-              style={{ backgroundColor: colors[i % colors.length] }}
-            />
-            <span className="flex-1 truncate text-hawk-text">{model}</span>
-            <span className="text-hawk-text3">{data.calls} calls</span>
-            <span className="text-hawk-text3">{data.tokens.toLocaleString()} tok</span>
-            <span className="font-semibold text-hawk-amber">${data.cost.toFixed(4)}</span>
-          </div>
-        ))}
-        <div className="flex items-center gap-2 border-t border-hawk-border/50 pt-2 font-mono text-xs">
-          <span className="flex-1 font-semibold text-hawk-text">Total</span>
-          <span className="font-semibold text-hawk-amber">${totalCost.toFixed(4)}</span>
-        </div>
-      </div>
-    </div>
+    <Panel title="Cost by model">
+      {byModel.size === 0 ? (
+        <Empty title={NOT_MEASURED}>No answer of the model has a cost in this recording.</Empty>
+      ) : (
+        <ul>
+          {[...byModel].map(([model, { cost, tokens, calls }]) => (
+            <li key={model} className="row flex items-center justify-between gap-4 px-5 py-3">
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-hawk-text">{model}</span>
+                <span className="block text-[0.8125rem] tabular-nums text-hawk-text2">
+                  {calls} {calls === 1 ? 'answer' : 'answers'},{' '}
+                  {tokens > 0 ? `${tokens.toLocaleString('en-US')} tokens` : 'tokens not measured'}
+                </span>
+              </span>
+              <span className="text-sm font-medium tabular-nums text-hawk-text">
+                {costText(cost)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }
 
 export function FilesChanged({
   events,
-  onToggle,
+  onOpen,
 }: {
   events: EventData[];
-  onToggle: (id: string) => void;
+  onOpen: (id: string) => void;
 }) {
-  const fileEvents = events.filter((e) => e.type === 'file_write' || e.type === 'file_delete');
-  if (fileEvents.length === 0) {
-    return (
-      <div className="rounded-xl border border-hawk-border-subtle bg-hawk-surface p-3">
-        <h3 className="mb-3 font-display text-sm font-semibold text-hawk-text">Files Changed</h3>
-        <p className="font-mono text-xs text-hawk-text3">No file changes recorded</p>
-      </div>
-    );
+  const files = new Map<string, { event: EventData; size: unknown }>();
+  for (const event of events) {
+    if (event.type !== 'file_write' && event.type !== 'file_delete') continue;
+    const data = read(event);
+    if (data.path) files.set(String(data.path), { event, size: data.sizeAfter });
   }
 
-  const fileMap: Record<string, { event: EventData; data: Record<string, unknown> }> = {};
-  fileEvents.forEach((e) => {
-    let data: Record<string, unknown> = {};
-    try {
-      data = JSON.parse(e.data);
-    } catch {}
-    const path = String(data.path || '');
-    if (path) fileMap[path] = { event: e, data };
-  });
-
   return (
-    <div className="rounded-xl border border-hawk-border-subtle bg-hawk-surface p-3">
-      <h3 className="mb-3 font-display text-sm font-semibold text-hawk-text">
-        Files Changed{' '}
-        <span className="font-normal text-hawk-text3">({Object.keys(fileMap).length})</span>
-      </h3>
-      <div className="max-h-60 space-y-1 overflow-auto">
-        {Object.entries(fileMap).map(([path, { event, data }]) => {
-          const isDelete = event.type === 'file_delete';
-          return (
-            <button
-              key={path}
-              onClick={() => onToggle(event.id)}
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left font-mono text-xs transition-colors hover:bg-hawk-surface2"
-            >
-              <span className={`shrink-0 ${isDelete ? 'text-hawk-red' : 'text-hawk-green'}`}>
-                {isDelete ? '−' : '+'}
-              </span>
-              <span className="flex-1 truncate text-hawk-text">{shortenPath(path)}</span>
-              {typeof data.sizeAfter === 'number' && (
-                <span className="shrink-0 text-hawk-text3">{formatBytes(data.sizeAfter)}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <Panel
+      title="Files changed"
+      aside={
+        files.size > 0 && <span className="text-sm tabular-nums text-hawk-text2">{files.size}</span>
+      }
+    >
+      {files.size === 0 ? (
+        <Empty title="No file changed">Hawkeye saw no write and no deletion.</Empty>
+      ) : (
+        <ul className="max-h-72 overflow-auto">
+          {[...files].map(([path, { event, size }]) => (
+            <li key={path} className="row">
+              <button
+                type="button"
+                title={path}
+                onClick={() => onOpen(event.id)}
+                className="flex w-full items-center justify-between gap-4 px-5 py-3 text-left transition-colors hover:bg-hawk-text/4 focus-visible:-outline-offset-2"
+              >
+                <span className="min-w-0 truncate text-sm text-hawk-text">{shortenPath(path)}</span>
+                <span className="shrink-0 text-[0.8125rem] tabular-nums text-hawk-text2">
+                  {event.type === 'file_delete'
+                    ? 'Deleted'
+                    : typeof size === 'number'
+                      ? formatBytes(size)
+                      : 'Written'}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }
 
-function GuardrailDetail({ parsed }: { parsed: Record<string, unknown> }) {
-  const ruleName = String(parsed.ruleName || 'unknown');
-  const severity = String(parsed.severity || parsed.actionTaken || 'block');
-  const description = String(parsed.description || 'Guardrail triggered');
-  const blockedAction = String(parsed.blockedAction || parsed.originalType || '');
-  const filePath = parsed.path ? String(parsed.path) : null;
-
+function Rule({ parsed }: { parsed: Record<string, unknown> }) {
+  const text = (value: unknown) => (value ? String(value) : null);
+  const stopped = String(parsed.severity || parsed.actionTaken || 'block') === 'block';
   return (
-    <div className="mb-2 rounded-sm border border-hawk-red/30 bg-hawk-red/5 p-3">
-      <div className="mb-2 flex items-center gap-2">
-        <span className="text-sm font-bold text-hawk-red">⛔</span>
-        <span className="font-mono text-xs font-bold uppercase text-hawk-red">
-          {severity === 'block' ? 'BLOCKED' : 'WARNING'}
-        </span>
-        <span className="rounded-sm bg-hawk-red/10 px-1.5 py-0.5 font-mono text-xs text-hawk-red">
-          {ruleName}
-        </span>
-      </div>
-      <p className="mb-1 font-mono text-xs text-hawk-text2">{description}</p>
-      {blockedAction && (
-        <div className="mt-2 flex items-center gap-2">
-          <span className="font-mono text-xs text-hawk-text3">Original action:</span>
-          <span className="font-mono text-xs text-hawk-amber">{blockedAction}</span>
-        </div>
-      )}
-      {filePath && (
-        <div className="mt-1 flex items-center gap-2">
-          <span className="font-mono text-xs text-hawk-text3">File:</span>
-          <span className="font-mono text-xs text-hawk-text2">{shortenPath(filePath)}</span>
-        </div>
-      )}
-    </div>
+    <Facts
+      rows={[
+        ['Result', stopped ? 'Blocked' : 'Warning, the action went on'],
+        ['Rule', text(parsed.ruleName)],
+        ['Why', text(parsed.description)],
+        ['Action', text(parsed.blockedAction ?? parsed.originalType)],
+        ['File', text(parsed.path)],
+      ]}
+    />
   );
 }
 
-function FileDiffSideBySide({
+function FileDiff({
   before,
   after,
   diffText,
@@ -324,6 +259,7 @@ function FileDiffSideBySide({
 
   const handleRevert = async () => {
     setRevertStatus('loading');
+    setRevertMsg('');
     try {
       const result = await api.revertFile(eventId);
       if (result.ok) {
@@ -337,7 +273,7 @@ function FileDiffSideBySide({
       setRevertStatus('error');
       const msg = String(err);
       if (msg.includes('404') || msg.includes('Failed to fetch')) {
-        setRevertMsg('Server not running — start hawkeye serve first');
+        setRevertMsg('The server does not answer. Start hawkeye serve, then try again.');
       } else {
         setRevertMsg(msg);
       }
@@ -345,49 +281,47 @@ function FileDiffSideBySide({
   };
 
   return (
-    <div className="overflow-hidden rounded-sm border border-hawk-border/50">
-      <div className="flex items-center justify-between border-b border-hawk-border/50 bg-hawk-surface3/80 px-3 py-1.5">
-        <span className="font-mono text-xs text-hawk-text2">{shortenPath(path)}</span>
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 font-mono text-xs">
-            {added > 0 && <span className="text-hawk-green">+{added}</span>}
-            {removed > 0 && <span className="text-hawk-red">-{removed}</span>}
-          </div>
+    <div className="overflow-hidden rounded-xl bg-hawk-surface2">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+        <span className="min-w-0 text-[0.8125rem] text-hawk-text">
+          <span className="font-medium">{shortenPath(path)}</span>
+          <span className="ml-3 tabular-nums text-hawk-text2">
+            {added} added, {removed} removed
+          </span>
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
           {hasSideBySide && (
-            <div className="flex overflow-hidden rounded-sm border border-hawk-border/50">
-              <button
-                onClick={() => setViewMode('split')}
-                className={`px-2 py-0.5 font-mono text-[9px] transition-colors ${viewMode === 'split' ? 'bg-hawk-orange/20 text-hawk-orange' : 'text-hawk-text3 hover:text-hawk-text2'}`}
-              >
-                Split
-              </button>
-              <button
-                onClick={() => setViewMode('unified')}
-                className={`px-2 py-0.5 font-mono text-[9px] transition-colors ${viewMode === 'unified' ? 'bg-hawk-orange/20 text-hawk-orange' : 'text-hawk-text3 hover:text-hawk-text2'}`}
-              >
-                Unified
-              </button>
-            </div>
+            <Choice
+              label="Layout of the change"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: 'unified', label: 'Unified' },
+                { value: 'split', label: 'Side by side' },
+              ]}
+            />
           )}
-          {canRevert && revertStatus === 'idle' && (
-            <button
-              onClick={handleRevert}
-              className="flex items-center gap-1 rounded-sm border border-hawk-amber/30 px-2 py-0.5 font-mono text-[9px] text-hawk-amber transition-colors hover:bg-hawk-amber/10"
+          {canRevert && (revertStatus === 'idle' || revertStatus === 'loading') && (
+            <ConfirmButton
+              look="plain"
+              disabled={revertStatus === 'loading'}
+              question="Put the old content back?"
+              onConfirm={() => void handleRevert()}
             >
-              ↩ Revert
-            </button>
-          )}
-          {revertStatus === 'loading' && (
-            <span className="font-mono text-[9px] text-hawk-text3">Reverting...</span>
-          )}
-          {revertStatus === 'done' && (
-            <span className="font-mono text-[9px] text-hawk-green">✓ {revertMsg}</span>
+              {revertStatus === 'loading' ? 'Reverting…' : 'Revert'}
+            </ConfirmButton>
           )}
           {revertStatus === 'error' && (
-            <span className="font-mono text-[9px] text-hawk-red">✗ {revertMsg}</span>
+            <Button onClick={() => setRevertStatus('idle')}>Try again</Button>
           )}
         </div>
       </div>
+      {revertMsg && (
+        <p role="status" className="flex items-center gap-2 px-4 pb-2.5 text-sm text-hawk-text">
+          <Sign tone={revertStatus === 'done' ? 'good' : 'bad'} />
+          {revertMsg}
+        </p>
+      )}
 
       {viewMode === 'unified' || !hasSideBySide ? (
         <UnifiedDiffView diff={diff} />
@@ -400,31 +334,27 @@ function FileDiffSideBySide({
 
 function UnifiedDiffView({ diff }: { diff: DiffLine[] }) {
   return (
-    <div className="max-h-96 overflow-auto">
+    <div className="max-h-96 overflow-auto border-t border-hawk-border-subtle">
       {diff.slice(0, 300).map((line, i) => (
         <div
           key={i}
           className={`flex font-mono text-xs leading-5 ${
             line.type === 'add'
-              ? 'bg-hawk-green/8 text-hawk-green'
+              ? 'bg-hawk-green/10 text-hawk-green'
               : line.type === 'remove'
-                ? 'bg-hawk-red/8 text-hawk-red'
-                : 'text-hawk-text3'
+                ? 'bg-hawk-red/10 text-hawk-red'
+                : 'text-hawk-text2'
           }`}
         >
-          <span className="w-8 shrink-0 select-none pr-2 text-right opacity-40">
-            {line.lineNum || ''}
-          </span>
-          <span className="w-4 shrink-0 select-none text-center opacity-60">
+          <span className="w-8 shrink-0 select-none pr-2 text-right">{line.lineNum || ''}</span>
+          <span className="w-4 shrink-0 select-none text-center">
             {line.type === 'add' ? '+' : line.type === 'remove' ? '-' : ' '}
           </span>
           <span className="flex-1 break-all whitespace-pre-wrap pr-2">{line.content}</span>
         </div>
       ))}
       {diff.length > 300 && (
-        <div className="bg-hawk-surface3/50 px-3 py-1 font-mono text-xs text-hawk-text3">
-          ... {diff.length - 300} more lines
-        </div>
+        <div className="px-4 py-2 text-xs text-hawk-text2">{diff.length - 300} more lines</div>
       )}
     </div>
   );
@@ -443,10 +373,10 @@ function SplitDiffView({
   const afterSet = new Set(afterLines);
 
   return (
-    <div className="max-h-96 overflow-auto">
+    <div className="max-h-96 overflow-auto border-t border-hawk-border-subtle">
       <div className="flex">
-        <div className="min-w-0 flex-1 border-r border-hawk-border/30">
-          <div className="border-b border-hawk-border/30 bg-hawk-red/5 px-2 py-1 font-mono text-[9px] font-bold text-hawk-text3">
+        <div className="min-w-0 flex-1 border-r border-hawk-border-subtle">
+          <div className="border-b border-hawk-border-subtle px-3 py-1 text-xs font-medium text-hawk-text2">
             Before
           </div>
           {beforeLines.slice(0, limit).map((line, i) => {
@@ -454,13 +384,13 @@ function SplitDiffView({
             return (
               <div
                 key={i}
-                className={`flex font-mono text-xs leading-5 ${isRemoved ? 'bg-hawk-red/8' : ''}`}
+                className={`flex font-mono text-xs leading-5 ${isRemoved ? 'bg-hawk-red/10' : ''}`}
               >
-                <span className="w-8 shrink-0 select-none pr-2 text-right text-hawk-text3 opacity-40">
+                <span className="w-8 shrink-0 select-none pr-2 text-right text-hawk-text2">
                   {i + 1}
                 </span>
                 <span
-                  className={`flex-1 break-all whitespace-pre-wrap pr-2 ${isRemoved ? 'text-hawk-red' : 'text-hawk-text3'}`}
+                  className={`flex-1 break-all whitespace-pre-wrap pr-2 ${isRemoved ? 'text-hawk-red' : 'text-hawk-text2'}`}
                 >
                   {line}
                 </span>
@@ -469,7 +399,7 @@ function SplitDiffView({
           })}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="border-b border-hawk-border/30 bg-hawk-green/5 px-2 py-1 font-mono text-[9px] font-bold text-hawk-text3">
+          <div className="border-b border-hawk-border-subtle px-3 py-1 text-xs font-medium text-hawk-text2">
             After
           </div>
           {afterLines.slice(0, limit).map((line, i) => {
@@ -477,13 +407,13 @@ function SplitDiffView({
             return (
               <div
                 key={i}
-                className={`flex font-mono text-xs leading-5 ${isAdded ? 'bg-hawk-green/8' : ''}`}
+                className={`flex font-mono text-xs leading-5 ${isAdded ? 'bg-hawk-green/10' : ''}`}
               >
-                <span className="w-8 shrink-0 select-none pr-2 text-right text-hawk-text3 opacity-40">
+                <span className="w-8 shrink-0 select-none pr-2 text-right text-hawk-text2">
                   {i + 1}
                 </span>
                 <span
-                  className={`flex-1 break-all whitespace-pre-wrap pr-2 ${isAdded ? 'text-hawk-green' : 'text-hawk-text3'}`}
+                  className={`flex-1 break-all whitespace-pre-wrap pr-2 ${isAdded ? 'text-hawk-green' : 'text-hawk-text2'}`}
                 >
                   {line}
                 </span>
@@ -493,9 +423,7 @@ function SplitDiffView({
         </div>
       </div>
       {maxLines > limit && (
-        <div className="bg-hawk-surface3/50 px-3 py-1 font-mono text-xs text-hawk-text3">
-          ... {maxLines - limit} more lines
-        </div>
+        <div className="px-4 py-2 text-xs text-hawk-text2">{maxLines - limit} more lines</div>
       )}
     </div>
   );

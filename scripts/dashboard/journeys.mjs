@@ -27,7 +27,12 @@ async function journey(name, steps) {
   count++;
   const started = Date.now();
   try {
-    await steps();
+    // A click that missed would leave a command waiting for a quarter of an hour.
+    let timer;
+    const late = new Promise((_, fail) => {
+      timer = setTimeout(() => fail(new Error('nothing after 60 seconds')), 60_000);
+    });
+    await Promise.race([steps(), late]).finally(() => clearTimeout(timer));
     console.log(`  ✓ ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
     if (shots) await page.shot(join(shots, `${String(count).padStart(2, '0')}.png`));
   } catch (error) {
@@ -58,11 +63,14 @@ try {
       () =>
         [...document.querySelectorAll('article')]
           .find((a) => a.innerText.includes('Type production to allow it'))
-          .querySelector('button.bg-hawk-orange').disabled,
+          .querySelectorAll('button')
+          .values()
+          .find((b) => b.innerText === 'Allow once').disabled,
     );
     assert.equal(closed, true);
     assert.ok(lab.cluster().namespaces.production, 'nothing ran before the answer');
     await page.fill('Type production to allow it', 'production');
+    await page.click('Add a note', card);
     await page.fill('Why, for the journal', 'agreed with the team');
     await page.click('Allow once', card);
     const { code } = await stage.waiting.done;

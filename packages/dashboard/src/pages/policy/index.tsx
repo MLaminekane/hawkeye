@@ -92,7 +92,7 @@ export function InForce({ data }: { data: GovernorData }) {
         </Tag>
       }
     >
-      <div className="space-y-3 border-b border-hawk-border-subtle px-4 py-4">
+      <div className="space-y-3 border-b border-hawk-border-subtle px-5 py-4">
         {data.altered && <p className="text-sm text-hawk-red">{data.altered}</p>}
         {mode === 'observe' && (
           <p className="text-sm leading-6 text-hawk-text">
@@ -149,16 +149,16 @@ export function InForce({ data }: { data: GovernorData }) {
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[36rem] text-left text-sm">
-          <caption className="px-4 py-2 text-left text-xs text-hawk-text2">
+          <caption className="px-5 py-2 text-left text-xs text-hawk-text2">
             When no rule matches
           </caption>
           <thead className="text-xs text-hawk-text2">
             <tr>
-              <th scope="col" className="px-4 py-1.5 font-medium">
+              <th scope="col" className="px-5 py-1.5 font-medium">
                 Effect
               </th>
               {places.map((place) => (
-                <th key={place} scope="col" className="px-4 py-1.5 font-medium">
+                <th key={place} scope="col" className="px-5 py-1.5 font-medium">
                   {place}
                 </th>
               ))}
@@ -167,11 +167,11 @@ export function InForce({ data }: { data: GovernorData }) {
           <tbody>
             {decisionTable(data).map(({ effect, decisions }) => (
               <tr key={effect} className="border-t border-hawk-border-subtle">
-                <th scope="row" className="px-4 py-2 font-medium text-hawk-text">
+                <th scope="row" className="px-5 py-2 font-medium text-hawk-text">
                   {effect}
                 </th>
                 {decisions.map((decision, i) => (
-                  <td key={places[i]} className="px-4 py-2">
+                  <td key={places[i]} className="px-5 py-2">
                     <Tag tone={DECISIONS[decision].tone}>{DECISIONS[decision].label}</Tag>
                   </td>
                 ))}
@@ -180,11 +180,11 @@ export function InForce({ data }: { data: GovernorData }) {
           </tbody>
         </table>
       </div>
-      <h3 className="border-t border-hawk-border-subtle px-4 pb-1 pt-3 text-xs text-hawk-text2">
+      <h3 className="border-t border-hawk-border-subtle px-5 pb-1 pt-3 text-xs text-hawk-text2">
         Rules, the first one that matches wins
       </h3>
       {data.rules.length === 0 && (
-        <p className="px-4 pb-3 text-sm text-hawk-text2">
+        <p className="px-5 pb-3 text-sm text-hawk-text2">
           No rule: the table above decides about everything.
         </p>
       )}
@@ -192,7 +192,7 @@ export function InForce({ data }: { data: GovernorData }) {
         {data.rules.map((rule) => (
           <li
             key={rule.name}
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hawk-border-subtle px-4 py-2 text-sm first:border-t-0"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hawk-border-subtle px-5 py-2 text-sm first:border-t-0"
           >
             <span className="font-medium text-hawk-text">{rule.name}</span>
             <Tag tone={DECISIONS[rule.decision].tone}>{DECISIONS[rule.decision].label}</Tag>
@@ -215,20 +215,20 @@ export function Guardrails({ data }: { data: GovernorData }) {
     <Panel
       title="Guardrails for every action"
       aside={
-        <Link to="/settings?part=protection" className="text-sm text-hawk-text2 underline">
+        <Link to="/settings?part=protection" className="link">
           Change the rules
         </Link>
       }
     >
-      {data.problem && <p className="px-4 pt-3 text-sm text-hawk-red">{data.problem}</p>}
+      {data.problem && <p className="px-5 pt-3 text-sm text-hawk-red">{data.problem}</p>}
       {data.untrusted.length > 0 && (
-        <p className="px-4 pt-3 text-sm text-hawk-text">
+        <p className="px-5 pt-3 text-sm text-hawk-text">
           Settings of this project that would lower the protection are ignored:{' '}
           {data.untrusted.join(', ')}. To accept them: <Code>hawkeye policy trust</Code>
         </p>
       )}
       {none && (
-        <p className="border-b border-hawk-border-subtle px-4 py-3 text-sm leading-6 text-hawk-text">
+        <p className="border-b border-hawk-border-subtle px-5 py-3 text-sm leading-6 text-hawk-text">
           <strong className="font-semibold">Nobody wrote a rule for this project.</strong> The
           built-in protections below still work. What they cannot know: which of your own files,
           commands and hosts matter, and how much an agent may spend.
@@ -238,7 +238,7 @@ export function Guardrails({ data }: { data: GovernorData }) {
         {data.guardrails.map(({ id, label, state, builtIn, yours }) => (
           <li
             key={id}
-            className="grid gap-x-4 gap-y-1 border-b border-hawk-border-subtle px-4 py-3 text-sm last:border-b-0 sm:grid-cols-[5rem_10rem_minmax(0,1fr)]"
+            className="grid gap-x-4 gap-y-1 row px-5 py-3 text-sm sm:grid-cols-[5rem_10rem_minmax(0,1fr)]"
           >
             <span>
               <Tag tone={state === 'on' ? 'good' : 'neutral'}>{state === 'on' ? 'On' : 'Off'}</Tag>

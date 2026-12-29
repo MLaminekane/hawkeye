@@ -1,19 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type ClosedApproval } from '../../api';
+import { Icon, Sign } from '../../components/icons';
 import { Request } from '../../components/Request';
-import {
-  Choice,
-  Code,
-  Empty,
-  Facts,
-  Failure,
-  Head,
-  Loading,
-  Panel,
-  Tag,
-} from '../../components/ui';
-import { blast, count, moment } from '../../protection';
+import { Choice, Code, Empty, Facts, Failure, Head, Loading, Panel } from '../../components/ui';
+import { blast, count, moment, plain } from '../../protection';
 import { useLoad } from '../../state';
 import { ending, sortRequests, type Order } from './order';
 
@@ -52,7 +43,7 @@ export function ApprovalsPage() {
             }
           >
             {data.from === 'team' && (
-              <p className="border-b border-hawk-border-subtle px-4 py-2.5 text-sm text-hawk-text">
+              <p className="border-b border-hawk-border-subtle px-5 py-2.5 text-sm text-hawk-text">
                 The policy only accepts answers given on the team server.
               </p>
             )}
@@ -62,7 +53,7 @@ export function ApprovalsPage() {
                 anything: <Code>hawkeye policy test -- cat ~/.ssh/id_rsa</Code>
               </Empty>
             ) : (
-              pending.map((item) => <Request key={item.id} item={item} />)
+              pending.map((item, i) => <Request key={item.id} item={item} open={i === 0} />)
             )}
           </Panel>
           <History list={data.closed} />
@@ -88,40 +79,37 @@ function History({ list }: { list: ClosedApproval[] }) {
       {list.map((item) => {
         const { tone, label } = ending(item);
         return (
-          <details key={item.id} className="border-b border-hawk-border-subtle last:border-b-0">
-            <summary className="grid cursor-pointer grid-cols-[1fr_auto] items-start gap-x-3 gap-y-1 px-4 py-2.5 hover:bg-hawk-surface2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-hawk-orange sm:grid-cols-[8.5rem_minmax(0,1fr)_auto]">
-              <span>
-                <Tag tone={tone}>{label}</Tag>
-              </span>
-              <span className="order-last col-span-2 min-w-0 sm:order-none sm:col-span-1">
-                <span className="block truncate font-mono text-sm text-hawk-text">
+          <details key={item.id} className="row">
+            <summary className="flex cursor-pointer items-start gap-3 px-5 py-3 transition-colors hover:bg-hawk-surface2/60 focus-visible:-outline-offset-3">
+              <Sign tone={tone} className="mt-0.5 h-[1.125rem] w-[1.125rem]" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-mono text-[0.8125rem] leading-5 text-hawk-text">
                   {item.action}
                 </span>
-                <span className="block truncate text-sm text-hawk-text2">
+                <span className="block truncate text-[0.8125rem] leading-5 text-hawk-text2">
+                  <span className="font-medium text-hawk-text">{label}</span>{' '}
                   {item.decidedBy ? `${item.decidedBy}. ` : ''}
-                  {item.answer ?? item.reason}
+                  {plain(item.answer ?? item.reason)}
                 </span>
               </span>
-              <span className="whitespace-nowrap text-xs leading-6 text-hawk-text3">
+              <span className="whitespace-nowrap text-xs leading-5 text-hawk-text3">
                 {moment(item.decidedAt ?? item.created)}
               </span>
+              <Icon name="chevron" className="chevron mt-0.5 h-4 w-4 text-hawk-text3" />
             </summary>
-            <div className="space-y-3 bg-hawk-surface2/50 px-4 py-3">
+            <div className="space-y-4 px-5 pb-5 pl-[3.125rem]">
               <Facts
                 rows={[
                   ['Asked', `${moment(item.created)}, by ${item.agent}`],
                   ['It said', item.detail?.intent],
                   ['Effect', blast(item.detail)?.line],
-                  ['Held because', item.reason],
+                  ['Held because', plain(item.reason)],
                   ['Answered by', item.decidedBy ?? 'Nobody'],
                   ['Answer', item.answer],
                 ]}
               />
               {item.entry !== null && (
-                <Link
-                  to={`/journal?event=${item.entry}`}
-                  className="text-sm text-hawk-text underline"
-                >
+                <Link to={`/journal?event=${item.entry}`} className="link">
                   Proof: entry {item.entry} of the journal
                 </Link>
               )}

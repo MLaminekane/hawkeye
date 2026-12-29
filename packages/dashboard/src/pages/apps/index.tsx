@@ -62,10 +62,7 @@ export function AppCard({ app, onDone }: { app: App; onDone: () => Promise<void>
     setBusy(false);
   };
   return (
-    <article
-      aria-label={appName(app.path)}
-      className="space-y-3 border-b border-hawk-border-subtle px-4 py-4 last:border-b-0"
-    >
+    <article aria-label={appName(app.path)} className="space-y-3 row px-5 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-semibold text-hawk-text">{appName(app.path)}</h3>
         <Tag tone={tone}>{label}</Tag>

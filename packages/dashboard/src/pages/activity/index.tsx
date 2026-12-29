@@ -73,7 +73,7 @@ export function ActivityPage() {
       )}
       {!query.session && <Week />}
       <Panel title="Journal of decisions">
-        <div className="space-y-3 border-b border-hawk-border-subtle px-4 py-3">
+        <div className="space-y-3 border-b border-hawk-border-subtle px-5 py-3">
           <Choice
             label="Show"
             value={show}
