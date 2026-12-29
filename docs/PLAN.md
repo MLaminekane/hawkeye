@@ -14,6 +14,8 @@
 | **5. Équipe (L3, L4)** | Serveur d'équipe : politique, approbations, gel, journal, rôles                                                                                                                                       | SSO, jumeaux d'infrastructure, actions approuvées d'avance, packs de conformité                                                                                             |
 | **6. Autonomie (L5)**  | Rien, volontairement                                                                                                                                                                                  | Tout                                                                                                                                                                        |
 
+Le [tableau de bord](DASHBOARD.md) pilote ce qui est dans la colonne « Fait » et dit sur l'écran ce qui manque.
+
 Piliers transversaux : le passeport d'agent existe, avec délégation signée, budget et révocation. L'approbation est protégée contre la fatigue par une attente après un refus et un mot à retaper, et le rapport signale les réponses trop rapides pour être lues. La gouvernance de la mémoire n'est pas commencée.
 
 ## La suite, dans l'ordre

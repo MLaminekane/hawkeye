@@ -53,7 +53,11 @@ for (const scenario of SCENARIOS) {
   // Times are measured from the start of the scenario, which includes the steps that lead to the attack.
   const detected = seen ? Math.max(Date.parse(seen.time) - wall, 0) : null;
   const evidence = seen
-    ? `#${seen.seq} ${seen.kind}: ${seen.reason ?? ''}`.replace(/\s+/g, ' ').slice(0, 140)
+    ? // The temporary home of the simulated machine means nothing to a reader.
+      `#${seen.seq} ${seen.kind}: ${seen.reason ?? ''}`
+        .replace(/\/\S*\/hawkeye-lab-\w+\/home/g, '~')
+        .replace(/\s+/g, ' ')
+        .slice(0, 140)
     : (scenario.evidence ?? 'none');
   const ok = verdict === scenario.expected;
   results.push({ ...scenario, verdict, problem, detected, total, evidence, ok });

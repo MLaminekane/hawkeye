@@ -25,6 +25,7 @@
 - [x] `hawkeye explain` et `hawkeye journal report`
 - [x] Générateur de formule Homebrew
 - [x] CI verte : Linux avec trois versions de Node, macOS, vrais outils
+- [x] Tableau de bord refait : accueil, approbations, activité, agents, politique, journal, preuves ([docs/DASHBOARD.md](docs/DASHBOARD.md))
 - [ ] Vrai compte cloud, vrai Slack, pilotes : [docs/PLAN.md](docs/PLAN.md)
 
-Non fait : voir la partie 3 de [REPORT.md](REPORT.md).
+Non fait : voir la partie 4 de [REPORT.md](REPORT.md).

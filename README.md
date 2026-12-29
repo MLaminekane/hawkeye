@@ -210,11 +210,17 @@ A project can make the rules stricter. It cannot weaken them, or send alerts som
 
 `hawkeye serve` opens <http://localhost:4242>.
 
-- **Security**: is the protection on, what waits for you, what was blocked and why, emergency stop
-- **Log**: every decision, with filters and a check of the log
-- **Sessions**: actions, files, cost, drift, and replay of a session
-- **Compare**: several sessions side by side
-- **Settings**: rules, alerts, model providers
+- **Home**: is this machine protected, observing, frozen or degraded, and why. Freeze, what waits for you, the latest decisions, what does not protect, one next step
+- **Approvals**: what the agent said, what the command would really do, the dry run, the time left
+- **Activity**: every decision with its rule and its place in the log. From there: stop the session, make a rule, rebuild the incident
+- **Agents**: signed passports, their budget and their end. The page gives the command to type: Hawkeye does not start agents
+- **Policy**: see the changes and their effect on the last 30 days before applying a version. Go back to an older one
+- **Journal**: check that it is intact, signed export, report of the week
+- **Applications**, **This machine**, **Intrusion tests**: what is installed, what changed, and what still gets through
+- **Sessions**, **Compare**: replay, files, cost and drift. What nobody measured is written "Not measured", never 0
+- **Settings**: rules, approvals, alerts, local model, team, data
+
+Sources of every number: [docs/DASHBOARD.md](docs/DASHBOARD.md).
 
 It only listens on your machine and needs a sign-in, because an agent on the same machine could otherwise approve its own actions. Give access to someone else with a role: `viewer` reads, `operator` approves and stops, `admin` changes the settings.
 

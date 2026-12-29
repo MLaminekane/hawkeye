@@ -33,18 +33,19 @@ On a phone the menu becomes a row that scrolls, and the approvals keep their who
 
 ## Where each number comes from
 
-| Screen            | Source                                                          | Freshness             |
-| ----------------- | --------------------------------------------------------------- | --------------------- |
-| Home              | `~/.hawkeye/guard.db`, hooks and shims read from disk           | live, and every 30 s  |
-| Approvals         | table `approvals` and the audit log                             | live                  |
-| Activity          | audit log                                                       | live                  |
-| Agents            | sealed passports, their cost, audit log                         | on opening, and live  |
-| Policy            | sealed versions, `hawkeye.yaml`, `.hawkeye/config.json`         | on opening            |
-| Journal           | audit log, `verify()` on demand                                 | on demand             |
-| Intrusion         | `packages/cli/evidence.json`, written by `scripts/evidence.mjs` | date and commit shown |
-| Apps              | reports kept in `~/.hawkeye/apps`                               | date of each report   |
-| Machine           | `hawkeye inventory`, on demand                                  | time of the scan      |
-| Sessions, Compare | `.hawkeye/traces.db`                                            | live                  |
+| Screen            | Source                                                                       | Freshness             |
+| ----------------- | ---------------------------------------------------------------------------- | --------------------- |
+| Home              | `~/.hawkeye/guard.db`, hooks and shims read from disk                        | live, and every 30 s  |
+| Approvals         | table `approvals` and the audit log                                          | live                  |
+| Activity          | audit log                                                                    | live                  |
+| Agents            | sealed passports, their cost, audit log                                      | on opening, and live  |
+| Policy            | sealed versions, `hawkeye.yaml`, `.hawkeye/config.json`                      | on opening            |
+| Journal           | audit log, `verify()` on demand. Its answer then shows on every page         | on demand             |
+| Settings          | `.hawkeye/config.json`. Suggested rules are offered, never shown as in force | on opening            |
+| Intrusion         | `packages/cli/evidence.json`, written by `scripts/evidence.mjs`              | date and commit shown |
+| Apps              | reports kept in `~/.hawkeye/apps`                                            | date of each report   |
+| Machine           | `hawkeye inventory`, on demand                                               | time of the scan      |
+| Sessions, Compare | `.hawkeye/traces.db`                                                         | live                  |
 
 A value nobody measured is written "Not measured", never `0`. Cost is an estimate at the public price
 of the API, from the tokens written in the transcript of Claude Code. It is not a bill.
@@ -97,4 +98,5 @@ node scripts/dashboard/shots.mjs shots      # every page, light, dark and phone
 node scripts/dashboard/journeys.mjs         # approve, refuse, freeze, revoke, verify…
 ```
 
-Both use a simulated cluster in a temporary folder.
+Both use a real server and a real Chrome, on a simulated cluster in a temporary folder. The journeys check
+what happened outside of the page: the cluster, the exit code of the agent, the log.

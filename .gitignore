@@ -53,3 +53,6 @@ packages/dashboard/src/**/*.js
 
 # Generated export files
 hawkeye.html
+
+# Captures of the dashboard
+/shots/

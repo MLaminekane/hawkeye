@@ -24,6 +24,7 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `site`: landing page and demo video. Nothing publishes them
 - `scripts/intrusion`: attack scenarios on a simulated machine, `lab.mjs` builds it. `scripts/demo`: records and films the demo
 - `scripts/attack-sim`: simulated attacks sent to the real hook. `scripts/load-test.mjs`: many agents at once
+- `scripts/dashboard`: `journeys.mjs` uses the dashboard in a real Chrome, `shots.mjs` takes the captures. `scripts/evidence.mjs`: writes the numbers the dashboard shows
 - `scripts/real-tools`: a real Kubernetes API server and OpenTofu. `scripts/homebrew-formula.mjs`: formula of a published version
 
 ## Most Important Files
@@ -36,7 +37,7 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/cli/src/guard.ts`: the engine with its state, used by the hook, the MCP proxy and the API
 - `packages/cli/src/commands/hook-handler.ts`, `packages/cli/src/hook/`: what agents call
 - `packages/cli/src/hook-config.ts`: the hooks written in the settings of the agents
-- `packages/cli/src/server/`: dashboard API, access and roles, live updates
+- `packages/cli/src/server/`: dashboard API, access and roles, live updates. `control-room.ts` says in words what protects and what does not, `control-api.ts` acts (approvals, freeze, policy, passports), `proof-api.ts` reads (journal, evidence, applications, inventory)
 - `packages/core/src/governor/classify.ts`, `policy.ts`: what an infrastructure command does, and what `hawkeye.yaml` says about it
 - `packages/cli/src/governor/shim.ts`: what runs in place of the tool. `place.ts` finds the cluster or account, `look.ts` makes the preview
 - `packages/cli/src/contain/`: `run --contain`. `profile.ts` is what the macOS kernel allows, `egress.ts` the gateway, `broker.ts` what runs outside for the session
@@ -120,4 +121,5 @@ If the hooks of this machine point to this checkout, a broken build blocks the a
 - Preserve user changes in the worktree; do not reset unrelated edits.
 - Use existing helpers before adding new ones. No new dependency without a strong reason.
 - Add tests for changes to decisions, rules, access, or status logic.
+- Dashboard: a value nobody measured is `null` and reads "Not measured". Never show a zero, a suggestion or an old answer as a fact. Run `node scripts/dashboard/journeys.mjs` after a change to a screen or its API.
 - Dashboard: keep logic out of the components, support both themes, handle empty, loading and error states.

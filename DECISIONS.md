@@ -96,3 +96,12 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 59. **Niveaux L2 à L5, finance, santé, robotique : pas commencés, volontairement.** Le cahier des charges interdit de sauter un niveau et demande un pilote avant d'élargir.
 60. **Pas de fusion sans preuve d'utilité** (décision de Lamine). `feat/governor` reste à part, sans publication npm ni page en ligne, jusqu'à un oui explicite.
 61. **`--help` est permis à un agent seulement après des noms de commandes.** Après une option, il en serait la valeur (`stop --all --reason --help` arrête vraiment). Après un programme, il serait pour ce programme (`mcp-proxy node x.js --help` lance `x.js`). Ces deux cas sont dans la liste d'attaques. `honeytokens list` reste refusé : la réponse dirait à l'agent où sont les pièges.
+
+## Tableau de bord (28 décembre)
+
+62. **Une valeur jamais mesurée vaut `null`, pas zéro.** « 0/100 critique » et « 78 $ pour 0 token » venaient de valeurs absentes affichées comme des mesures. L'interface écrit « Not measured », et des tests l'imposent.
+63. **Une règle suggérée n'est pas une règle.** Sans fichier de réglages, l'interface affichait des règles par défaut (budget de 5 $, « Block ») que le moteur n'appliquait pas. `loadConfig` n'en invente plus : la page les propose, une personne les enregistre.
+64. **Le tableau de bord ne lance pas d'agent.** Il signe le passeport et donne la commande exacte. Un serveur web qui lance des programmes serait une cible de plus, et l'agent doit tourner dans le terminal de sa personne.
+65. **L'autonomie affichée s'arrête à L2, et elle est calculée** à partir de la politique et du passeport. « L2 » signifie ici : fait seul les changements ordinaires. Les correctifs proposés en PR, prévus au même niveau dans le plan, n'existent pas.
+66. **Les preuves de l'accueil portent leur date et leur commit.** Elles viennent de `evidence.json`, jamais d'un calcul de la page. Aucun score global : il cacherait les trois échecs.
+67. **Une vérification du journal vaut pour toutes les pages.** Les parcours de bout en bout ont montré l'accueil « Protected » pendant une minute après la découverte d'un journal modifié.
