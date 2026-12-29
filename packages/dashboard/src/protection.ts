@@ -105,15 +105,13 @@ const OUTCOMES: Record<string, { tone: Tone; label: string }> = {
   result: { tone: 'neutral', label: 'Result' },
   retention: { tone: 'neutral', label: 'Clean-up' },
   error: { tone: 'bad', label: 'Error' },
-  team: { tone: 'neutral', label: 'Machine' },
-  machine: { tone: 'warn', label: 'This machine' },
 };
 
 export function outcome(entry: Pick<AuditEntry, 'kind' | 'decision'> & Partial<AuditEntry>): {
   tone: Tone;
   label: string;
 } {
-  const decided = entry.kind === 'decision' || entry.kind === 'team';
+  const decided = entry.kind === 'decision';
   // The policy only watched: this action went through, and would not have when it blocks.
   if (decided && entry.decision === 'allow' && /^(approve|deny)$/.test(text(entry.detail?.would)))
     return { tone: 'warn', label: 'Only observed' };

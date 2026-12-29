@@ -23,7 +23,7 @@ import {
   type GovernedApproval,
 } from '@mklamine/hawkeye-core/protection';
 import { findProject, Guard } from '../guard.js';
-import { answerProblem, approverNames } from './approvers.js';
+import { approverNames } from './approvers.js';
 import { perform } from './exec.js';
 import { lookAhead, readContent, type Look } from './look.js';
 import { findPlace } from './place.js';
@@ -348,10 +348,9 @@ class Run {
       record('ask', verdict.reason, { approval, people });
       say(`hawkeye: waiting for ${people === 2 ? 'two people' : 'a person'}. ${verdict.reason}`);
       if (this.look.preview) say(this.look.preview.replace(/^/gm, '  '));
-      const elsewhere = answerProblem(store, policy);
       if (policy.approvals.waitSeconds > 0)
         say(
-          `hawkeye: ${elsewhere ? 'on the team server' : `in another terminal, \`hawkeye approve ${approval}\``} (${policy.approvals.waitSeconds} s)`,
+          `hawkeye: in another terminal, \`hawkeye approve ${approval}\` (${policy.approvals.waitSeconds} s)`,
         );
 
       const answer = await this.wait(approval, policy.approvals.waitSeconds * 1000);
@@ -368,7 +367,7 @@ class Run {
           next:
             answer === 'refused'
               ? NO_DETOUR
-              : `A person can still allow this exact command ${elsewhere ? 'on the team server' : `with \`hawkeye approve ${approval}\``}. Then run it again. ${NO_DETOUR}`,
+              : `A person can still allow this exact command with \`hawkeye approve ${approval}\`. Then run it again. ${NO_DETOUR}`,
         });
       }
       scope = store.consumeApproval(key, who.session, once);

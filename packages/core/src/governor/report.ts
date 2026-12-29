@@ -11,7 +11,6 @@ import type { AuditEntry } from '../protection/store.js';
 const TOO_FAST = 5_000;
 
 export interface PeriodSummary {
-  machines: string[];
   /** Commands that ran and could change something. */
   changes: { done: number; failed: number; byEnvironment: Record<string, number> };
   reads: number;
@@ -42,25 +41,16 @@ type Detail = Record<string, unknown>;
 interface Event {
   kind: string;
   time: number;
-  machine: string;
   entry: AuditEntry;
   detail: Detail;
 }
 
-/** An entry copied from another machine becomes the event it was there. */
-function read(entry: AuditEntry): Event {
-  const detail = (entry.detail ?? {}) as Detail;
-  if (entry.kind !== 'team')
-    return { kind: entry.kind, time: Date.parse(entry.time), machine: '', entry, detail };
-  const { machine, kind, time } = detail;
-  return {
-    kind: String(kind),
-    time: Date.parse(String(time)) || Date.parse(entry.time),
-    machine: String(machine),
-    entry,
-    detail: (detail.detail ?? {}) as Detail,
-  };
-}
+const read = (entry: AuditEntry): Event => ({
+  kind: entry.kind,
+  time: Date.parse(entry.time),
+  entry,
+  detail: (entry.detail ?? {}) as Detail,
+});
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const add = (counts: Record<string, number>, key: string): void => {
@@ -69,9 +59,7 @@ const add = (counts: Record<string, number>, key: string): void => {
 
 export function summarize(entries: AuditEntry[]): PeriodSummary {
   const events = entries.map(read);
-  const machines = [...new Set(events.map((e) => e.machine).filter(Boolean))].sort();
   const out: PeriodSummary = {
-    machines,
     changes: { done: 0, failed: 0, byEnvironment: {} },
     reads: 0,
     refused: { total: 0, bySystem: 0, byPerson: 0, unanswered: 0 },
@@ -91,13 +79,13 @@ export function summarize(entries: AuditEntry[]): PeriodSummary {
   const asked = new Map<string, number>();
   const answers: number[] = [];
   for (const event of events) {
-    const { kind, machine, entry, detail } = event;
-    const run = `${machine}/${text(detail.run)}`;
+    const { kind, entry, detail } = event;
+    const run = text(detail.run);
     if (kind === 'decision') {
       if (detail.run) places.set(run, text(detail.environment));
       if (entry.decision === 'ask') {
         out.approvals.asked++;
-        if (detail.approval) asked.set(`${machine}/${text(detail.approval)}`, event.time);
+        if (detail.approval) asked.set(text(detail.approval), event.time);
       } else if (entry.decision === 'deny') {
         out.refused.total++;
         agent(event).refused++;
@@ -128,11 +116,9 @@ export function summarize(entries: AuditEntry[]): PeriodSummary {
       agent(event).changes++;
       add(out.changes.byEnvironment, places.get(run) || text(detail.environment) || 'unknown');
     } else if (kind === 'approval') {
-      // The team server writes its own copy of an answer it gave to another machine.
-      if (!machine && machines.some((m) => entry.project?.startsWith(`${m}:`))) continue;
       if (entry.decision === 'allow') out.approvals.approved++;
       else if (entry.decision === 'deny') out.approvals.refused++;
-      const question = `${machine}/${text(detail.approval)}`;
+      const question = text(detail.approval);
       const since = asked.get(question);
       if (since !== undefined && entry.decision) {
         answers.push(event.time - since);
@@ -186,7 +172,6 @@ export function writeReport({ from, to, now, before, problem, enforced }: Report
       '',
       `**Hawkeye only watched.** ${many(now.wouldStop, 'command')} went through that a strict policy would have stopped or asked about.`,
     );
-  if (now.machines.length > 0) lines.push('', `Machines: ${now.machines.join(', ')}.`);
 
   lines.push(
     '',

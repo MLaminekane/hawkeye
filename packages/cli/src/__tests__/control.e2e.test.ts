@@ -416,7 +416,6 @@ describe('--help', () => {
       'policy trust',
       'service install',
       'shield update',
-      'team leave',
     ]) {
       expect(box.bash(`hawkeye ${words} --help`).decision, words).toBe('allow');
       const help = box.cli([...words.split(' '), '--help']);

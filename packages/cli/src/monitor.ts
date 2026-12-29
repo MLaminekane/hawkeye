@@ -135,11 +135,10 @@ export async function inspect(store: GuardStore): Promise<string[]> {
   store.sweep();
   if (machine.retentionDays !== null) {
     const before = new Date(Date.now() - machine.retentionDays * 24 * HOUR).toISOString();
-    // Entries that a log platform or the team server has not received yet stay.
-    const { teamServer, teamState } = await import('./team/member.js');
-    const waiting =
-      machine.alerts.some((t) => t.type === 'siem' && Boolean(store.get(`siem:${t.id}:error`))) ||
-      (teamServer(store) !== null && teamState(store).problem !== null);
+    // Entries that a log platform has not received yet stay.
+    const waiting = machine.alerts.some(
+      (t) => t.type === 'siem' && Boolean(store.get(`siem:${t.id}:error`)),
+    );
     if (!waiting && store.entries({ ascending: true, limit: 1 })[0]?.time < before)
       store.prune(before, 'hawkeye');
   }
@@ -156,35 +155,11 @@ export interface MonitorOptions {
 const pause = (time: number, signal: AbortSignal): Promise<unknown> =>
   sleep(time, undefined, { signal }).catch(() => {});
 
-/** Talks to the team server, faster while somebody waits for an answer. */
-async function followTeam({ signal, log = () => {} }: MonitorOptions): Promise<void> {
-  const { sync } = await import('./team/member.js');
-  let known = '';
-  let next = 0;
-  while (!signal.aborted) {
-    let store: GuardStore | null = null;
-    try {
-      store = new GuardStore();
-      if (Date.now() >= next || store.approvals('pending', 1).length > 0) {
-        next = Date.now() + 5000;
-        if ((await sync(store))?.busy) next = 0;
-        known = '';
-      }
-    } catch (error) {
-      // Once per problem: a server can stay away for a whole night.
-      if (message(error) !== known) log((known = message(error)));
-    } finally {
-      store?.close();
-    }
-    await pause(1000, signal);
-  }
-}
-
-export async function runMonitor(options: MonitorOptions): Promise<void> {
-  await Promise.all([watch(options), followTeam(options)]);
-}
-
-async function watch({ signal, every = 5000, log = () => {} }: MonitorOptions): Promise<void> {
+export async function runMonitor({
+  signal,
+  every = 5000,
+  log = () => {},
+}: MonitorOptions): Promise<void> {
   let nextInspection = 0;
   let nextPing = 0;
   while (!signal.aborted) {

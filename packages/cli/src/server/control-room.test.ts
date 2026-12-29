@@ -32,7 +32,6 @@ const facts = (changes: Partial<RoomFacts> = {}): RoomFacts => ({
   approvers: ['lea'],
   pending: 0,
   admission: { count: 0, last: null },
-  team: null,
   monitor: true,
   alerts: 1,
   outboxFailing: 0,

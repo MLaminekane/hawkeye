@@ -8,7 +8,7 @@ Hawkeye checks what AI agents are about to do, blocks the dangerous part and rec
 
 - protection engine: allow, ask or deny, before a tool call runs
 - governor: shims in front of kubectl, terraform, aws and others, with preview, approval and freeze
-- around it: admission control (Kubernetes), agent passports, team server
+- around it: admission control (Kubernetes), agent passports
 - tamper-evident audit log, approvals, emergency stop
 - session recording, replay, drift, cost, root cause
 - MCP proxy, CI report, alerts, OCSF and OpenTelemetry export
@@ -43,7 +43,6 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/cli/src/governor/shim.ts`: what runs in place of the tool. `place.ts` finds the cluster or account, `look.ts` makes the preview
 - `packages/cli/src/governor/admission.ts`, `packages/core/src/governor/admission.ts`: what a cluster asks before a change
 - `packages/core/src/governor/passport.ts`: signed mandates. A delegation can only be narrower
-- `packages/cli/src/team/`: `protocol.ts` reads what a machine says, `server.ts` believes none of it, `member.ts` obeys the pinned server
 - `packages/cli/src/commands/explain.ts`: text of a model, for a person only
 - `packages/core/src/governor/journal.ts`: signed export. `scripts/verify-journal.mjs` checks it without our code: change both
 - `packages/cli/src/monitor.ts`, `alerts.ts`: background work
@@ -71,7 +70,6 @@ Two databases, two purposes: `.hawkeye/traces.db` belongs to the project, `~/.ha
 - A command that lowers the protection uses the people-only check, so an agent cannot run it.
 - A destructive, exposing or unknown infrastructure command can never be allowed by a policy without a person.
 - Text of a language model never reaches a decision, a policy or an approval.
-- An entry of another machine is stored with the kind `team`, never as one of ours.
 - Redact secrets before storing or sending text.
 - Say what is only detected. Never write that Hawkeye blocks everything.
 

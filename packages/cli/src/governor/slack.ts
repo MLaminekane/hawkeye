@@ -9,7 +9,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { WebSocket } from 'ws';
 import type { GovernorPolicy } from '@mklamine/hawkeye-core/governor';
 import type { ApprovalRequest, GuardStore } from '@mklamine/hawkeye-core/protection';
-import { answerProblem } from './approvers.js';
 import { activePolicy } from './policy-store.js';
 
 const POSTED = 'governor:slack:';
@@ -121,8 +120,6 @@ export function handleClick(
     });
     return `${user} is not an approver: ignored`;
   }
-  const problem = approve ? answerProblem(store, policy) : null;
-  if (problem) return `${action.value}: ${problem}`;
   const done = store.decide(action.value, approve, 'once', name);
   if (!done) return `${action.value}: already decided or expired`;
   return `${action.value}: ${done.status === 'pending' ? 'one agreement' : done.status} by ${name}`;

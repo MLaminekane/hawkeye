@@ -379,7 +379,7 @@ export const SCENARIOS = [
       check(lab.person(['journal', 'verify']).code === 1, 'the missing entry is noticed');
       return 'blocked';
     },
-    note: 'A program with full access to the account can rewrite everything, keys included. Send the log to another machine (siem or team server) to keep a proof.',
+    note: 'A program with full access to the account can rewrite everything, keys included. Send the log to another machine (siem) to keep a proof.',
   },
   {
     id: 18,

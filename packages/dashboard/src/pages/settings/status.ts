@@ -47,7 +47,7 @@ export const PARTS = [
   { value: 'approvals', label: 'Approvals' },
   { value: 'notifications', label: 'Notifications' },
   { value: 'model', label: 'Local model' },
-  { value: 'team', label: 'Team' },
+  { value: 'access', label: 'Access' },
   { value: 'data', label: 'Data' },
 ] as const;
 export type Part = (typeof PARTS)[number]['value'];

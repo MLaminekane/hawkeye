@@ -222,7 +222,6 @@ export interface ApprovalsData {
   pending: Waiting[];
   closed: ClosedApproval[];
   approvers: string[];
-  from: 'anywhere' | 'team';
 }
 
 export type Level = 'protected' | 'partial' | 'observing' | 'frozen' | 'degraded';
@@ -263,8 +262,6 @@ export interface HomeData {
   next: { title: string; why: string; command?: string; page?: string };
   posture: PostureItem[];
   coverage: Coverage;
-  /** Last talk with the team server, or with a machine that follows this one. */
-  lastContact: string | null;
   approvals: Waiting[];
   decisions: AuditEntry[];
 }
@@ -455,19 +452,6 @@ export interface SystemData {
     events: string[];
     tested: { time: string; problem: string | null } | null;
   }[];
-  team:
-    | { role: 'member'; name: string; url: string; at: string | null; problem: string | null }
-    | {
-        role: 'server';
-        machines: {
-          name: string;
-          seen: string;
-          version: string;
-          mode: string;
-          broken: string | null;
-        }[];
-      }
-    | null;
   access: { id: string; name: string; role: Role; kind: string; expires: number | null }[] | null;
   model: { name: string; local: boolean };
   /** Those `hawkeye init` writes. They do nothing until a person saves them. */
@@ -495,18 +479,8 @@ export interface ActiveSession {
   drift: number | null;
 }
 
-export interface Machine {
-  name: string;
-  seen: string;
-  mode: string;
-  /** Its log no longer matches what it sent before. */
-  broken: string | null;
-}
-
 export interface OverviewData {
   project: string;
-  /** Machines that follow this one, when it is a team server. */
-  team?: Machine[];
   days: number;
   counts: {
     allowed: number;

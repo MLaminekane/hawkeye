@@ -26,30 +26,11 @@ export function approvers(store: GuardStore): Approver[] {
   return JSON.parse(store.unseal(KEY) ?? '[]') as Approver[];
 }
 
-const TEAM = 'team:approvers';
-
-/** People who can answer on the team server, as it last said. */
-export const teamApprovers = (store: GuardStore): string[] =>
-  JSON.parse(store.unseal(TEAM) ?? '[]') as string[];
-
-export function setTeamApprovers(store: GuardStore, names: string[] | null): void {
-  if (names) store.seal(TEAM, JSON.stringify(names));
-  else store.forget(TEAM);
-}
-
-/** Why an answer given on this machine does not count, or null. */
-export function answerProblem(store: GuardStore, policy: GovernorPolicy): string | null {
-  return policy.approvals.from === 'team' && store.get('team:server') !== null
-    ? 'Answers only come from the team server: the policy says approvals.from: team'
-    : null;
-}
-
-/** Everybody who can be told apart, here, on the team server or on Slack. */
+/** Everybody who can be told apart, here or on Slack. */
 export function approverNames(store: GuardStore, policy: GovernorPolicy): string[] {
   return [
     ...new Set([
       ...approvers(store).map((a) => a.name),
-      ...teamApprovers(store),
       ...Object.values(policy.slack?.approvers ?? {}),
     ]),
   ];

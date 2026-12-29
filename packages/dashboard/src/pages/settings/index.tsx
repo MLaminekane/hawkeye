@@ -10,7 +10,7 @@ import { AlertState } from './Notifications';
 import { PolicyFile, Rules } from './RuleList';
 import { clean, newRule, problems } from './rules';
 import { PARTS, readPart, type Part } from './status';
-import { ApprovalSettings, Data, Team } from './System';
+import { ApprovalSettings, Data, Access } from './System';
 
 /** Parts whose content is written in the settings file of the project. */
 const SAVED: Part[] = ['protection', 'model'];
@@ -131,7 +131,7 @@ export function SettingsPage() {
         </>
       )}
       {part === 'approvals' && <ApprovalSettings />}
-      {(part === 'notifications' || part === 'team' || part === 'data') && (
+      {(part === 'notifications' || part === 'access' || part === 'data') && (
         <FromSystem part={part} {...system} />
       )}
 
@@ -172,7 +172,7 @@ function FromSystem({
   error,
   reload,
 }: {
-  part: 'notifications' | 'team' | 'data';
+  part: 'notifications' | 'access' | 'data';
   data: SystemData | null;
   error: string | null;
   reload: () => Promise<void>;
@@ -186,7 +186,7 @@ function FromSystem({
       </Panel>
     );
   if (part === 'notifications') return <AlertState system={data} onDone={reload} />;
-  if (part === 'team') return <Team system={data} />;
+  if (part === 'access') return <Access system={data} />;
   return (
     <>
       <Data system={data} />

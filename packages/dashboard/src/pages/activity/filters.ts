@@ -2,7 +2,7 @@ import type { ActivityQuery } from '../../api';
 
 export const SHOW: Record<string, { label: string; query: ActivityQuery }> = {
   held: { label: 'Blocked and asked', query: { decision: 'deny,ask' } },
-  allow: { label: 'Allowed', query: { kind: 'decision,team', decision: 'allow' } },
+  allow: { label: 'Allowed', query: { kind: 'decision', decision: 'allow' } },
   injection: { label: 'Injections', query: { kind: 'injection' } },
   people: { label: 'People', query: { kind: 'approval,stop,resume,policy,access' } },
   all: { label: 'Everything', query: {} },

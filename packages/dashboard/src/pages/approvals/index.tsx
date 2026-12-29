@@ -42,11 +42,6 @@ export function ApprovalsPage() {
               )
             }
           >
-            {data.from === 'team' && (
-              <p className="border-b border-hawk-border-subtle px-5 py-2.5 text-sm text-hawk-text">
-                The policy only accepts answers given on the team server.
-              </p>
-            )}
             {pending.length === 0 ? (
               <Empty title="Nothing to approve">
                 Risky actions will appear here before they run. To see a decision without running

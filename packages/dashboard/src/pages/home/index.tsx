@@ -69,7 +69,7 @@ export function HomePage() {
             )}
           </Panel>
         </div>
-        <Posture items={home.posture} lastContact={home.lastContact} />
+        <Posture items={home.posture} />
       </div>
     </>
   );
@@ -165,7 +165,7 @@ function Next({ step }: { step: HomeData['next'] }) {
   );
 }
 
-function Posture({ items, lastContact }: { items: PostureItem[]; lastContact: string | null }) {
+function Posture({ items }: { items: PostureItem[] }) {
   const holes = items.filter((i) => i.state !== 'on').length;
   return (
     <Panel
@@ -205,11 +205,6 @@ function Posture({ items, lastContact }: { items: PostureItem[]; lastContact: st
           </li>
         ))}
       </ul>
-      {lastContact && (
-        <p className="border-t border-hawk-border-subtle px-5 py-2 text-xs text-hawk-text2">
-          Last contact of the team: {moment(lastContact)}
-        </p>
-      )}
     </Panel>
   );
 }

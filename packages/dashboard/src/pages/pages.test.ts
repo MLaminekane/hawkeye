@@ -292,7 +292,7 @@ describe('settings', () => {
     expect(localState('ollama', 'x; rm -rf ~', on).command).toBeUndefined();
   });
   it('reads the part and the sizes', () => {
-    expect(readPart('team')).toBe('team');
+    expect(readPart('access')).toBe('access');
     expect(readPart('nothing')).toBe('protection');
     expect([bytes(null), bytes(10), bytes(2_097_152)]).toEqual([
       'Not created yet',

@@ -66,8 +66,8 @@ function Integrity() {
         <div role="status">{check ? <Verdict check={check} /> : null}</div>
         <p className="text-xs leading-5 text-hawk-text2">
           It proves that nobody changed an entry without redoing the chain. A program with full
-          access to this account could redo it: only a copy on another machine, with the team server
-          or an export, shows that.
+          access to this account could redo it: only a copy on another machine, an export or a log
+          platform, shows that.
         </p>
       </div>
     </Panel>

@@ -44,7 +44,6 @@ approvals:
   retryAfterSeconds: 600 # after a refusal, do not ask again
   delaySeconds: 0 # time to change your mind before a dangerous action starts
   twoPeople: [production] # dangerous actions, once two approvers are registered
-  from: anywhere # team: the machine of the agent cannot answer, only the team server
 
 # Limits by agent. Names come from \`hawkeye run --agent <name>\`.
 # agents:

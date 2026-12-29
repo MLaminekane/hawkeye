@@ -52,19 +52,6 @@ it('does not list as stopped what a late answer let through', () => {
   expect(summarize([...week(), late]).refusedSerious).toEqual([]);
 });
 
-it('gives the same numbers on the team server, without counting an answer twice', () => {
-  const copied = week().map((e) =>
-    entry({
-      ...e,
-      kind: 'team',
-      project: 'laptop:/p',
-      detail: { machine: 'laptop', kind: e.kind, time: e.time, detail: e.detail },
-    }),
-  );
-  const own = entry({ kind: 'approval', decision: 'allow', project: 'laptop:/p' });
-  expect(summarize([...copied, own])).toEqual({ ...summarize(week()), machines: ['laptop'] });
-});
-
 it('writes what was seen, and nothing more', () => {
   const now = summarize([
     ...week(),

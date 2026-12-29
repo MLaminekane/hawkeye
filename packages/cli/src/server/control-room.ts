@@ -77,10 +77,6 @@ export interface RoomFacts {
   pending: number;
   /** Changes a cluster asked about during the last seven days. */
   admission: { count: number; last: string | null };
-  team:
-    | { role: 'server'; machines: number; broken: string[]; last: string | null }
-    | { role: 'member'; name: string; last: string | null; problem: string | null }
-    | null;
   monitor: boolean;
   alerts: number;
   outboxFailing: number;
@@ -106,7 +102,7 @@ const guarded = (facts: RoomFacts): string[] => [
 ];
 
 export function roomState(facts: RoomFacts): RoomState {
-  const { policy, audit, stopped, frozen, team } = facts;
+  const { policy, audit, stopped, frozen } = facts;
   if (!audit.ok)
     return {
       level: 'degraded',
@@ -136,8 +132,7 @@ export function roomState(facts: RoomFacts): RoomState {
       since: null,
     };
   const agents = guarded(facts);
-  const server = team?.role === 'server';
-  if (agents.length === 0 && !server) {
+  if (agents.length === 0) {
     const problem = facts.hooks.find((h) => h.problem)?.problem;
     return {
       level: 'degraded',
@@ -154,24 +149,6 @@ export function roomState(facts: RoomFacts): RoomState {
       since: null,
     };
   const since = latest(policy.time, facts.resumed);
-  if (server) {
-    if (team.broken.length > 0)
-      return {
-        level: 'degraded',
-        title: `The log of ${list(team.broken)} was changed`,
-        reason: 'It no longer matches what that machine sent before.',
-        since: null,
-      };
-    return {
-      level: policy.mode === 'enforce' ? 'protected' : 'observing',
-      title: `Following ${plural(team.machines, 'machine')}`,
-      reason:
-        policy.mode === 'enforce'
-          ? 'Their dangerous commands wait for a person here.'
-          : 'The policy they receive only observes.',
-      since,
-    };
-  }
   if (facts.shims.length > 0 && policy.mode === 'observe')
     return {
       level: 'observing',
@@ -369,7 +346,7 @@ export function setup(facts: RoomFacts): SetupStep[] {
 }
 
 export function posture(facts: RoomFacts): PostureItem[] {
-  const { policy, shims, approvers, admission, team } = facts;
+  const { policy, shims, approvers, admission } = facts;
   const out: PostureItem[] = [];
   const agents = guarded(facts);
   const broken = facts.hooks.find((h) => h.problem);
@@ -468,31 +445,6 @@ export function posture(facts: RoomFacts): PostureItem[] {
         : 'No cluster asked in 7 days. A cluster called without kubectl is not covered.',
     command: 'hawkeye admission --help',
   });
-  out.push(
-    team === null
-      ? {
-          id: 'team',
-          label: 'Team server',
-          state: 'off',
-          detail: 'Not used. The journal has no copy on another machine.',
-          command: 'hawkeye team --help',
-        }
-      : team.role === 'server'
-        ? {
-            id: 'team',
-            label: 'Team server',
-            state: team.broken.length > 0 ? 'problem' : 'on',
-            detail: `This machine is the server of ${plural(team.machines, 'machine')}.`,
-          }
-        : {
-            id: 'team',
-            label: 'Team server',
-            state: team.problem ? 'problem' : 'on',
-            detail: team.problem
-              ? `${team.name}: ${team.problem}`
-              : `Joined ${team.name}, which keeps a copy of the journal.`,
-          },
-  );
   out.push({
     id: 'monitor',
     label: 'Monitor',
@@ -549,7 +501,7 @@ export function nextStep(facts: RoomFacts): NextStep {
       why: 'Check in the activity what happened just before, then lift the block.',
       page: '/activity',
     };
-  if (guarded(facts).length === 0 && facts.team?.role !== 'server')
+  if (guarded(facts).length === 0)
     return {
       title: 'Install the hooks',
       why: 'Without them, no action of an agent is checked.',

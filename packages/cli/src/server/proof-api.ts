@@ -8,8 +8,6 @@ import { chosenModel, DISCLAIMER, inWords, readCase } from '../commands/explain.
 import { around, periodReport, signedJournal } from '../commands/journal.js';
 import { loadGuardConfig, loadMachineConfig, version, type AlertTarget } from '../guard.js';
 import { monitorAlive } from '../monitor.js';
-import { teamServer, teamState } from '../team/member.js';
-import { machines } from '../team/server.js';
 import type { GuardStore } from '@mklamine/hawkeye-core/protection';
 import { listAccess, type Identity } from './access.js';
 import type { Reply } from './guard-api.js';
@@ -37,7 +35,6 @@ export class ProofApi {
     const config = await loadGuardConfig(project, store, store.home);
     const machine = loadMachineConfig(store.home);
     const size = (file: string): number | null => (existsSync(file) ? statSync(file).size : null);
-    const server = teamServer(store);
     const outbox = store.outboxSize();
     return ok({
       version,
@@ -61,20 +58,6 @@ export class ProofApi {
         // Only what really happened: an address nobody tried is not ready.
         tested: JSON.parse(store.get(`alert-test:${target.id}`) ?? 'null') as object | null,
       })),
-      team: server
-        ? { role: 'member', name: server.name, url: server.url, ...teamState(store) }
-        : machines(store).length > 0
-          ? {
-              role: 'server',
-              machines: machines(store).map(({ name, seen, version: v, mode, broken }) => ({
-                name,
-                seen,
-                version: v,
-                mode,
-                broken,
-              })),
-            }
-          : null,
       access:
         who.role === 'admin'
           ? listAccess(store).map(({ id, name, role, kind, expires }) => ({

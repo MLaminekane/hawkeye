@@ -1,6 +1,6 @@
 import { api, type SystemData } from '../../api';
-import { Code, Command, Empty, Facts, Loading, Panel, Tag } from '../../components/ui';
-import { ago, moment } from '../../protection';
+import { Command, Empty, Facts, Loading, Panel } from '../../components/ui';
+import { moment } from '../../protection';
 import { useLoad } from '../../state';
 import { bytes } from './status';
 
@@ -10,7 +10,7 @@ export function ApprovalSettings() {
   const people = useLoad(api.approvals);
   if (!data || !people.data)
     return <Panel title="Who answers">{error ? <Empty title={error} /> : <Loading />}</Panel>;
-  const { approvers, from } = people.data;
+  const { approvers } = people.data;
   const { waitSeconds, twoPeople, delaySeconds } = data.approvals;
   return (
     <Panel title="Who answers, and how">
@@ -23,12 +23,7 @@ export function ApprovalSettings() {
                 ? approvers.join(', ')
                 : 'Nobody is registered: anyone at a terminal of this account, or signed in here as an operator',
             ],
-            [
-              'Where',
-              from === 'team'
-                ? 'Only on the team server'
-                : 'This page, a terminal, Slack when it is set',
-            ],
+            ['Where', 'This page, a terminal, Slack when it is set'],
             ['Time to answer', `${waitSeconds} seconds, then the action is refused`],
             [
               'Two people',
@@ -60,58 +55,9 @@ export function ApprovalSettings() {
   );
 }
 
-export function Team({ system: { team, access } }: { system: SystemData }) {
+export function Access({ system: { access } }: { system: SystemData }) {
   return (
     <>
-      <Panel title="Team server">
-        {!team && (
-          <Empty title="This machine works alone">
-            A team server keeps a copy of the journal somewhere an agent of this machine cannot
-            rewrite it. To start one: <Code>hawkeye team serve</Code>. To follow one:{' '}
-            <Code>hawkeye team join &lt;url&gt; &lt;code&gt;</Code>
-          </Empty>
-        )}
-        {team?.role === 'member' && (
-          <div className="px-5 py-4">
-            <Facts
-              rows={[
-                ['Follows', `${team.name}, ${team.url}`],
-                ['Last contact', team.at ? moment(team.at) : 'Never'],
-                [
-                  'State',
-                  team.problem ? (
-                    <span className="text-hawk-red">{team.problem}</span>
-                  ) : (
-                    <Tag tone="good">Works</Tag>
-                  ),
-                ],
-              ]}
-            />
-          </div>
-        )}
-        {team?.role === 'server' && (
-          <ul>
-            {team.machines.map((machine) => (
-              <li
-                key={machine.name}
-                className="flex flex-wrap items-center gap-3 row px-5 py-2.5 text-sm"
-              >
-                <span className="font-medium text-hawk-text">{machine.name}</span>
-                <Tag tone={machine.broken ? 'bad' : machine.mode === 'enforce' ? 'good' : 'warn'}>
-                  {machine.broken
-                    ? 'Log changed'
-                    : machine.mode === 'enforce'
-                      ? 'Blocks'
-                      : 'Only observes'}
-                </Tag>
-                <span className="text-hawk-text2">
-                  Hawkeye {machine.version}, {ago(machine.seen)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
       <Panel title="Who can open this dashboard">
         {access === null && <Empty title="Only an admin sees this list" />}
         {access && (
@@ -172,7 +118,7 @@ export function Data({ system }: { system: SystemData }) {
             ],
             [
               'What leaves',
-              'Nothing by itself, except the alerts and the team server you chose, and a cloud model if you use one',
+              'Nothing by itself, except the alerts you chose, and a cloud model if you use one',
             ],
           ]}
         />

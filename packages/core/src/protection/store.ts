@@ -33,10 +33,6 @@ export type AuditKind =
   | 'access'
   | 'mcp'
   | 'result'
-  /** Copied from another machine. Its own kind is in `detail`. */
-  | 'team'
-  /** Seen on this machine, outside of the agents: an incident and what a person answered. */
-  | 'machine'
   | 'retention'
   | 'error';
 
@@ -405,7 +401,7 @@ export class GuardStore {
     if (filter.kind) add('kind = ?', filter.kind);
     if (filter.decisions?.length)
       add(`decision IN (${filter.decisions.map(() => '?').join(',')})`, ...filter.decisions);
-    if (filter.notable) add(`NOT (kind IN ('decision', 'team') AND decision IS 'allow')`);
+    if (filter.notable) add(`NOT (kind = 'decision' AND decision IS 'allow')`);
     if (filter.since) add('time >= ?', filter.since);
     if (filter.after !== undefined) add('seq > ?', filter.after);
     if (filter.before !== undefined) add('seq < ?', filter.before);
@@ -457,7 +453,7 @@ export class GuardStore {
     const values = project ? [since, project] : [since];
     const rows = this.db
       .prepare(
-        `SELECT IIF(kind = 'team', json_extract(detail, '$.kind'), kind) AS what, decision, COUNT(*) AS n
+        `SELECT kind AS what, decision, COUNT(*) AS n
          FROM audit WHERE time >= ? ${scope} GROUP BY what, decision`,
       )
       .all(...values) as { what: string | null; decision: string | null; n: number }[];
@@ -645,15 +641,6 @@ export class GuardStore {
     where = '',
   ): ApprovalRequest | null {
     return this.db.transaction(() => this.answer(id, approve, scope, by, where)).immediate();
-  }
-
-  /** Closes a request that was answered on the machine it came from. */
-  settle(id: string, status: 'used' | 'refused', by: string | null): void {
-    this.db
-      .prepare(
-        `UPDATE approvals SET status = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'`,
-      )
-      .run(status, by, new Date().toISOString(), id);
   }
 
   private answer(

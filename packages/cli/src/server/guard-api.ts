@@ -1,6 +1,6 @@
 /** What the security page needs: state of the protection, decisions, approvals and stops. */
 
-import { answerProblem, approverNames } from '../governor/approvers.js';
+import { approverNames } from '../governor/approvers.js';
 import { activePolicy } from '../governor/policy-store.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -54,15 +54,12 @@ export class GuardApi {
     const { store, project } = this;
     const days = Math.min(Math.max(Number(query.get('days')) || 1, 1), 90);
     const since = new Date(Date.now() - days * DAY).toISOString();
-    const { machines } = await import('../team/server.js');
-    const team = machines(store);
-    const scope = query.get('scope') === 'all' || team.length > 0 ? undefined : project;
+    const scope = query.get('scope') === 'all' ? undefined : project;
     const config = await loadGuardConfig(project, store, store.home);
     const sessions = readSessions(project);
     return ok({
       project,
       days,
-      team: team.map(({ name, seen, mode, broken }) => ({ name, seen, mode, broken })),
       counts: store.summary(since, scope),
       hooks: hookStates(project).map(
         ({ target, scope: where, guards, failsClosed, records, problem }) => ({
@@ -112,10 +109,7 @@ export class GuardApi {
         ...(decision ? { decisions: decision.split(',') as Decision[] } : {}),
         ...(kind ? { kind: kind as AuditKind } : {}),
         ...(query.get('session') ? { session: query.get('session')! } : {}),
-        // The folder of a team server has no agent: only the other machines do.
-        ...(query.get('scope') === 'all' || this.store.list('team:machine:').length > 0
-          ? {}
-          : { project: this.project }),
+        ...(query.get('scope') === 'all' ? {} : { project: this.project }),
       }),
     );
   }
@@ -177,8 +171,6 @@ export class GuardApi {
         return bad('Unknown scope');
       const { detail } = store.approval(approval[1]!) ?? {};
       if (detail && body.approve) {
-        const elsewhere = answerProblem(store, activePolicy(store).policy);
-        if (elsewhere) return bad(elsewhere, 403);
         const names = approverNames(store, activePolicy(store).policy);
         if (names.length > 0 && !names.includes(who.name))
           return bad(`${who.name} is not one of the approvers: ${names.join(', ')}`, 403);

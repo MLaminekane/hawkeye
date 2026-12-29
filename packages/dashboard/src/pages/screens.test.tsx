@@ -41,7 +41,6 @@ const home: HomeData = {
   next: { title: '', why: '' },
   posture: [],
   coverage: { mode: '', covers: [], blind: [] },
-  lastContact: null,
   approvals: [],
   decisions: [],
 };

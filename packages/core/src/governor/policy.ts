@@ -378,10 +378,7 @@ export function readGovernorPolicy(raw: unknown): PolicyReading {
         ? []
         : (strings(a.twoPeople, 'approvals.twoPeople', environments) ??
           policy.approvals.twoPeople.filter((e) => environments.includes(e))),
-    from: a.from === 'team' ? 'team' : 'anywhere',
   };
-  if (a.from !== undefined && a.from !== 'team' && a.from !== 'anywhere')
-    errors.push('approvals.from must be anywhere or team');
 
   if (top.agents !== undefined && !isMap(top.agents))
     errors.push('agents must be a list of names and limits');

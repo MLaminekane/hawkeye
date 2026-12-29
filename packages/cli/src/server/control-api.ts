@@ -17,7 +17,7 @@ import {
 import { select } from '../commands/journal.js';
 import { loadConfig, type GuardrailRuleSetting } from '../config.js';
 import { loadGuardConfig, type ProjectGuardConfig } from '../guard.js';
-import { approverNames, approvers, checkCode, teamApprovers } from '../governor/approvers.js';
+import { approverNames, approvers, checkCode } from '../governor/approvers.js';
 import {
   issuePassport,
   listPassports,
@@ -32,8 +32,6 @@ import { POLICY_TEMPLATE } from '../governor/template.js';
 import { agentsHere, hookStates } from '../hook-config.js';
 import { monitorAlive } from '../monitor.js';
 import { loadPolicy } from '../policy.js';
-import { teamServer, teamState } from '../team/member.js';
-import { machines } from '../team/server.js';
 import { honeytokens } from '../honeytokens.js';
 import type { Identity } from './access.js';
 import {
@@ -190,11 +188,10 @@ export class ControlApi {
   /** Once people are registered, a click that lowers the protection needs their code. */
   private prove(who: Identity, code: unknown): string | null {
     const { store } = this;
-    const local = approvers(store).map((a) => a.name);
-    const names = local.length > 0 ? local : teamApprovers(store);
-    if (names.length > 0 && !names.includes(who.name))
+    const names = approvers(store).map((a) => a.name);
+    if (names.length === 0) return null;
+    if (!names.includes(who.name))
       return `${who.name} is not one of the approvers: ${names.join(', ')}`;
-    if (local.length === 0) return null;
     if (typeof code !== 'string' || !code) return 'Type your approval code';
     try {
       checkCode(store, who.name, code);
@@ -233,9 +230,6 @@ export class ControlApi {
     const { policy, version, altered } = activePolicy(store);
     const config = await loadGuardConfig(project, store, store.home);
     const week = this.lastWeek();
-    const followed = machines(store);
-    const server = teamServer(store);
-    const state = server ? teamState(store) : null;
     return {
       frozen: store.frozen(),
       stopped: store.stops().find((s) => s.target === '*') ?? null,
@@ -264,21 +258,6 @@ export class ControlApi {
       approvers: approverNames(store, policy),
       pending: store.approvals('pending').length,
       admission: week.admission,
-      team:
-        followed.length > 0
-          ? {
-              role: 'server',
-              machines: followed.length,
-              broken: followed.filter((m) => m.broken).map((m) => m.name),
-              last:
-                followed
-                  .map((m) => m.seen)
-                  .sort()
-                  .at(-1) ?? null,
-            }
-          : server && state
-            ? { role: 'member', name: server.name, last: state.at, problem: state.problem }
-            : null,
       monitor: monitorAlive(store),
       alerts: config.alerts.length,
       outboxFailing: store.outboxSize().failing,
@@ -300,7 +279,7 @@ export class ControlApi {
     const facts = await this.facts();
     const decisions = this.store
       .entries({ limit: 200 })
-      .filter((e) => /^(decision|injection|stop|resume|team|error)$/.test(e.kind))
+      .filter((e) => /^(decision|injection|stop|resume|error)$/.test(e.kind))
       .slice(0, 10);
     return ok({
       project: this.project,
@@ -310,7 +289,6 @@ export class ControlApi {
       next: nextStep(facts),
       posture: posture(facts),
       coverage: coverage(facts),
-      lastContact: facts.team?.last ?? null,
       approvals: this.waiting(),
       decisions,
     });
@@ -326,7 +304,6 @@ export class ControlApi {
     return ok({
       pending: this.waiting(),
       approvers: approverNames(store, activePolicy(store).policy),
-      from: activePolicy(store).policy.approvals.from,
       closed: closed.map((request) => {
         const at = Date.parse(request.decidedAt ?? '');
         const said = answers.find(

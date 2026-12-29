@@ -83,7 +83,7 @@ What happens to a command then:
 4. No answer is a refusal. In production, two different people must agree as soon as two are registered with `hawkeye approvers add <name>`.
 5. The agent gets exit code 77 and one line of JSON with the reason, and is told not to look for another way.
 
-`terraform apply` runs the exact plan that was approved, not a new one. Approve in the terminal, in the dashboard, on Slack with `hawkeye governor slack`, or on a [team server](#a-team-server).
+`terraform apply` runs the exact plan that was approved, not a new one. Approve in the terminal, in the dashboard, or on Slack with `hawkeye governor slack`.
 
 When something goes wrong:
 
@@ -119,22 +119,6 @@ hawkeye passport revoke <id>     # ends it, and all it delegated
 ```
 
 A passport names an owner, tools, environments, effects, a budget and an end. It is signed. An agent can delegate a part of it to another agent, never more than it has. With `passports: required`, an agent without one can only read.
-
-### A team server
-
-On a machine without agents:
-
-```bash
-hawkeye team serve --name hawkeye.example.lan    # dashboard in https, port 8444
-hawkeye team invite laptop                       # prints the command to type on the laptop
-```
-
-The laptop sends its requests and its journal there. It receives the answers, the freeze, the general stop and the signed policy, and keeps the last policy when the server is away. It needs the monitor: `hawkeye service install`.
-
-- With `approvals.from: team`, commands of the governor cannot be approved on the laptop any more.
-- The server notices when a journal was rewritten after it was sent.
-- Someone who controls the whole account of the laptop can still leave the team or stop the monitor. `hawkeye team list` shows the last contact.
-- People sign in with links and roles. There is no SSO.
 
 ## Traps
 
@@ -203,7 +187,7 @@ A project can make the rules stricter. It cannot weaken them, or send alerts som
 - **Journal**: check that it is intact, signed export, report of the week
 - **This machine**: programs that look wrong, who starts your agents, what is connected outside. Each finding says why, when it is harmless and what to do
 - **Sessions**: replay, files, cost and drift. What nobody measured is written "Not measured", never 0
-- **Settings**: rules, approvals, alerts, local model, team, data
+- **Settings**: rules, approvals, alerts, local model, access, data
 
 Sources of every number: [docs/DASHBOARD.md](docs/DASHBOARD.md).
 
@@ -338,7 +322,6 @@ Not there yet, if you plan a company-wide use: SSO and user provisioning, and si
 
 - **Package names**, to `api.osv.dev` and the package registry, when an agent installs something. This includes the names of private packages. `HAWKEYE_OSV=off` stops it.
 - **Alerts and logs**, to the addresses you set. With `hawkeye governor slack`, the commands to approve go to Slack.
-- **Requests, journal and approvals**, to your team server, once a person typed `hawkeye team join`.
 - **Session content**, to a model provider, only if you set one for drift or analysis. A model on your machine works too. `hawkeye explain` uses a model elsewhere only with `--cloud`.
 - **A check for a new version**, to the npm registry.
 

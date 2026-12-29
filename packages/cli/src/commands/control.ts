@@ -15,7 +15,7 @@ import {
   type ExportFormat,
 } from '@mklamine/hawkeye-core/protection';
 import { findProject, Guard, loadGuardConfig, version } from '../guard.js';
-import { answerProblem, approverNames } from '../governor/approvers.js';
+import { approverNames } from '../governor/approvers.js';
 import { identify, question, type PersonOptions } from '../governor/person.js';
 import { activePolicy } from '../governor/policy-store.js';
 import { installedShims, realBinary } from '../governor/shims.js';
@@ -23,7 +23,6 @@ import { hookProblem } from '../hook-check.js';
 import { hookStates } from '../hook-config.js';
 import { readSessions } from '../hook/sessions.js';
 import { monitorAlive } from '../monitor.js';
-import { teamState } from '../team/member.js';
 
 export const person = (): string => userInfo().username;
 
@@ -169,8 +168,6 @@ async function answerGovernor(
       );
     console.log('');
 
-    const elsewhere = options.deny ? null : answerProblem(store, activePolicy(store).policy);
-    if (elsewhere) throw new Error(elsewhere);
     const by = await identify(store, options);
     if (!options.deny && detail.confirm) {
       const word =
@@ -467,14 +464,6 @@ export async function diagnose(project: string): Promise<Check[]> {
           'Monitor',
           'warning',
           'not running. The hooks still protect. To start it at login: hawkeye service install',
-        );
-      const team = store.get('team:server') ? teamState(store) : null;
-      if (team?.problem) add('Team server', 'error', team.problem);
-      else if (team)
-        add(
-          'Team server',
-          team.at && Date.now() - Date.parse(team.at) < 5 * 60_000 ? 'ok' : 'warning',
-          `last talk ${team.at ? day(team.at) : 'never'}`,
         );
       const shims = installedShims(store.home);
       const { policy, altered } = activePolicy(store);

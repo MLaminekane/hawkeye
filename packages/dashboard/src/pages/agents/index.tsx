@@ -59,9 +59,6 @@ export function AgentsPage() {
       {overview.data && <Working data={overview.data} />}
       {data && <Agents list={data.agents} />}
       {data && <Limits data={data} />}
-      {overview.data?.team && overview.data.team.length > 0 && (
-        <Machines list={overview.data.team} />
-      )}
     </>
   );
 }
@@ -539,30 +536,6 @@ function Limits({ data: { budget, needsCode } }: { data: AgentsData }) {
         </Link>
         {needsCode ? '' : '. No approval code is registered: a click here proves an account only.'}
       </p>
-    </Panel>
-  );
-}
-
-function Machines({ list }: { list: NonNullable<OverviewData['team']> }) {
-  return (
-    <Panel title={`Machines of the team (${list.length})`}>
-      <ul>
-        {list.map(({ name, seen, mode, broken }) => (
-          <li key={name} className="flex items-center justify-between gap-3 row px-5 py-3">
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-hawk-text">{name}</span>
-              <span className="text-xs text-hawk-text2">Last contact {ago(seen)}</span>
-            </span>
-            {broken ? (
-              <Tag tone="bad">Log changed</Tag>
-            ) : mode === 'enforce' ? (
-              <Tag tone="good">Blocks</Tag>
-            ) : (
-              <Tag tone="warn">Only observes</Tag>
-            )}
-          </li>
-        ))}
-      </ul>
     </Panel>
   );
 }
