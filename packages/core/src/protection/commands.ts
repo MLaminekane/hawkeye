@@ -97,6 +97,26 @@ const has = (command: ShellCommand, pattern: RegExp): boolean =>
 const plainArgs = (command: ShellCommand): Word[] =>
   command.args.filter((a) => !a.text.startsWith('-'));
 
+/** Hawkeye commands whose next word is always a subcommand, never a program or a value. */
+const HAWKEYE_GROUPS =
+  /^(access|admission|approvers|audit|governor|honeytokens|hooks|journal|passport|policy|service|shield|team)$/;
+
+/**
+ * Only prints the help. The words before `--help` must be names of commands: after an option it
+ * would be its value (`stop --all --reason --help`), and after a program it would be for that program
+ * (`mcp-proxy node x.js --help`). A word known only at run time could hold either.
+ */
+function asksHelp(args: Word[]): boolean {
+  const words = texts(args);
+  const last = words.pop();
+  return (
+    (last === '--help' || last === '-h') &&
+    args.every((a) => !a.dynamic && !a.glob && a.vars.length === 0 && a.subs.length === 0) &&
+    words.every((w) => /^[a-z][a-z-]*$/.test(w)) &&
+    (words.length <= 1 || HAWKEYE_GROUPS.test(words[0]!))
+  );
+}
+
 /** Short flags can be grouped: `-rf`, `-fr`, `-r -f`. */
 function flag(command: ShellCommand, short: string, long?: string): boolean {
   return command.args.some(
@@ -1269,6 +1289,7 @@ class Analysis {
     if (isHawkeye) {
       const [verb = '', sub = ''] = args.filter((a) => !a.startsWith('-'));
       const reads =
+        asksHelp(command.args.slice(command.args.length - args.length)) ||
         /^(|sessions|stats|inspect|replay|analyze|report|export|otel-export|compare|status|doctor|ci|mcp|journal|help)$/.test(
           verb,
         ) ||

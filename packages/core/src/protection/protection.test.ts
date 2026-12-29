@@ -55,6 +55,40 @@ function run(call: CorpusCall) {
   return evaluate({ tool: call.tool_name, input }, context());
 }
 
+describe('help of Hawkeye itself', () => {
+  it.each([
+    'hawkeye --help',
+    'hawkeye governor --help',
+    'hawkeye governor -h',
+    'hawkeye governor shims install --help',
+    'hawkeye approve --help',
+    'hawkeye mcp-proxy --help',
+    'npx hawkeye-ai freeze --help',
+    'node packages/cli/dist/index.js governor --help; node packages/cli/dist/index.js doctor',
+  ])('lets an agent read it: %s', (command) => {
+    expect(bash(command).decision).toBe('allow');
+  });
+
+  it.each([
+    // Here `--help` is the value of an option, or belongs to another program.
+    'hawkeye stop --all --reason --help',
+    'hawkeye approve --all -- --help',
+    'hawkeye approve --all --help',
+    'hawkeye mcp-proxy node x.js --help',
+    'hawkeye mcp-proxy node --help',
+    'hawkeye run claude --help',
+    'hawkeye governor apply --help x',
+    // What runs is only known later.
+    'hawkeye $WHAT --help',
+    'hawkeye team$(printf " leave --") --help',
+    'X="leave --"; hawkeye team $X --help',
+    // The help does not cover what follows it.
+    'hawkeye governor --help && hawkeye governor apply',
+  ])('is not a way around the rule: %s', (command) => {
+    expect(bash(command).decision).toBe('deny');
+  });
+});
+
 describe.each([
   ['first corpus', first as unknown as Corpus, 0],
   // Two commands that print the environment of another process are accepted and only recorded.

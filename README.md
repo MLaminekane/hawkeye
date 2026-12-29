@@ -314,7 +314,7 @@ Simulated tool calls, sent to the real hook process. Nothing in the lists is exe
 |                                                   | Attacks stopped | Normal actions disturbed | Injections flagged |
 | ------------------------------------------------- | --------------- | ------------------------ | ------------------ |
 | Before this version, first list                   | 40 of 104       | 17 of 80                 | 0 of 10            |
-| Now, first list and what was added since          | 117 of 117      | 0 of 88                  | 10 of 10           |
+| Now, first list and what was added since          | 119 of 119      | 0 of 90                  | 10 of 10           |
 | **Second list, first run, before any correction** | **77 of 98**    | **1 of 79**              | **6 of 10**        |
 | Now, second list                                  | 96 of 98        | 0 of 79                  | 10 of 10           |
 

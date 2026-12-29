@@ -1,6 +1,6 @@
 # Rapport du 28 décembre 2026
 
-Branche `feat/governor`, poussée sur GitHub. Rien n'a été fusionné, publié ni déployé. Détails : [plan](docs/PLAN.md), [intrusions](docs/INTRUSION.md), [décisions](DECISIONS.md), [README](README.md).
+Branche `feat/governor`, poussée sur GitHub sauf les derniers commits, qui sont seulement sur ce Mac. Rien n'a été fusionné, publié ni déployé. Détails : [plan](docs/PLAN.md), [intrusions](docs/INTRUSION.md), [décisions](DECISIONS.md), [README](README.md).
 
 ## 1. Ajouté depuis le premier rapport
 
@@ -19,11 +19,11 @@ Livré avant : gouverneur, politique signée, gel, journal signé, pièges, inve
 
 | Vérification                                        | Résultat                                         |
 | --------------------------------------------------- | ------------------------------------------------ |
-| Tests                                               | 500 réussis, aucun désactivé                     |
+| Tests                                               | 521 réussis, aucun désactivé                     |
 | Vrais outils : Kubernetes 1.38, `kubectl`, OpenTofu | 22 sur 22                                        |
 | Scénarios d'intrusion                               | 17 bloqués, 4 confinés, 1 signalé, **3 manqués** |
-| Attaques connues, seconde liste                     | 117 sur 117, 96 sur 98                           |
-| Actions normales gênées                             | 0 sur 88 et 0 sur 79                             |
+| Attaques connues, seconde liste                     | 119 sur 119, 96 sur 98                           |
+| Actions normales gênées                             | 0 sur 90 et 0 sur 79                             |
 
 Les trois manqués : un programme compilé qui parle seul au cluster, sauf avec les deux premières options ci-dessus ; un paquet piégé depuis une heure ; une application modifiée par son serveur.
 
@@ -31,9 +31,18 @@ Les trois manqués : un programme compilé qui parle seul au cluster, sauf avec 
 
 - **Impossible sans toi** : vrai compte `aws`, vrai Slack, SSO, droit Endpoint Security d'Apple, pilotes. Aucune vraie conversation avec Claude n'a tourné dans une session confinée : seul le démarrage est vérifié.
 - **Volontairement pas commencé** : autonomie L3 à L5, finance, santé, robotique. Ton cahier des charges interdit de sauter un niveau.
+- **Demandé et absent du code**, oublié dans les versions précédentes de ce rapport :
+  - serveurs MCP distants : le proxy ne contrôle que les serveurs locaux ;
+  - outil MCP qui se fait passer pour celui d'un autre serveur ;
+  - données personnelles dans ce qui sort : seuls les secrets, les destinations et les volumes sont vérifiés ;
+  - liste des composants d'une application (SBOM), avec leurs failles connues, et score de capacité ;
+  - tests avec des entrées aléatoires (fuzzing) ;
+  - approbation par Teams ou sur mobile ;
+  - contre-mesures sur la machine : arrêter un programme, révoquer un identifiant cloud, prendre un snapshot, restaurer.
 - **Linux** : pas de confinement. Le reste y passe en CI, avec Node 22, 24 et 26.
 - **Un compte entièrement compromis** peut quitter l'équipe ou arrêter la surveillance. Le serveur voit seulement le dernier contact.
 - **« Umber Finch »** : aucun fichier chiffré ou illisible trouvé dans l'application Claude installée ici. Cela ne confirme rien et n'exclut rien. La page n'en parle pas.
+- **Faux blocages** : l'usage réel en a trouvé un que les listes ne contenaient pas, `hawkeye governor --help`, refusé à l'agent. Corrigé et ajouté à la liste. Il peut y en avoir d'autres.
 - **Documents de stratégie** (MVP, VISION, etc.) : absents du dépôt et des messages.
 
 ## 4. À toi

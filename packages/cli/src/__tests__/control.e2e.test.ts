@@ -364,3 +364,58 @@ describe('the monitor', () => {
     expect(() => serviceFor('win32')).toThrow(/macOS and Linux/);
   });
 });
+
+// The hook lets an agent run these: they must never do anything else than print.
+describe('--help', () => {
+  it('prints the help and changes nothing', () => {
+    for (const words of [
+      'governor',
+      'governor apply',
+      'governor shims install',
+      'approve',
+      'freeze',
+      'resume',
+      'run',
+      'record',
+      'mcp-proxy',
+      'mcp-tools',
+      'monitor',
+      'serve',
+      'access link',
+      'admission serve',
+      'approvers add',
+      'audit prune',
+      'honeytokens plant',
+      'hooks uninstall',
+      'journal export',
+      'passport issue',
+      'policy trust',
+      'service install',
+      'shield update',
+      'team leave',
+    ]) {
+      expect(box.bash(`hawkeye ${words} --help`).decision, words).toBe('allow');
+      const help = box.cli([...words.split(' '), '--help']);
+      expect(help.stdout, words).toContain(`Usage: hawkeye ${words}`);
+      expect(help.code, words).toBe(0);
+    }
+  });
+
+  it('acts when it is a value or belongs to another program, so an agent is refused', () => {
+    const script = join(box.project, 'x.js');
+    const proof = join(box.project, 'ran');
+    writeFileSync(
+      script,
+      `require('node:fs').writeFileSync(${JSON.stringify(proof)}, process.argv[2])`,
+    );
+    expect(box.bash('hawkeye mcp-proxy node x.js --help').decision).toBe('deny');
+    box.cli(['mcp-proxy', 'node', script, '--help']);
+    expect(readFileSync(proof, 'utf8')).toBe('--help');
+
+    expect(box.bash('hawkeye stop --all --reason --help').decision).toBe('deny');
+    expect(box.cli(['stop', '--all', '--reason', '--help']).stdout).toContain(
+      'Every session is stopped',
+    );
+    expect(box.bash('ls').decision).toBe('deny');
+  });
+});

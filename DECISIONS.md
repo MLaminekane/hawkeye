@@ -95,3 +95,4 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 58. **Le rapport ne donne ni argent économisé ni attaque évitée.** Le cahier des charges le demandait. Aucun de ces chiffres ne peut être mesuré ici, donc ils seraient inventés.
 59. **Niveaux L2 à L5, finance, santé, robotique : pas commencés, volontairement.** Le cahier des charges interdit de sauter un niveau et demande un pilote avant d'élargir.
 60. **Pas de fusion sans preuve d'utilité** (décision de Lamine). `feat/governor` reste à part, sans publication npm ni page en ligne, jusqu'à un oui explicite.
+61. **`--help` est permis à un agent seulement après des noms de commandes.** Après une option, il en serait la valeur (`stop --all --reason --help` arrête vraiment). Après un programme, il serait pour ce programme (`mcp-proxy node x.js --help` lance `x.js`). Ces deux cas sont dans la liste d'attaques. `honeytokens list` reste refusé : la réponse dirait à l'agent où sont les pièges.
