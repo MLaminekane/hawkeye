@@ -72,7 +72,6 @@ Codex runs the hooks only after you trust them with `/hooks`.
 | `hawkeye monitor --test-alert` | Send a test to every alert target                          |
 | `hawkeye honeytokens plant`    | Fake credentials that stop the session that reads them     |
 | `hawkeye inventory`            | What changed on this machine since you accepted it         |
-| `hawkeye inspect-app <app>`    | What a macOS application contains, without running it      |
 
 ### Sessions
 

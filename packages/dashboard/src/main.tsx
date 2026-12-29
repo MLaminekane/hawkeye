@@ -6,7 +6,6 @@ import { Layout } from './components/Layout';
 import { ActivityPage } from './pages/activity';
 import { AgentsPage } from './pages/agents';
 import { ApprovalsPage } from './pages/approvals';
-import { AppsPage } from './pages/apps';
 import { HomePage } from './pages/home';
 import { IntrusionPage } from './pages/intrusion';
 import { JournalPage } from './pages/journal';
@@ -38,7 +37,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <Route path="/agents" element={<AgentsPage />} />
             <Route path="/policy" element={<PolicyPage />} />
             <Route path="/journal" element={<JournalPage />} />
-            <Route path="/apps" element={<AppsPage />} />
             <Route path="/sentinel" element={<SentinelPage />} />
             <Route path="/intrusion" element={<IntrusionPage />} />
             {/* The address written in the alerts of older versions. */}

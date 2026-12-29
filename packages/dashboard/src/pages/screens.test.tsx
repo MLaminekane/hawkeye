@@ -24,7 +24,6 @@ import { HoldBar } from '../components/Freeze';
 import { Request } from '../components/Request';
 import { ProtectionContext, type Protection } from '../state';
 import { PassportCard } from './agents';
-import { AppCard } from './apps';
 import { Covered, Proofs, State } from './home';
 import { Missed, Numbers } from './intrusion';
 import { Verdict } from './journal';
@@ -430,36 +429,6 @@ describe('proofs', () => {
 });
 
 describe('checks', () => {
-  it('shows an unreadable module without saying what it does', () => {
-    const report = {
-      name: 'A',
-      id: 'a',
-      version: '2',
-      taken: at(0),
-      signature: { valid: true, team: null, authority: 'Dev', hardened: true, notarized: true },
-      entitlements: [],
-      usages: ['camera'],
-      hosts: [],
-      hostCount: 0,
-      identifiers: ['IOPlatformUUID'],
-      files: 3,
-      programs: 1,
-      wasm: [],
-      opaque: [{ path: 'x.bin', size: 2048 }],
-    };
-    const text = draw(
-      <AppCard
-        app={{ path: '/Applications/A.app', report, changes: [], reference: null, lastRead: null }}
-        onDone={nothing}
-      />,
-    );
-    expect(text).toMatch(
-      /Unreadable module .*1 module cannot be read: .*does not mean that it is bad/,
-    );
-    expect(text).toContain('Reads IOPlatformUUID');
-    expect(text).toContain('x.bin, 2 KB');
-  });
-
   it('does not call a machine normal before a person looked', () => {
     const data = { scan: null, reference: false } as SentinelData;
     expect(draw(<Inventory data={data} onDone={nothing} />)).toContain('Nobody looked');

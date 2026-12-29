@@ -1,8 +1,7 @@
-/** Journal, reports, applications, state of the machine: what a person checks after the facts. */
+/** Journal, reports, state of the machine: what a person checks after the facts. */
 
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { getDefaultConfig } from '../config.js';
 import { sendAlert } from '../alerts.js';
@@ -18,13 +17,6 @@ import {
 import { monitorAlive } from '../monitor.js';
 import { teamServer, teamState } from '../team/member.js';
 import { machines } from '../team/server.js';
-import {
-  compareApps,
-  keepReport,
-  keptReport,
-  type AppChange,
-  type AppReport,
-} from '../watch/app.js';
 import { honeytokens } from '../watch/honeytokens.js';
 import {
   acceptedInventory,
@@ -44,56 +36,7 @@ const DAY = 24 * 60 * 60_000;
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const bad = (error: string, status = 400): Reply => ({ status, body: { error } });
 
-/** Applications that run agents or models. Only these can be read from the page. */
-const APPS = [
-  'Antigravity',
-  'ChatGPT',
-  'ChatGPT Atlas',
-  'Claude',
-  'Codex',
-  'Comet',
-  'Cursor',
-  'Devin',
-  'Gemini',
-  'JetBrains AIR',
-  'Kiro',
-  'LM Studio',
-  'Ollama',
-  'Perplexity',
-  'T3 Code',
-  'Trae',
-  'Visual Studio Code',
-  'Warp',
-  'Windsurf',
-  'Zed',
-];
-
-export const knownApps = (folders = ['/Applications', join(homedir(), 'Applications')]): string[] =>
-  folders
-    .flatMap((folder) => APPS.map((name) => join(folder, `${name}.app`)))
-    .filter((path) => existsSync(path));
-
-/** What the page shows of a report: the whole list of files can be several megabytes. */
-export function summary(report: AppReport) {
-  const { files, hosts, ...rest } = report;
-  const of = (kind: string) => files.filter((f) => f.kind === kind);
-  const list = (kind: string) =>
-    of(kind)
-      .sort((a, b) => b.size - a.size)
-      .slice(0, 50)
-      .map(({ path, size }) => ({ path, size }));
-  return {
-    ...rest,
-    hosts: hosts.slice(0, 300),
-    hostCount: hosts.length,
-    files: files.length,
-    programs: of('program').length,
-    wasm: list('wasm'),
-    opaque: list('opaque'),
-  };
-}
-
-/** Runs one of our own commands in another process: reading an application takes seconds. */
+/** Runs one of our own commands in another process. */
 function ask<T>(args: string[], cwd: string, home: string): Promise<T> {
   return new Promise((resolve, reject) => {
     execFile(
@@ -158,71 +101,12 @@ const place = (target: AlertTarget): string => {
 export class ProofApi {
   private scan: Scan | null = null;
   private busy = false;
-  private readonly reports = new Map<string, { report: AppReport; changes: AppChange[] }>();
 
   constructor(
     private readonly store: GuardStore,
     private readonly project: string,
     private readonly verifyNow: () => ReturnType<GuardStore['verify']>,
   ) {}
-
-  private reference(report: AppReport): AppReport | null {
-    try {
-      return JSON.parse(readFileSync(keptReport(this.store.home, report.id), 'utf8')) as AppReport;
-    } catch {
-      return null;
-    }
-  }
-
-  private apps(): Reply {
-    return ok({
-      supported: process.platform === 'darwin',
-      apps: knownApps().map((path) => {
-        const read = this.reports.get(path);
-        const saved = this.store.get(`app:${path}`);
-        const kept = read ? this.reference(read.report) : null;
-        return {
-          path,
-          report: read ? summary(read.report) : null,
-          changes: read?.changes ?? [],
-          reference: kept ? { version: kept.version, taken: kept.taken } : null,
-          /** Read by this page before, in an earlier run of the dashboard. */
-          lastRead: saved ? (JSON.parse(saved) as { version: string; taken: string }) : null,
-        };
-      }),
-    });
-  }
-
-  private async inspect(path: unknown): Promise<Reply> {
-    if (typeof path !== 'string' || !knownApps().includes(path))
-      return bad('This application is not in the list');
-    const { report, changes } = await ask<{ report: AppReport; changes: AppChange[] }>(
-      ['inspect-app', path, '--json'],
-      this.project,
-      this.store.home,
-    );
-    this.reports.set(path, { report, changes });
-    this.store.set(`app:${path}`, JSON.stringify({ version: report.version, taken: report.taken }));
-    return ok({ ok: true });
-  }
-
-  private acceptApp(path: unknown, who: Identity): Reply {
-    const read = typeof path === 'string' ? this.reports.get(path) : undefined;
-    if (!read) return bad('Read this application first', 409);
-    keepReport(this.store.home, read.report);
-    this.store.append({
-      kind: 'policy',
-      actor: who.name,
-      tool: 'inspect-app',
-      reason: `${read.report.name} ${read.report.version} accepted as the reference, ${read.changes.length} changes`,
-    });
-    // Compared with itself, nothing changed any more.
-    this.reports.set(path as string, {
-      report: read.report,
-      changes: compareApps(read.report, read.report),
-    });
-    return ok({ ok: true });
-  }
 
   private sentinel(): Reply {
     const { store } = this;
@@ -416,8 +300,6 @@ export class ProofApi {
         }
         case '/api/journal/report':
           return ok(periodReport(store, Math.min(Number(get('days')) || 7, 90)));
-        case '/api/apps':
-          return this.apps();
         case '/api/sentinel':
           return this.sentinel();
         case '/api/system':
@@ -434,10 +316,6 @@ export class ProofApi {
     if (path.startsWith('/api/incidents/')) return this.incident(path, body, who);
     try {
       switch (path) {
-        case '/api/apps/inspect':
-          return await this.inspect(body.path);
-        case '/api/apps/accept':
-          return this.acceptApp(body.path, who);
         case '/api/sentinel/scan':
           return await this.look();
         case '/api/sentinel/accept':

@@ -1,10 +1,9 @@
 /** What the pages compute. How they look is in `screens.test.tsx`. */
 
 import { describe, expect, it } from 'vitest';
-import type { AgentsData, AppSummary, GlobalStatsData, PassportRow, Waiting } from '../api';
+import type { AgentsData, GlobalStatsData, PassportRow, Waiting } from '../api';
 import { readFilter } from './activity/filters';
 import { missing, newDraft, standing, startCommand, toPassport } from './agents/passport';
-import { appName, appState, signatureLine, size, type App } from './apps/words';
 import { ending, sortRequests } from './approvals/order';
 import { commandOf, scenarioCounts, seenAfter, verdictLine } from './intrusion/verdicts';
 import { readBlocks, readSpans } from './journal/blocks';
@@ -239,38 +238,6 @@ describe('the report', () => {
       { code: true, text: 'x' },
       { code: false, text: ' now' },
     ]);
-  });
-});
-
-describe('applications', () => {
-  const report = { signature: { valid: true }, opaque: [], version: '1' } as unknown as AppSummary;
-  const app = (change: Partial<App>): App => ({
-    path: '/Applications/A.app',
-    report,
-    changes: [],
-    reference: { version: '1', taken: at(0) },
-    lastRead: null,
-    ...change,
-  });
-  it('puts the reason to look in the word', () => {
-    const word = (change: Partial<App>) => appState(app(change)).label;
-    expect(word({ report: null })).toBe('Not read yet');
-    expect(word({})).toBe('As accepted');
-    expect(word({ reference: null })).toBe('Read, not accepted');
-    expect(word({ report: { ...report, opaque: [{ path: 'x', size: 1 }] } })).toBe(
-      'Unreadable module',
-    );
-    expect(word({ changes: [{ level: 'low', text: '' }] })).toBe('Changed');
-    expect(word({ report: { ...report, signature: { ...report.signature, valid: false } } })).toBe(
-      'Bad signature',
-    );
-  });
-  it('does not say that Apple checked what nobody asked', () => {
-    const base = { valid: true, team: 'T', authority: 'Dev', hardened: true };
-    expect(signatureLine({ ...base, notarized: null })).toBe('Dev, team T, hardened');
-    expect(signatureLine({ ...base, notarized: false })).toContain('not checked by Apple');
-    expect(appName('/Applications/T3 Code.app')).toBe('T3 Code');
-    expect(size(3_145_728)).toBe('3.0 MB');
   });
 });
 

@@ -25,7 +25,7 @@ import {
   unfreezeCommand,
 } from './commands/governor.js';
 import { machineCommand } from './commands/machine.js';
-import { honeytokensCommand, inspectAppCommand, inventoryCommand } from './commands/watch.js';
+import { honeytokensCommand, inventoryCommand } from './commands/watch.js';
 import { journalCommand } from './commands/journal.js';
 import { passportCommand } from './commands/passport.js';
 import { compareCommand } from './commands/compare.js';
@@ -84,7 +84,6 @@ program
   hookHandlerCommand,
   hooksCommand,
   initCommand,
-  inspectAppCommand,
   inspectCommand,
   inventoryCommand,
   machineCommand,

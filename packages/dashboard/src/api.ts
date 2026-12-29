@@ -479,40 +479,6 @@ export interface JournalCheck {
   time: string;
 }
 
-export interface AppSummary {
-  name: string;
-  id: string;
-  version: string;
-  taken: string;
-  signature: {
-    valid: boolean;
-    team: string | null;
-    authority: string | null;
-    hardened: boolean;
-    notarized: boolean | null;
-  };
-  entitlements: string[];
-  usages: string[];
-  hosts: string[];
-  hostCount: number;
-  identifiers: string[];
-  files: number;
-  programs: number;
-  wasm: { path: string; size: number }[];
-  opaque: { path: string; size: number }[];
-}
-
-export interface AppsData {
-  supported: boolean;
-  apps: {
-    path: string;
-    report: AppSummary | null;
-    changes: { level: 'high' | 'medium' | 'low'; text: string }[];
-    reference: { version: string; taken: string } | null;
-    lastRead: { version: string; taken: string } | null;
-  }[];
-}
-
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 export type Verdict = 'suspicious' | 'look' | 'unsigned' | 'fine';
 
@@ -840,9 +806,6 @@ export const api = {
       `${API_BASE}/explain`,
       body,
     ),
-  apps: () => fetchJson<AppsData>(`${API_BASE}/apps`),
-  inspectApp: (path: string) => postJson<{ ok: boolean }>(`${API_BASE}/apps/inspect`, { path }),
-  acceptApp: (path: string) => postJson<{ ok: boolean }>(`${API_BASE}/apps/accept`, { path }),
   sentinel: () => fetchJson<SentinelData>(`${API_BASE}/sentinel`),
   scan: () => postJson<{ ok: boolean }>(`${API_BASE}/sentinel/scan`, {}),
   answer: (

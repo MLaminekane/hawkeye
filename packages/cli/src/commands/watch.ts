@@ -1,11 +1,9 @@
-/** hawkeye honeytokens, inventory and inspect-app: notice what should not be there. */
+/** hawkeye honeytokens and inventory: notice what should not be there. */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 import chalk from 'chalk';
 import { Command } from 'commander';
 import { findProject } from '../guard.js';
-import { compareApps, inspectApp, keepReport, keptReport, type AppReport } from '../watch/app.js';
 import { honeytokens, plantHoneytokens, removeHoneytokens } from '../watch/honeytokens.js';
 import {
   acceptedInventory,
@@ -83,88 +81,3 @@ export const inventoryCommand = new Command('inventory')
       if (saved && changes.length > 0 && !options.accept) process.exitCode = 1;
     });
   });
-
-const count = (report: AppReport, kind: string): number =>
-  report.files.filter((f) => f.kind === kind).length;
-
-export const inspectAppCommand = new Command('inspect-app')
-  .description('read a macOS application without running it, and compare it with an older version')
-  .argument('<app>', 'path of the .app')
-  .option('--against <file>', 'report of an older version, or its .app')
-  .option('--save', 'keep this report, to compare the next version with it')
-  .option('--json', 'print JSON')
-  .action((path: string, options: { against?: string; save?: boolean; json?: boolean }) =>
-    withGuardStore((store) => {
-      const report = inspectApp(resolve(path));
-      const kept = keptReport(store.home, report.id);
-      const source = options.against ?? (existsSync(kept) ? kept : null);
-      const before = !source
-        ? null
-        : source.replace(/\/$/, '').endsWith('.app')
-          ? inspectApp(resolve(source))
-          : (JSON.parse(readFileSync(source, 'utf8')) as AppReport);
-      const changes = before ? compareApps(before, report) : [];
-      if (options.json) console.log(JSON.stringify({ report, changes }, null, 2));
-      else {
-        const { signature } = report;
-        const row = (name: string, value: string): void =>
-          console.log(`  ${chalk.dim(name.padEnd(13))} ${value}`);
-        console.log(
-          `\n  ${chalk.bold(printable(report.name))} ${printable(report.version)}  ${chalk.dim(printable(report.id))}`,
-        );
-        row(
-          'Signature',
-          signature.valid
-            ? `valid, ${printable(signature.authority) || 'no authority'}, team ${signature.team ?? 'none'}`
-            : chalk.red('not valid'),
-        );
-        row(
-          'Notarized',
-          signature.notarized === null
-            ? 'unknown'
-            : signature.notarized
-              ? 'yes'
-              : chalk.yellow('no'),
-        );
-        row('Rights', printable(report.entitlements.join(', ')) || 'none');
-        row('Asks for', printable(report.usages.join(', ')) || 'nothing');
-        row('Code mentions', printable(report.identifiers.join(', ')) || 'nothing recognised');
-        row('Addresses', `${report.hosts.length} hosts named in the code`);
-        row(
-          'Files',
-          `${report.files.length}, with ${count(report, 'program')} programs, ${count(report, 'wasm')} WebAssembly, ${count(report, 'opaque')} unreadable`,
-        );
-        for (const file of report.files.filter((f) => f.kind === 'opaque').slice(0, 10))
-          console.log(
-            chalk.yellow(
-              `    unreadable: ${printable(file.path)} (${Math.ceil(file.size / 1024)} KB)`,
-            ),
-          );
-        for (const file of report.files.filter((f) => f.kind === 'wasm').slice(0, 10))
-          console.log(
-            chalk.dim(
-              `    WebAssembly: ${printable(file.path)} (${Math.ceil(file.size / 1024)} KB)`,
-            ),
-          );
-        if (before) {
-          console.log(`\n  Since version ${printable(before.version)}`);
-          for (const c of changes)
-            console.log(
-              `  ${{ high: chalk.red('high  '), medium: chalk.yellow('medium'), low: chalk.dim('low   ') }[c.level]} ${printable(c.text)}`,
-            );
-          if (changes.length === 0) console.log(chalk.green('  Nothing notable.'));
-        }
-        console.log(
-          chalk.dim(
-            '\n  Read without running it. An unreadable file is not proof of bad intent, and a server can',
-          ),
-        );
-        console.log(chalk.dim('  change what the application does without changing any file.'));
-      }
-      if (options.save) {
-        keepReport(store.home, report);
-        console.log(`  Kept: ${kept}`);
-      }
-      if (changes.some((c) => c.level === 'high')) process.exitCode = 1;
-    }),
-  );

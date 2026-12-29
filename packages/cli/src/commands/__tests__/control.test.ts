@@ -14,7 +14,7 @@ import { activePolicy } from '../../governor/policy-store.js';
 import { signSource, trustSignerKey } from '../../governor/signed.js';
 import { createToken, type Role } from '../../server/access.js';
 import { withDeadline } from '../../server/control-api.js';
-import { destinations, summary } from '../../server/proof-api.js';
+import { destinations } from '../../server/proof-api.js';
 import { createDashboard, listen } from '../serve.js';
 
 let root: string;
@@ -87,7 +87,7 @@ describe('who may do what', () => {
   it('needs a role for every change', async () => {
     for (const path of ['/api/policy/apply', '/api/policy/restore', '/api/passports'])
       expect((await post(path, {}, 'operator')).status, path).toBe(403);
-    for (const path of ['/api/sentinel/accept', '/api/apps/accept', '/api/alerts/test'])
+    for (const path of ['/api/sentinel/accept', '/api/alerts/test'])
       expect((await post(path, {}, 'operator')).status, path).toBe(403);
     for (const path of ['/api/policy/check', '/api/explain', '/api/passports/00000000/revoke'])
       expect((await post(path, {}, 'viewer')).status, path).toBe(403);
@@ -326,11 +326,6 @@ describe('proofs', () => {
     expect((await get('/api/sentinel')).reference).toBe(false);
   });
 
-  it('does not read a path that is not a known application', async () => {
-    expect((await post('/api/apps/inspect', { path: '/etc/passwd' })).status).toBe(400);
-    expect((await post('/api/apps/accept', { path: '/etc/passwd' })).status).toBe(409);
-  });
-
   it('keeps facts on this machine unless the person agrees', async () => {
     writeFileSync(
       join(project, '.hawkeye', 'config.json'),
@@ -353,15 +348,5 @@ describe('small helpers', () => {
         { ...at, tool: 'Bash', action: 'ls' },
       ]),
     ).toEqual([{ host: 'api.example.test', times: 2, refused: 1, last: '2026-01-01' }]);
-  });
-
-  it('shortens the report of an application, and counts everything', () => {
-    const file = (path: string, kind: string) => ({ path, kind, size: 1, hash: path });
-    const report = {
-      name: 'x',
-      hosts: ['a'],
-      files: [file('1', 'opaque'), file('2', 'wasm'), file('3', 'text')],
-    } as Json;
-    expect(summary(report)).toMatchObject({ files: 3, hostCount: 1, opaque: [{ path: '1' }] });
   });
 });

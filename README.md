@@ -153,10 +153,7 @@ The laptop sends its requests and its journal there. It receives the answers, th
 ```bash
 hawkeye honeytokens plant        # fake credentials. The session that reads one is stopped
 hawkeye inventory                # new ports, startup files, global packages, MCP servers, agent settings
-hawkeye inspect-app /Applications/Some.app --save   # macOS: what it contains, what an update adds
 ```
-
-`inspect-app` reads files and never runs the application. It says that a part is unreadable, not what that part does.
 
 ## What it blocks, and what it only detects
 
@@ -219,7 +216,7 @@ A project can make the rules stricter. It cannot weaken them, or send alerts som
 - **Policy**: see the changes and their effect on the last 30 days before applying a version. Go back to an older one
 - **Journal**: check that it is intact, signed export, report of the week
 - **This machine**: programs that look wrong, who starts your agents, what is connected outside. Each finding says why, when it is harmless and what to do
-- **Applications**, **Intrusion tests**: what is installed, and what still gets through
+- **Intrusion tests**: what still gets through
 - **Sessions**: replay, files, cost and drift. What nobody measured is written "Not measured", never 0
 - **Settings**: rules, approvals, alerts, local model, team, data
 

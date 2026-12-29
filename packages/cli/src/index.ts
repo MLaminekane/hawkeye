@@ -56,7 +56,6 @@ Watch:
   machine           suspicious programs, connections and agents
   honeytokens       fake credentials that stop whoever reads them
   inventory         what changed on this machine
-  inspect-app       what an application contains, and what an update adds
   service           keep the monitor running in the background
 
 Sessions:

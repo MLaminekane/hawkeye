@@ -135,3 +135,4 @@ Décision de Lamine : garder le contrôle des agents, les approbations, le journ
 
 85. **Plus de grand menu dans le terminal.** `hawkeye` sans commande affiche l'aide. Le menu refaisait en 3 900 lignes ce que les commandes et le tableau de bord font déjà, et il savait aussi préparer des sessions (`/new`), ce qui n'est plus le rôle de Hawkeye.
 86. **Plus de page Compare.** Comparer deux sessions reste possible avec `hawkeye compare`.
+87. **Plus de page Applications ni de `hawkeye inspect-app`.** Lire le contenu d'une application macOS n'a pas de rapport avec ce que font les agents. Les scénarios 7 et 8 des tests d'intrusion partent avec, dont une attaque manquée : le compte des manquées baisse parce que la question n'est plus posée, pas parce qu'elle est résolue.
