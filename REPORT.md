@@ -2,6 +2,59 @@
 
 Branche `feat/governor`, poussée sur GitHub sauf les derniers commits, qui sont seulement sur ce Mac. Rien n'a été fusionné, publié ni déployé. Détails : [plan](docs/PLAN.md), [intrusions](docs/INTRUSION.md), [décisions](DECISIONS.md), [README](README.md).
 
+## 0. Dernier ajout : chiffres fiables, couverture réelle, machine entière
+
+### Ce qui existait, ce qui était éteint, ce qui manquait
+
+| Fonction                                                     | Avant                           | Maintenant                                               |
+| ------------------------------------------------------------ | ------------------------------- | -------------------------------------------------------- |
+| Contrôle des agents par les hooks                            | en service                      | en service                                               |
+| Outils d'infrastructure, politique, pièges, session confinée | codés, éteints sur ce Mac       | pareil : c'est ta décision                               |
+| Moniteur (alertes, hooks, journal)                           | codé, éteint                    | codé, éteint                                             |
+| Inventaire                                                   | à la demande, échecs silencieux | dit ce qu'il n'a pas pu lire, et qui a validé            |
+| Surveillance des programmes et des connexions                | **absente**                     | codée, démarre avec le moniteur                          |
+| Contrôle des programmes suspects et de qui lance Claude Code | **absent**                      | codé, un clic sur « Look now » suffit                    |
+| Suivi des incidents, pause d'un programme                    | **absent**                      | codé, toujours sur décision d'une personne               |
+| Robots et attaques sur un site web                           | **absent**                      | codé, si tu donnes le journal du serveur                 |
+| Interruptions de la surveillance                             | **non signalées**               | écrites dans le journal                                  |
+| Connexions des autres comptes, contenu, noyau                | absent                          | **toujours absent** : droits d'Apple ou d'administrateur |
+
+Détail des sources, des seuils et des limites : `docs/MACHINE.md`.
+
+### Mesures
+
+- Sur ce Mac, 20 minutes d'usage chargé : 120 lectures, **une fausse alerte**. `turbo`, lancé depuis un dossier de `/tmp`, appelait l'extérieur. La règle reste telle quelle.
+- 258 programmes lus : 252 d'un auteur identifié, 5 sans auteur identifié (Homebrew, simulateur iPhone), 1 à vérifier (`com.docker.socket`), aucun suspect.
+- Une lecture prend 0,12 s. Environ 4 % d'un cœur en moyenne sur 5 minutes, premier contrôle compris.
+- Un shell inoffensif tenu par une connexion locale est vu en 0,1 s une fois la lecture lancée. En service, il faut ajouter jusqu'à 10 secondes.
+- Les autres règles sont prouvées sur des relevés écrits, pas sur de vrais programmes.
+
+### Pas prouvé
+
+- Linux : les lecteurs sont testés sur des exemples de texte, jamais sur une vraie machine.
+- Vraies connexions SSH et vrai journal de site : pas essayés, Remote Login est éteint ici.
+- La liste des droits « enregistrer l'écran, lire le clavier » : macOS la refuse sans accès complet au disque.
+- La commande `hawkeye machine` dans un terminal : Hawkeye me l'a refusée, à raison. Ses fonctions sont testées une par une.
+- Une nuit entière de surveillance.
+
+### Faux blocages trouvés en travaillant, à décider ensemble
+
+Le moteur n'est pas modifié. Les deux listes d'actions normales donnent 0 sur 169, mais elles ne contiennent pas ces cas.
+
+| Cas vu                                                                        | Cause                                                                                                                | Proposition                                                                      | Risque                                                                        |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Un script qui **contient** le texte `/bin/sh` et le mot `rmSync` est refusé   | tout chemin écrit dans un script compte comme effacé dès qu'un mot d'effacement s'y trouve (`commands.ts`, `code()`) | demander au lieu de refuser quand le chemin n'est pas l'argument de l'effacement | un script obscur obtient une question, pas un refus                           |
+| `/api/overview`, une adresse web, est lue comme un fichier                    | probablement la même lecture, pas confirmé                                                                           | même changement                                                                  | le même                                                                       |
+| Lire le code de Hawkeye durcit la session (« asks to turn off a protection ») | le code qui parle de protection ressemble à une injection                                                            | ignorer les fichiers suivis par git du projet, en lecture seule                  | un dépôt piégé pourrait en profiter : à ne pas faire sans marque de confiance |
+
+### Ce qui demande ton accord, dans cet ordre
+
+1. Prendre cette branche, construire, et redémarrer le serveur. Les nouvelles pages ont besoin de la nouvelle API.
+2. Cliquer sur « Look now », lire, puis valider l'inventaire.
+3. Lancer `hawkeye monitor` une journée dans un terminal. Il lit seulement.
+4. Ensuite seulement : le service permanent, une adresse d'alerte, les outils d'infrastructure en observation.
+5. Beaucoup plus tard : la politique qui bloque.
+
 ## 1. Le tableau de bord, refait
 
 **Chiffres faux corrigés**
@@ -42,8 +95,8 @@ Livré avant : gouverneur, politique signée, gel, journal signé, pièges, inve
 
 | Vérification                                        | Résultat                                         |
 | --------------------------------------------------- | ------------------------------------------------ |
-| Tests                                               | 616 réussis, aucun désactivé                     |
-| Parcours du tableau de bord dans un vrai Chrome     | 10 sur 10                                        |
+| Tests                                               | 671 réussis, aucun désactivé                     |
+| Parcours du tableau de bord dans un vrai Chrome     | 11 sur 11                                        |
 | Vrais outils : Kubernetes 1.38, `kubectl`, OpenTofu | 22 sur 22, pas refait depuis le tableau de bord  |
 | Scénarios d'intrusion                               | 17 bloqués, 4 confinés, 1 signalé, **3 manqués** |
 | Attaques connues, seconde liste                     | 119 sur 119, 96 sur 98                           |
@@ -63,7 +116,7 @@ Les trois manqués : un programme compilé qui parle seul au cluster, sauf en se
   - tests avec des entrées aléatoires (fuzzing) ;
   - approbation par Teams ou sur mobile ;
   - lancer un agent depuis la page : elle signe le passeport et donne la commande à taper ;
-  - contre-mesures sur la machine : arrêter un programme, révoquer un identifiant cloud, prendre un snapshot, restaurer.
+  - contre-mesures sur la machine : un programme se met en pause, mais rien ne sait révoquer un identifiant cloud, prendre un snapshot, restaurer.
 - **Linux** : pas de confinement. Le reste y passait en CI, avec Node 22, 24 et 26. Le nouveau tableau de bord n'est pas poussé : il n'a tourné que sur ce Mac.
 - **Un compte entièrement compromis** peut quitter l'équipe ou arrêter la surveillance. Le serveur voit seulement le dernier contact.
 - **« Umber Finch »** : aucun fichier chiffré ou illisible trouvé dans l'application Claude installée ici. Cela ne confirme rien et n'exclut rien. La page n'en parle pas.

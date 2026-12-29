@@ -212,6 +212,7 @@ export async function createStage({ approver = true } = {}) {
         ],
       });
       beat(store);
+      store.set('monitor.beat', String(Date.now()));
       store.close();
       return { child, path };
     },
