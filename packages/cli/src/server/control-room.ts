@@ -127,7 +127,7 @@ export function roomState(facts: RoomFacts): RoomState {
     return {
       level: 'frozen',
       title: 'Every change is frozen',
-      reason: `${frozen.by}: ${frozen.reason}. Agents can still read.`,
+      reason: `${frozen.by}: ${frozen.reason}. Agents can still read files and the web, and run a few read-only commands.`,
       since: frozen.time,
     };
   if (policy.altered)

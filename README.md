@@ -88,7 +88,7 @@ What happens to a command then:
 When something goes wrong:
 
 ```bash
-hawkeye freeze "incident 42"     # agents can read, nothing else
+hawkeye freeze "incident 42"     # agents can read files and the web, and run a few read-only commands
 hawkeye journal                  # find the number of the event
 hawkeye journal incident 12      # what happened around it, and what the approver saw
 hawkeye journal export           # signed file; scripts/verify-journal.mjs checks it without Hawkeye

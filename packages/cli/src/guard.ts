@@ -458,7 +458,7 @@ export class Guard {
 
     const frozen = store.frozen();
     if (frozen && (await this.changes(request))) {
-      const reason = `Every change is frozen by ${frozen.by}: ${frozen.reason}. Reading is still possible. Only a person can resume, with \`hawkeye unfreeze\`.`;
+      const reason = `Every change is frozen by ${frozen.by}: ${frozen.reason}. Reading files and the web still works, and so do a few commands known to only read, such as ls, cat, grep and git status. Anything else is refused, even when it would only read. Only a person can resume, with \`hawkeye unfreeze\`.`;
       store.append({ ...entry, decision: 'deny', score: 1, reason });
       return {
         decision: 'deny',

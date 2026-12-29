@@ -419,12 +419,18 @@ export const runCommand = new Command('run')
 // ── freeze ──
 
 export const freezeCommand = new Command('freeze')
-  .description('block every change made by agents, let them read')
+  .description(
+    'block every change made by agents, let them read files and the web, and run a few read-only commands',
+  )
   .argument('[reason...]', 'shown to the agents')
   .action((words: string[]) =>
     withGuardStore((store) => {
       store.freeze(words.join(' ') || 'frozen by a person', person());
-      console.log(chalk.red('  Frozen. Agents can read, nothing else.'));
+      console.log(
+        chalk.red(
+          '  Frozen. Agents can read files and the web, and run a few read-only commands. Nothing else.',
+        ),
+      );
       console.log(
         chalk.dim('  A command already running is not interrupted. To resume: hawkeye unfreeze'),
       );

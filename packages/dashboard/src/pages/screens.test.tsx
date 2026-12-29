@@ -118,7 +118,9 @@ describe('home', () => {
     expect(draw(<State home={home} />, {}, 'viewer')).not.toContain('Freeze changes');
     const frozen = { target: 'x', reason: 'release', by: 'lea', time: at(0) };
     const held = draw(<HoldBar />, { home: { ...home, frozen } });
-    expect(held).toMatch(/Every change is frozen by lea: release\. Agents can still read/);
+    expect(held).toMatch(
+      /Every change is frozen by lea: release\. Agents can still read files and the web, and run a few read-only commands\./,
+    );
     expect(held).toContain('Allow changes again');
   });
 

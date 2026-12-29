@@ -69,7 +69,8 @@ export function HoldBar() {
         <span className="min-w-0 break-words">
           <strong>{stopped ? 'Every agent is stopped' : 'Every change is frozen'}</strong> by{' '}
           {order.by}: {order.reason}
-          {!stopped && '. Agents can still read.'}
+          {!stopped &&
+            '. Agents can still read files and the web, and run a few read-only commands.'}
         </span>
       </span>
       {can('operator') && (
