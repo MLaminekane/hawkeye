@@ -260,18 +260,21 @@ describe('alerts', () => {
   it('go to a log platform through the monitor, in order and once, even after an outage', async () => {
     let up = false;
     const siem = await receiver(() => (up ? 200 : 503));
-    machine({ alerts: [{ type: 'siem', url: siem.url }] });
+    // The programs of the real machine have no place in this test.
+    machine({ alerts: [{ type: 'siem', url: siem.url }], watchMachine: false });
     box.bash('rm -rf ~');
     startMonitor();
     await until(() => siem.bodies.length >= 1);
     up = true;
     siem.bodies.length = 0;
     box.bash('rm -rf / --no-preserve-root');
-    await until(() => siem.bodies.length >= 1);
-    const events = siem.bodies.flatMap(
-      (b) => JSON.parse(b) as { unmapped: { sequence: number } }[],
-    );
-    expect(events.map((e) => e.unmapped.sequence)).toEqual([1, 2]);
+    // The monitor may send the first one before the second one happens: wait for both.
+    const received = (): number[] =>
+      siem.bodies
+        .flatMap((b) => JSON.parse(b) as { unmapped: { sequence: number } }[])
+        .map((e) => e.unmapped.sequence);
+    await until(() => received().length >= 2);
+    expect(received()).toEqual([1, 2]);
   }, 20_000);
 
   it('are sent by e-mail', async () => {
