@@ -253,7 +253,6 @@ describe('settings', () => {
     const reply = await post('/api/settings', getDefaultConfig(), as('admin'));
     expect(reply.status).toBe(400);
     expect(((await reply.json()) as { error: string }).error).toMatch(/JSON/);
-    // The terminal menu starts from the defaults in this case, and saves through here.
     expect(() => saveConfig(project, getDefaultConfig())).toThrow(/not valid JSON/);
     expect(readFileSync(config(), 'utf8')).toBe('{ "guardrails": [');
   });

@@ -48,7 +48,6 @@ import { sessionsCommand } from './commands/sessions.js';
 import { statsCommand } from './commands/stats.js';
 import { shieldCommand } from './commands/shield.js';
 import { teamCommand } from './commands/team.js';
-import { startInteractive } from './interactive.js';
 
 import { checkForUpdate } from './update-check.js';
 
@@ -116,12 +115,10 @@ program
   .sort(compareCommands)
   .forEach((command) => program.addCommand(command));
 
-// A typo, or a command that no longer exists, must fail. In a script the menu would hang.
+// A typo, or a command that no longer exists, must fail.
 if (process.argv.length > 2) {
   program.parse();
-} else if (process.stdin.isTTY) {
-  checkForUpdate(cliVersion);
-  startInteractive();
 } else {
+  if (process.stdin.isTTY) checkForUpdate(cliVersion);
   program.outputHelp();
 }

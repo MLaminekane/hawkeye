@@ -71,7 +71,7 @@ function tryParseJson(s: string): unknown {
   }
 }
 
-export async function generateReport(
+async function generateReport(
   cwd: string,
   sinceTimestamp: string,
   options?: { runPostMortem?: boolean },
@@ -289,7 +289,7 @@ function driftColor(score: number | null): string {
   return chalk.red(String(score));
 }
 
-export function renderTerminalReport(report: Report): void {
+function renderTerminalReport(report: Report): void {
   const w = Math.min(process.stdout.columns || 80, 120);
   const hr = (ch: string) => ch.repeat(Math.max(w - 4, 20));
 

@@ -51,7 +51,6 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/cli/src/watch/machine/`: the machine itself. `sources.ts` reads and says when it cannot, `signals.ts`, `web.ts` and `programs.ts` judge, `incidents.ts` keeps what a person answers, `index.ts` repeats and writes the holes
 - `packages/cli/src/monitor.ts`, `alerts.ts`: background work
 - `packages/cli/src/config.ts`: project settings
-- `packages/cli/src/interactive.ts`: terminal interface
 - `packages/core/src/llm/models.ts`, `cost-registry.ts`: model names, defaults and prices. Update both
 - `packages/core/src/storage/sqlite.ts`: recorded sessions
 

@@ -1,4 +1,4 @@
-/** Undoes one recorded file change, for the command, the terminal menu and the dashboard. */
+/** Undoes one recorded file change, for the command and the dashboard. */
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';

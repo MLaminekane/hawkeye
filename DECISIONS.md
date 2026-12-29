@@ -128,3 +128,9 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 82. **Plus d'alertes par webhook** (décision de Lamine, 29 décembre). Slack, Discord et les adresses libres sont retirés : tout se lit dans le tableau de bord, et chaque adresse était un secret de plus à garder. Restent l'e-mail et la copie du journal, éteints par défaut. Le moteur masque toujours ces adresses quand il en voit une : c'est une protection, pas un envoi.
 83. **`recording.ignorePatterns` est retiré.** Ce réglage n'a jamais eu d'effet. Le faire marcher aurait laissé un projet cacher des fichiers à l'enregistrement. Une ancienne configuration qui le contient reste lisible.
 84. **Un script Python qui ne peut que modifier du texte n'est plus jugé sur les mots de ce texte.** `rmSync("/etc")` dans un texte à écrire n'efface rien, et le même texte passait déjà avec `cat` ou l'outil d'écriture. La preuve suit la règle 78 : elle connaît quelques mots et le module `re`, tout autre mot la fait tomber et le refus reste. Les fichiers ouverts sont jugés comme avant.
+
+## Le cœur seulement (29 décembre)
+
+Décision de Lamine : garder le contrôle des agents, les approbations, le journal, les sessions et les réglages. Le reste part, une partie par commit, et chaque commit s'annule avec `git revert`.
+
+85. **Plus de grand menu dans le terminal.** `hawkeye` sans commande affiche l'aide. Le menu refaisait en 3 900 lignes ce que les commandes et le tableau de bord font déjà, et il savait aussi préparer des sessions (`/new`), ce qui n'est plus le rôle de Hawkeye.

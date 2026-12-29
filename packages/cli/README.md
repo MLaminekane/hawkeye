@@ -87,7 +87,7 @@ Codex runs the hooks only after you trust them with `/hooks`.
 | `hawkeye ci --pr <n>`                       | Report a session on a pull request                           |
 | `hawkeye mcp`                               | Read-only MCP server, so an agent can see its cost and drift |
 
-`hawkeye <command> --help` lists the options. `hawkeye` alone opens the terminal interface.
+`hawkeye <command> --help` lists the options.
 
 Commands that lower the protection refuse to run from inside an agent.
 

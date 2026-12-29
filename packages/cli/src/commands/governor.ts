@@ -11,7 +11,6 @@ import {
   type GovernorPolicy,
 } from '@mklamine/hawkeye-core/governor';
 import { GuardStore } from '@mklamine/hawkeye-core/protection';
-import { inferAgentName } from '../agent-env.js';
 import { addApprover, approverNames, approvers, removeApprover } from '../governor/approvers.js';
 import { perform } from '../governor/exec.js';
 import { identify, question, type PersonOptions } from '../governor/person.js';
@@ -32,6 +31,11 @@ import { person, printable, refuseInsideAgent } from './control.js';
 
 const FILE = 'hawkeye.yaml';
 const DAY = 24 * 60 * 60_000;
+
+function inferAgentName(command: string): string {
+  const first = command.trim().split(/\s+/)[0] || command.trim();
+  return first.split('/').pop() || first;
+}
 
 /** Runs a command, prints its error in one line, closes the store. */
 export async function withGuardStore(use: (store: GuardStore) => unknown): Promise<void> {

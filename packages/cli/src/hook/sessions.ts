@@ -2,7 +2,6 @@
 
 import { randomUUID } from 'node:crypto';
 import {
-  existsSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -110,22 +109,6 @@ function gitBranch(project: string): string | undefined {
   }
 }
 
-/** Session prepared by `/new` in the terminal interface. Used once. */
-function takePending(project: string): { sessionId?: string; objective?: string } {
-  const file = join(project, '.hawkeye', 'pending-session.json');
-  if (!existsSync(file)) return {};
-  try {
-    const pending = JSON.parse(readFileSync(file, 'utf8')) as {
-      sessionId?: string;
-      objective?: string;
-    };
-    unlinkSync(file);
-    return pending;
-  } catch {
-    return {};
-  }
-}
-
 export function openSession(
   project: string,
   agentSession: string,
@@ -141,37 +124,31 @@ export function openSession(
       known.lastActivityAt = now.toISOString();
       return known;
     }
-    const pending = takePending(project);
     const session: HookSession = {
-      hawkeyeSessionId: pending.sessionId ?? randomUUID(),
+      hawkeyeSessionId: randomUUID(),
       claudeSessionId: agentSession,
-      objective:
-        pending.objective ??
-        objective ??
-        (agent === 'codex' ? 'Codex Session' : 'Claude Code Session'),
+      objective: objective ?? (agent === 'codex' ? 'Codex Session' : 'Claude Code Session'),
       startedAt: now.toISOString(),
       lastActivityAt: now.toISOString(),
       eventCount: 0,
       totalCostUsd: 0,
       driftScores: [],
     };
-    if (!pending.sessionId) {
-      storage.createSession({
-        id: session.hawkeyeSessionId,
-        objective: session.objective,
-        startedAt: now,
-        status: 'recording',
-        metadata: {
-          agent,
-          workingDir: project,
-          gitBranch: gitBranch(project),
-          developer: getDeveloperName(),
-        },
-        totalCostUsd: 0,
-        totalTokens: 0,
-        totalActions: 0,
-      });
-    }
+    storage.createSession({
+      id: session.hawkeyeSessionId,
+      objective: session.objective,
+      startedAt: now,
+      status: 'recording',
+      metadata: {
+        agent,
+        workingDir: project,
+        gitBranch: gitBranch(project),
+        developer: getDeveloperName(),
+      },
+      totalCostUsd: 0,
+      totalTokens: 0,
+      totalActions: 0,
+    });
     sessions[agentSession] = session;
     return session;
   });

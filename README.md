@@ -232,8 +232,6 @@ hawkeye access link --name ada --role operator    # signs in one browser, once
 hawkeye access token --name ci --role viewer      # for a script
 ```
 
-Run `hawkeye` without a command for the same things in the terminal.
-
 ## Watch it day and night
 
 The hooks protect without any background process. The monitor adds what a hook cannot do: retry alerts, copy the log to another machine, notice that the hooks were removed, verify the log and apply retention.

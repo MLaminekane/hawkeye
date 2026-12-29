@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Storage, type AgentSession } from '@mklamine/hawkeye-core';
-import { injectConfiguredApiKeys } from '../../agent-env.js';
 import {
   ensureHawkeyeDir,
   getTraceDbPath,
@@ -100,23 +99,5 @@ describe('stats/inspect/replay short prefix resolution', () => {
 
     expect(resolvedReplay.session?.id).toBe('59de27ce-aa92-4c4b-9ca2-e5a4b44d8083');
     expect(resolvedInspect.session?.id).toBe('e5afa8fa-1122-3344-5566-77889900aabb');
-  });
-});
-
-describe('agent environment', () => {
-  it('removes ANTHROPIC_API_KEY for Claude Code subscription tasks', () => {
-    const cwd = createTempProject();
-
-    const merged = injectConfiguredApiKeys(
-      {
-        ANTHROPIC_API_KEY: 'env-key',
-        OPENAI_API_KEY: 'openai-key',
-      },
-      cwd,
-      'claude',
-    );
-
-    expect(merged.ANTHROPIC_API_KEY).toBeUndefined();
-    expect(merged.OPENAI_API_KEY).toBe('openai-key');
   });
 });
