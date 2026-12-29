@@ -151,7 +151,8 @@ function shortenPath(p: string): string {
 export function analyzeRootCause(
   session: RcaSession,
   events: RcaEvent[],
-  driftSnapshots: RcaDriftSnapshot[],
+  /** Not read: the scores stored with the events are used. */
+  _driftSnapshots: RcaDriftSnapshot[],
 ): RcaResult {
   if (events.length === 0) {
     return {
@@ -185,7 +186,7 @@ export function analyzeRootCause(
   const causalChain = primaryError ? buildCausalChain(primaryError, parsed) : [];
 
   // Phase 5: Analyze drift
-  const driftAnalysis = analyzeDrift(parsed, driftSnapshots);
+  const driftAnalysis = analyzeDrift(parsed);
 
   // Phase 6: Determine outcome
   const outcome = determineOutcome(session, errors, guardrails, driftAnalysis);
@@ -203,7 +204,7 @@ export function analyzeRootCause(
   );
 
   // Phase 8: Determine confidence
-  const confidence = determineConfidence(allFailures, causalChain, driftAnalysis);
+  const confidence = determineConfidence(allFailures, causalChain);
 
   // Phase 9: Build summary
   const summary = buildSummary(
@@ -430,8 +431,7 @@ function buildCausalChain(primary: ParsedEvent, allEvents: ParsedEvent[]): Causa
 
 // ─── Phase 5: Drift analysis ───
 
-function analyzeDrift(parsed: ParsedEvent[], snapshots: RcaDriftSnapshot[]): DriftAnalysis | null {
-  // Use event-level drift scores if snapshots are sparse
+function analyzeDrift(parsed: ParsedEvent[]): DriftAnalysis | null {
   const scores: Array<{ sequence: number; score: number }> = [];
   for (const p of parsed) {
     if (p.event.drift_score != null) {
@@ -630,7 +630,6 @@ function generateSuggestions(
 function determineConfidence(
   failures: ParsedEvent[],
   chain: CausalStep[],
-  drift: DriftAnalysis | null,
 ): RcaResult['confidence'] {
   if (failures.length === 0) return 'high'; // No errors = clear success
   if (chain.length >= 3 && chain.some((c) => c.relevance === 'root_cause')) return 'high';

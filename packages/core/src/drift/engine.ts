@@ -1,7 +1,7 @@
 import type { TraceEvent, DriftFlag, DriftConfig } from '../types.js';
 import { Logger } from '../logger.js';
 import { scoreHeuristic, slidingDriftScore } from './scorer.js';
-import { buildDriftPrompt, parseDriftResponse, type DriftLlmResponse } from './prompts.js';
+import { buildDriftPrompt, parseDriftResponse } from './prompts.js';
 import {
   type LlmProvider,
   createOllamaProvider,

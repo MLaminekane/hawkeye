@@ -115,7 +115,7 @@ export function createNetworkInterceptor(
       ...args: Parameters<typeof http.request>
     ): http.ClientRequest {
       // Extract URL info BEFORE making the request to check network lock
-      const urlInfo = extractUrlInfo(args, protocol);
+      const urlInfo = extractUrlInfo(args);
 
       // Check network lock rules before making the request
       if (urlInfo && networkLockConfig) {
@@ -286,7 +286,6 @@ export function createNetworkInterceptor(
 // Helpers to extract URL info from various request signatures
 function extractUrlInfo(
   args: unknown[],
-  protocol: string,
 ): { hostname: string; port?: string; path: string; method?: string } | null {
   const first = args[0];
 

@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { openDatabase } from './open.js';
 import { v4 as uuid } from 'uuid';
 import { SCHEMA } from './schema.js';
-import type { AgentSession, TraceEvent, EventType, DriftFlag, Result } from '../types.js';
+import type { AgentSession, TraceEvent, EventType, Result } from '../types.js';
 import type { GuardrailViolation } from '../guardrails/rules.js';
 import type { DriftCheckResult } from '../drift/engine.js';
 import {

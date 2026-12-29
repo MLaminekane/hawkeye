@@ -7,7 +7,6 @@ import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { GuardStore } from '@mklamine/hawkeye-core/protection';
-import type { AlertTarget } from '../../guard.js';
 import type { Severity, Signal } from './signals.js';
 import { instance, readProcesses } from './sources.js';
 

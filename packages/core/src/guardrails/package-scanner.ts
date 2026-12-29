@@ -12,7 +12,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Logger } from '../logger.js';
 import type { IocDatabase, IocMatch } from './ioc.js';
-import { matchPackage, matchHash, hashFile, loadIocDatabase } from './ioc.js';
+import { matchPackage, loadIocDatabase } from './ioc.js';
 
 const logger = new Logger('package-scanner');
 

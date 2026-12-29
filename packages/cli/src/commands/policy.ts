@@ -93,7 +93,7 @@ export const policyCommand = new Command('policy')
         const config = loadConfig(cwd);
         let policy;
         if (config.guardrails && config.guardrails.length > 0) {
-          policy = configToPolicy(config as any);
+          policy = configToPolicy(config);
           policy.name = 'project';
           policy.description = 'Converted from .hawkeye/config.json guardrails';
           console.log(o('  ✓ Converted existing guardrails to policies.yml'));
@@ -229,7 +229,7 @@ export const policyCommand = new Command('policy')
       .action((opts) => {
         const cwd = process.cwd();
         const config = loadConfig(cwd);
-        const policy = configToPolicy(config as any);
+        const policy = configToPolicy(config);
         policy.name = 'exported';
         policy.description = `Exported from ${join(cwd, '.hawkeye', 'config.json')}`;
 

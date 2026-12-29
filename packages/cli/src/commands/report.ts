@@ -17,12 +17,7 @@ import {
   buildPostMortemPrompt,
   parsePostMortemResponse,
 } from '@mklamine/hawkeye-core';
-import type {
-  PostMortemInput,
-  PostMortemResult,
-  SessionRow,
-  EventRow,
-} from '@mklamine/hawkeye-core';
+import type { PostMortemInput, PostMortemResult } from '@mklamine/hawkeye-core';
 import { loadConfig } from '../config.js';
 import { NOT_MEASURED } from '../usage-text.js';
 

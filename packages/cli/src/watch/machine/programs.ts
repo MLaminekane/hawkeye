@@ -9,7 +9,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { homedir, platform, userInfo } from 'node:os';
 import { join } from 'node:path';
-import type { Process, Reading } from './sources.js';
+import type { Process } from './sources.js';
 import { run } from './sources.js';
 import { isTemporary, SHELLS, type Signal, type Step } from './signals.js';
 import { folder, startupFolders } from '../inventory.js';

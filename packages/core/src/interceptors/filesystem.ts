@@ -6,23 +6,6 @@ import { Logger } from '../logger.js';
 
 const logger = new Logger('interceptor:filesystem');
 
-const DEFAULT_IGNORED = [
-  '**/node_modules/**',
-  '**/.git/**',
-  '**/.hawkeye/**',
-  '**/.turbo/**',
-  '**/dist/**',
-  '**/*.db',
-  '**/*.db-journal',
-  '**/*.db-wal',
-  '**/*.db-shm',
-  // Agent internal files — not real user actions
-  '**/.aider*', // Aider chat history, input history, tags cache
-  '**/.cursor/**', // Cursor internal state
-  '**/.claude/**', // Claude Code internal state
-  '**/.codex/**', // Codex internal state
-];
-
 export type FileCallback = (event: FileEvent) => void;
 
 export interface FilesystemInterceptor {
@@ -120,6 +103,7 @@ function computeUnifiedDiff(beforeLines: string[], afterLines: string[]): string
 }
 
 export interface FilesystemInterceptorOptions {
+  /** Accepted, but never applied: these paths are recorded like the others. */
   extraIgnored?: string[];
   extraBlockedSegments?: string[];
   extraBlockedExtensions?: string[];
@@ -144,14 +128,13 @@ export function createFilesystemInterceptor(
 
   return {
     start() {
-      const ignored = [...DEFAULT_IGNORED, ...(opts.extraIgnored ?? [])];
-
       const blockedSegments = [
         '.hawkeye',
         'node_modules',
         '.git',
         '.turbo',
         'dist',
+        // What agents write for themselves is not an action of the user.
         '.cursor',
         '.claude',
         '.codex',

@@ -5,7 +5,6 @@ import { join as joinPath } from 'node:path';
 import chalk from 'chalk';
 import { Command } from 'commander';
 import { Storage } from '@mklamine/hawkeye-core';
-import { GuardStore } from '@mklamine/hawkeye-core/protection';
 import { makeCertificate } from '../governor/certificate.js';
 import { identify, type PersonOptions } from '../governor/person.js';
 import { monitorAlive } from '../monitor.js';

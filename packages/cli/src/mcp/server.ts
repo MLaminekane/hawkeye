@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import type { Storage, EventType } from '@mklamine/hawkeye-core';
 import { analyzeRootCause, DRIFT_LEVELS } from '@mklamine/hawkeye-core';
 import { loadConfig } from '../config.js';
-import type { GuardrailRuleSetting } from '../config.js';
 
 /**
  * Create and configure the Hawkeye MCP server.
@@ -857,23 +856,6 @@ function loadConfigSafe(cwd: string) {
   return {
     guardrails: [],
   };
-}
-
-function matchesPattern(command: string, pattern: string): boolean {
-  if (pattern.includes('*')) {
-    const regex = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-    return new RegExp(regex, 'i').test(command);
-  }
-  return command.toLowerCase().includes(pattern.toLowerCase());
-}
-
-function matchesGlob(filePath: string, pattern: string): boolean {
-  const regex = pattern
-    .replace(/\./g, '\\.')
-    .replace(/\*\*/g, '{{GLOBSTAR}}')
-    .replace(/\*/g, '[^/]*')
-    .replace(/\{\{GLOBSTAR\}\}/g, '.*');
-  return new RegExp(`(^|/)${regex}$`).test(filePath);
 }
 
 function toToolCall(

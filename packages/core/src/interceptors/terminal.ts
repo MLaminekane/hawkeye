@@ -44,7 +44,6 @@ export function createTerminalInterceptor(
   const maxBytes = options?.maxStdoutBytes ?? 10240;
   return {
     spawn(command: string, args: string[], spawnOptions?: SpawnOptions): ChildProcess {
-      const startTime = Date.now();
       const cwd = (spawnOptions?.cwd as string) ?? process.cwd();
       const requestedStdio = spawnOptions?.stdio;
       const stdio: StdioOptions = Array.isArray(requestedStdio)

@@ -570,7 +570,7 @@ async function cmdWatch(dbPath: string, args: string): Promise<void> {
   if (!db) return;
 
   // Find recording or paused sessions
-  let candidates: SessionRow[] = [];
+  const candidates: SessionRow[] = [];
   const recResult = db.listSessions({ status: 'recording' });
   if (recResult.ok) candidates.push(...recResult.value);
   if (candidates.length === 0) {
@@ -1100,7 +1100,6 @@ async function cmdNew(cwd: string): Promise<void> {
 
   // Check if agent command exists
   const { execSync } = await import('node:child_process');
-  const { existsSync: exs } = await import('node:fs');
   const shellEnv = getShellEnv();
   let cmdExists = false;
   try {
@@ -1867,7 +1866,7 @@ async function cmdPolicy(cwd: string, args: string): Promise<void> {
     const config = loadConfig(cwd);
     let policy;
     if (config.guardrails && config.guardrails.length > 0) {
-      policy = configToPolicy(config as any);
+      policy = configToPolicy(config);
       policy.name = 'project';
       policy.description = 'Converted from config.json guardrails';
       console.log(o('  ✓ Converted existing guardrails to policies.yml'));
@@ -1911,7 +1910,7 @@ async function cmdPolicy(cwd: string, args: string): Promise<void> {
 
   if (sub === 'export') {
     const config = loadConfig(cwd);
-    const policy = configToPolicy(config as any);
+    const policy = configToPolicy(config);
     console.log(policyToYaml(policy));
     return;
   }
@@ -2508,7 +2507,6 @@ async function cmdExport(dbPath: string, args: string): Promise<void> {
 async function cmdSettings(cwd: string): Promise<void> {
   const config = loadConfig(cwd);
 
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     console.log('');
     console.log(chalk.bold.white('  Settings'));
@@ -2562,7 +2560,6 @@ function maskKey(key: string | undefined): string {
 // ─── DriftDetect settings ────────────────────────────────────
 
 async function settingsDrift(config: HawkeyeConfig, cwd: string): Promise<void> {
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     const d = config.drift;
     console.log('');
@@ -2686,7 +2683,6 @@ async function settingsDrift(config: HawkeyeConfig, cwd: string): Promise<void> 
 }
 
 async function settingsLocal(config: HawkeyeConfig, cwd: string): Promise<void> {
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     const provider = getActiveLocalProvider(config);
     const modelLabel =
@@ -2791,7 +2787,6 @@ function ruleDetail(r: GuardrailRuleSetting): string {
 }
 
 async function settingsGuardrails(config: HawkeyeConfig, cwd: string): Promise<void> {
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     console.log('');
     console.log(chalk.bold.white('  Guardrails'));
@@ -2953,7 +2948,6 @@ async function settingsApiKeys(config: HawkeyeConfig, cwd: string): Promise<void
   if (!config.apiKeys) config.apiKeys = {};
   const keys = config.apiKeys;
 
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     console.log('');
     console.log(chalk.bold.white('  API Keys'));
@@ -3259,7 +3253,6 @@ export async function startInteractive(): Promise<void> {
     });
     console.log(chalk.dim('    / for commands'));
     console.log('');
-    // eslint-disable-next-line no-constant-condition
     while (true) {
       const raw = await nextLine(`${o('›')} `);
       if (!raw) continue;
@@ -3275,7 +3268,6 @@ export async function startInteractive(): Promise<void> {
 
   // TTY interactive loop with raw mode picker
   console.log('');
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     const input = await rawPrompt();
     if (!input) continue;

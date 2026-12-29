@@ -72,7 +72,6 @@ export const exportCommand = new Command('export')
       const html = generateHtmlReport(
         session as unknown as Record<string, unknown>,
         events as unknown as Array<Record<string, unknown>>,
-        drifts as unknown as Array<Record<string, unknown>>,
       );
       writeFileSync(outputPath, html);
     }
@@ -163,7 +162,7 @@ export async function generatePdfReport(
         elapsed: formatElapsed(new Date(event.timestamp).getTime() - startTime),
         label,
         color,
-        summary: getPdfEventSummary(event.type, data, event as unknown as Record<string, unknown>),
+        summary: getPdfEventSummary(event.type, data),
         cost: event.cost_usd || 0,
         drift: event.drift_score == null ? null : Math.round(event.drift_score),
       } satisfies PdfEventRecord;
@@ -860,11 +859,7 @@ function safeParseJson(raw: string): Record<string, unknown> {
   }
 }
 
-function getPdfEventSummary(
-  type: string,
-  data: Record<string, unknown>,
-  event: Record<string, unknown>,
-): string {
+function getPdfEventSummary(type: string, data: Record<string, unknown>): string {
   switch (type) {
     case 'command':
       return truncateMiddle(
@@ -906,7 +901,7 @@ function getPdfEventSummary(
         120,
       );
     default:
-      return truncateMiddle(getEventSummary(type, data, event), 120);
+      return truncateMiddle(getEventSummary(type, data), 120);
   }
 }
 
@@ -948,17 +943,16 @@ function formatNumber(n: number): string {
 function generateHtmlReport(
   session: Record<string, unknown>,
   events: Array<Record<string, unknown>>,
-  drifts: Array<Record<string, unknown>>,
 ): string {
   const startTime = new Date(session.started_at as string).getTime();
 
   const eventRows = events
-    .map((e, i) => {
+    .map((e) => {
       const data = JSON.parse(e.data as string);
       const elapsed = formatElapsed(new Date(e.timestamp as string).getTime() - startTime);
       const type = e.type as string;
       const { label, color } = getTypeStyle(type);
-      const summary = getEventSummary(type, data, e);
+      const summary = getEventSummary(type, data);
       const cost = (e.cost_usd as number) > 0 ? `$${(e.cost_usd as number).toFixed(4)}` : '';
       const drift = e.drift_score != null ? `${e.drift_score}/100` : '';
 
@@ -1054,11 +1048,7 @@ function getTypeStyle(type: string): { label: string; color: string } {
   return map[type] || { label: type.toUpperCase(), color: '#5A5A6E' };
 }
 
-function getEventSummary(
-  type: string,
-  data: Record<string, unknown>,
-  event: Record<string, unknown>,
-): string {
+function getEventSummary(type: string, data: Record<string, unknown>): string {
   switch (type) {
     case 'command':
       return `${data.command || ''} ${((data.args as string[]) || []).join(' ')}`.trim();

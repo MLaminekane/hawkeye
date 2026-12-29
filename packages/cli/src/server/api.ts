@@ -370,9 +370,9 @@ export interface PostContext {
 }
 
 /** Changes. The caller checked the role, the origin and the size of the body. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function handlePostApi(
   url: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   payload: any,
   storage: Storage,
   res: ServerResponse,
