@@ -140,9 +140,6 @@ export const ruleText = ({ type, config }: Rule): string =>
 /** Shown before saving, next to the button. The server checks again. */
 export function problems(data: SettingsData): string[] {
   const found: string[] = [];
-  const { warningThreshold, criticalThreshold } = data.drift;
-  if (!(warningThreshold > criticalThreshold))
-    found.push('The warning score must be higher than the critical score.');
   for (const hook of data.webhooks ?? [])
     if (!/^https?:\/\/\S+$/.test(hook.url)) found.push('An alert needs an https address.');
   for (const rule of data.guardrails)

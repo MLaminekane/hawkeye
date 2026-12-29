@@ -140,10 +140,6 @@ export const recordCommand = new Command('record')
               checkEvery: config.drift.checkEvery,
               provider: driftProvider,
               model: driftModel,
-              thresholds: {
-                warning: config.drift.warningThreshold,
-                critical: config.drift.criticalThreshold,
-              },
               contextWindow: config.drift.contextWindow,
               autoPause: false,
               ollamaUrl: config.drift.ollamaUrl,
@@ -154,7 +150,6 @@ export const recordCommand = new Command('record')
               checkEvery: 5,
               provider: 'ollama' as const,
               model: '',
-              thresholds: { warning: 60, critical: 30 },
               contextWindow: 10,
               autoPause: false,
             },

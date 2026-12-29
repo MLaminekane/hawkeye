@@ -9,8 +9,6 @@ export interface DriftSettings {
   checkEvery: number;
   provider: string;
   model: string;
-  warningThreshold: number;
-  criticalThreshold: number;
   contextWindow: number;
   /** Stop a session whose drift score becomes critical. */
   stopOnCritical?: boolean;
@@ -98,8 +96,6 @@ export function getDefaultConfig(): HawkeyeConfig {
       checkEvery: 5,
       provider: 'ollama',
       model: 'llama3.2',
-      warningThreshold: 60,
-      criticalThreshold: 30,
       contextWindow: 10,
       stopOnCritical: false,
       ollamaUrl: 'http://localhost:11434',

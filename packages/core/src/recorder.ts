@@ -100,7 +100,6 @@ const DEFAULT_DRIFT_CONFIG: DriftConfig = {
   checkEvery: 5,
   provider: 'ollama',
   model: 'llama3.2',
-  thresholds: { warning: 60, critical: 30 },
   contextWindow: 10,
   autoPause: false,
   ollamaUrl: 'http://localhost:11434',

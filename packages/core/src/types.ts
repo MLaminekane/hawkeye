@@ -175,10 +175,6 @@ export interface DriftConfig {
   checkEvery: number;
   provider: 'ollama' | 'anthropic' | 'openai' | 'lmstudio' | 'deepseek' | 'mistral' | 'google';
   model: string;
-  thresholds: {
-    warning: number;
-    critical: number;
-  };
   contextWindow: number;
   autoPause: boolean;
   ollamaUrl?: string;

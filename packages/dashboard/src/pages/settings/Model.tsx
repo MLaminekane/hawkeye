@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DRIFT_CHECK, DRIFT_LEVELS } from '@mklamine/hawkeye-core/drift-levels';
 import { DEFAULT_DRIFT_MODELS } from '@mklamine/hawkeye-core/models';
 import { api, type SettingsData } from '../../api';
 import { Button, Code, Command, INPUT, Labelled, Panel, Tag } from '../../components/ui';
@@ -55,18 +56,6 @@ export function Drift({
       .catch(() => {});
   }, []);
   const set = (patch: Partial<DriftSettings>) => onChange({ ...drift, ...patch });
-  const number = (key: 'warningThreshold' | 'criticalThreshold' | 'checkEvery', label: string) => (
-    <Labelled label={label}>
-      <input
-        type="number"
-        min={key === 'checkEvery' ? 1 : 0}
-        max={100}
-        className={INPUT}
-        value={drift[key]}
-        onChange={(e) => set({ [key]: Number(e.target.value) })}
-      />
-    </Labelled>
-  );
   return (
     <Panel
       title="Drift, and the model that explains"
@@ -78,9 +67,15 @@ export function Drift({
     >
       <div className="space-y-3 px-5 py-3">
         <p className="text-sm text-hawk-text2">
-          A score from 0 to 100: how close the actions stay to the objective. With the hooks it
-          comes from local rules. The model below is used by <Code>hawkeye record</Code>,{' '}
-          <Code>analyze</Code> and <Code>report --llm</Code>.
+          A score from 0 to 100: how close the actions stay to the objective. Under{' '}
+          {DRIFT_LEVELS.warning} a session needs attention, under {DRIFT_LEVELS.critical} it is
+          critical. These levels are the same everywhere and cannot be changed.
+        </p>
+        <p className="text-sm text-hawk-text2">
+          With the hooks, local rules score the latest {DRIFT_CHECK.events} events every{' '}
+          {DRIFT_CHECK.every} actions, without a model and also when this is turned off. The choices
+          below are for <Code>hawkeye record</Code>, <Code>analyze</Code> and{' '}
+          <Code>report --llm</Code>.
         </p>
         {drift.enabled && (
           <>
@@ -90,9 +85,16 @@ export function Drift({
               found={local?.[drift.provider]}
             />
             <div className="grid gap-3 sm:grid-cols-3">
-              {number('warningThreshold', 'Warning below')}
-              {number('criticalThreshold', 'Critical below')}
-              {number('checkEvery', 'Actions between two checks')}
+              <Labelled label="Actions between two checks">
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  className={INPUT}
+                  value={drift.checkEvery}
+                  onChange={(e) => set({ checkEvery: Number(e.target.value) })}
+                />
+              </Labelled>
               <Labelled label="Provider">
                 <select
                   className={INPUT}
@@ -144,17 +146,17 @@ export function Drift({
                 </Labelled>
               )}
             </div>
-            <label className="flex items-center gap-2 text-sm text-hawk-text">
-              <input
-                type="checkbox"
-                className="accent-[var(--hawk-orange)]"
-                checked={drift.stopOnCritical ?? false}
-                onChange={(e) => set({ stopOnCritical: e.target.checked })}
-              />
-              Stop the session when the score becomes critical
-            </label>
           </>
         )}
+        <label className="flex items-center gap-2 text-sm text-hawk-text">
+          <input
+            type="checkbox"
+            className="accent-[var(--hawk-orange)]"
+            checked={drift.stopOnCritical ?? false}
+            onChange={(e) => set({ stopOnCritical: e.target.checked })}
+          />
+          With the hooks, stop the session when a check is critical
+        </label>
       </div>
     </Panel>
   );

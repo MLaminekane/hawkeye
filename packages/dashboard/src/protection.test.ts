@@ -123,8 +123,6 @@ describe('settings', () => {
       checkEvery: 5,
       provider: 'ollama',
       model: 'm',
-      warningThreshold: 60,
-      criticalThreshold: 30,
       contextWindow: 10,
     },
     guardrails: [],
@@ -156,11 +154,10 @@ describe('settings', () => {
   it('explains what cannot be saved', () => {
     expect(problems(settings())).toEqual([]);
     const wrong = settings({
-      drift: { ...settings().drift, criticalThreshold: 70 },
       guardrails: [rule('command_block', { patterns: [] }), rule('cost_limit', {})],
       webhooks: [{ enabled: true, url: 'hooks.example', events: [] }],
     });
-    expect(problems(wrong)).toHaveLength(4);
+    expect(problems(wrong)).toHaveLength(3);
     const off = { ...rule('command_block', {}), enabled: false };
     expect(problems(settings({ guardrails: [off] }))).toEqual([]);
   });

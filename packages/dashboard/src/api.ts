@@ -644,8 +644,6 @@ export interface SettingsData {
     checkEvery: number;
     provider: string;
     model: string;
-    warningThreshold: number;
-    criticalThreshold: number;
     contextWindow: number;
     stopOnCritical?: boolean;
     ollamaUrl?: string;

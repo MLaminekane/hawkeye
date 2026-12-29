@@ -12,6 +12,7 @@ import {
   type EventRow,
   DEFAULT_CLAUDE_MODEL,
   DEFAULT_DRIFT_MODELS,
+  DRIFT_LEVELS,
 } from '@mklamine/hawkeye-core';
 import {
   loadConfig,
@@ -2580,23 +2581,26 @@ async function settingsDrift(config: HawkeyeConfig, cwd: string): Promise<void> 
     console.log(`  ${o.bold('3)')} Model           ${chalk.white(d.model)}`);
     console.log(`  ${o.bold('4)')} Check every     ${chalk.white(String(d.checkEvery))} actions`);
     console.log(`  ${o.bold('5)')} Context window  ${chalk.white(String(d.contextWindow))} events`);
-    console.log(`  ${o.bold('6)')} Warning at      ${chalk.yellow(`≤ ${d.warningThreshold}`)}`);
-    console.log(`  ${o.bold('7)')} Critical at     ${chalk.red(`≤ ${d.criticalThreshold}`)}`);
     console.log(
-      `  ${o.bold('8)')} Stop on drift   ${d.stopOnCritical ? chalk.green('ON') : chalk.red('OFF')}`,
+      `  ${o.bold('6)')} Stop on drift   ${d.stopOnCritical ? chalk.green('ON') : chalk.red('OFF')}`,
+    );
+    console.log(
+      chalk.dim(
+        `     Under ${DRIFT_LEVELS.warning} a session needs attention, under ${DRIFT_LEVELS.critical} it is critical.`,
+      ),
     );
     if (d.provider === 'ollama') {
       console.log(
-        `  ${o.bold('9)')} Ollama URL      ${chalk.white(d.ollamaUrl || 'http://localhost:11434')}`,
+        `  ${o.bold('7)')} Ollama URL      ${chalk.white(d.ollamaUrl || 'http://localhost:11434')}`,
       );
-      console.log(`  ${o.bold('10)')} ${chalk.dim('Back')}`);
+      console.log(`  ${o.bold('8)')} ${chalk.dim('Back')}`);
     } else if (d.provider === 'lmstudio') {
       console.log(
-        `  ${o.bold('9)')} LM Studio URL   ${chalk.white(d.lmstudioUrl || 'http://localhost:1234/v1')}`,
+        `  ${o.bold('7)')} LM Studio URL   ${chalk.white(d.lmstudioUrl || 'http://localhost:1234/v1')}`,
       );
-      console.log(`  ${o.bold('10)')} ${chalk.dim('Back')}`);
+      console.log(`  ${o.bold('8)')} ${chalk.dim('Back')}`);
     } else {
-      console.log(`  ${o.bold('9)')} ${chalk.dim('Back')}`);
+      console.log(`  ${o.bold('7)')} ${chalk.dim('Back')}`);
     }
     console.log('');
 
@@ -2661,35 +2665,19 @@ async function settingsDrift(config: HawkeyeConfig, cwd: string): Promise<void> 
         console.log(chalk.green(`  ✓ Context window: ${n}`));
       }
     } else if (pick === '6') {
-      const v = await ask(`  ${chalk.dim('Warning threshold (0-100):')} `);
-      const n = parseInt(v, 10);
-      if (n >= 0 && n <= 100) {
-        d.warningThreshold = n;
-        saveConfig(cwd, config);
-        console.log(chalk.green(`  ✓ Warning at ≤ ${n}`));
-      }
-    } else if (pick === '7') {
-      const v = await ask(`  ${chalk.dim('Critical threshold (0-100):')} `);
-      const n = parseInt(v, 10);
-      if (n >= 0 && n <= 100) {
-        d.criticalThreshold = n;
-        saveConfig(cwd, config);
-        console.log(chalk.green(`  ✓ Critical at ≤ ${n}`));
-      }
-    } else if (pick === '8') {
       d.stopOnCritical = !d.stopOnCritical;
       saveConfig(cwd, config);
       console.log(
         chalk.green(`  ✓ Stop on critical drift ${d.stopOnCritical ? 'enabled' : 'disabled'}`),
       );
-    } else if (pick === '9' && d.provider === 'ollama') {
+    } else if (pick === '7' && d.provider === 'ollama') {
       const v = await ask(`  ${chalk.dim('Ollama URL:')} `);
       if (v) {
         d.ollamaUrl = v;
         saveConfig(cwd, config);
         console.log(chalk.green(`  ✓ Ollama URL: ${d.ollamaUrl}`));
       }
-    } else if (pick === '9' && d.provider === 'lmstudio') {
+    } else if (pick === '7' && d.provider === 'lmstudio') {
       const v = await ask(`  ${chalk.dim('LM Studio URL:')} `);
       if (v) {
         d.lmstudioUrl = normalizeLmStudioUrl(v);
