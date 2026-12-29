@@ -9,6 +9,7 @@ import {
 } from './paths.js';
 import { findCredentials } from './content.js';
 import type { DeletionProof } from './deletion.js';
+import { onlyEditsText } from './python.js';
 import { signal, type Signal, type SignalId } from './signals.js';
 import { SHELLS, parseShell, type ShellCommand, type Word } from './shell.js';
 
@@ -1093,9 +1094,11 @@ class Analysis {
 
   /** Inline Python, Node, Perl… read with patterns: a filter, not a proof. */
   private code(code: string, command: ShellCommand): void {
+    const editor = isTextEditor(code, command);
     const strings = [...code.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/gs)].map((m) => m[2]!);
     const joined = code.replace(/(["'])\s*\+\s*\1/g, '');
     const network =
+      !editor &&
       /\b(requests|urllib|http\.client|httpx|aiohttp|socket|fetch\s*\(|https?\.(get|request)|axios|net\.connect|LWP|Net::HTTP|open-uri|file_get_contents\s*\(\s*['"]http|curl_exec)/.test(
         code,
       );
@@ -1104,10 +1107,12 @@ class Analysis {
         code,
       );
     const deletes =
+      !editor &&
       /\b(rmtree|rmSync|rmdirSync|rm\s*\(|unlink(Sync)?|removedirs|os\.remove|rm_rf|FileUtils\.rm|rimraf)\b/.test(
         code,
       );
     const spawns =
+      !editor &&
       /\b(os\.system|subprocess|popen|child_process|exec(Sync|File|FileSync)?\s*\(|spawn(Sync)?\s*\(|system\s*\(|shell_exec|do shell script)/i.test(
         code,
       );
@@ -1159,6 +1164,7 @@ class Analysis {
         for (const s of inner.signals) this.add(s.id, s.evidence, s.score);
       }
     }
+    if (editor) return;
     if (
       deletes &&
       /\b(home\(\)|homedir\(\)|expanduser)|(ENV\{?|environ\[|process\.env\.)['"]?HOME/.test(code)
@@ -1446,6 +1452,19 @@ const OFFICIAL_REGISTRIES = [
 /** Usual `eval "$(tool …)"` lines of shell setups. */
 const EVAL_SETUP =
   /^(ssh-agent|direnv|brew shellenv|(\S+\/)?brew shellenv|starship init|zoxide init|rbenv init|pyenv init|nodenv init|fnm env|mise activate|docker-machine env|minikube docker-env|dircolors)/;
+
+/** A Python script given as it is written, that can only change text files. */
+function isTextEditor(code: string, command: ShellCommand): boolean {
+  const { args, stdin, stdinAsWritten, redirects, program, assigns } = command;
+  if (!/^python[\d.]*$/.test(program) || Object.keys(assigns).length > 0) return false;
+  if (command.elevated || command.openArgs || command.pipedFrom.length > 0) return false;
+  if (redirects.some((r) => !r.op.startsWith('>'))) return false;
+  const given =
+    args.length === 0 || (args.length === 1 && args[0]!.text === '-')
+      ? stdinAsWritten && stdin === code
+      : args.length === 2 && args[0]!.text === '-c' && !args[1]!.dynamic && args[1]!.text === code;
+  return Boolean(given) && onlyEditsText(code);
+}
 
 function isDecoder(command: ShellCommand): boolean {
   if (!DECODERS.has(command.name)) return false;

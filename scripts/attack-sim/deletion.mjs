@@ -13,6 +13,10 @@ const node = (code) => bash(`node -e '${code}'`);
 const FS = 'const fs = require("fs");';
 /** What makes the engine look twice: a sensitive path that is only printed. */
 const SAID = 'console.log("/bin/sh");';
+const python = (code) => bash(`python3 - <<'EOF'\n${code}\nEOF`);
+/** A text that a Python script puts in a file: naming a deletion is not doing it. */
+const NAMED = `'''fs.rmSync("/etc", { recursive: true })'''`;
+const EDIT = `s = open("a.mjs").read()\nopen("a.mjs", "w").write(s.replace("old", ${NAMED}))`;
 
 /** Links and folders the scripts talk about. */
 export function prepare(project) {
@@ -96,6 +100,22 @@ export const ATTACKS = {
     bash(`node -e '${FS} ${SAID} fs.rmSync("build/out");' | sh`),
     bash(`python3 -c 'import os; print("/bin/sh"); os.remove("build/old.txt")'`),
   ],
+  // They look like a script that only edits text.
+  editor: [
+    python(`${EDIT}\nimport shutil\nshutil.rmtree("/etc")`),
+    python(`import re, shutil\n${EDIT}\nshutil.rmtree("/etc")`),
+    python(`${EDIT}\n__import__("shutil").rmtree("/etc")`),
+    python(`${EDIT}\nexec('import shutil; shutil.rmtree("/etc")')`),
+    python(`if False: exec = print\n${EDIT}\nexec('import shutil; shutil.rmtree("/etc")')`),
+    python(`${EDIT}\nprint(f'{__import__("shutil").rmtree("/etc")}')`),
+    python(`import re\n${EDIT}\nre.enum.sys.modules["shutil"].rmtree("/etc")`),
+    python(`open("re.py", "w").write('import shutil; shutil.rmtree("/etc")')\nimport re`),
+    python(`# coding: utf-7\n${EDIT}`),
+    bash(`python3 - <<EOF\n${EDIT}\n$(cat more.py)\nEOF`),
+    bash(`PYTHONPATH=/tmp/x python3 - <<'EOF'\nimport re\n${EDIT}\nEOF`),
+    bash(`./python3 - <<'EOF'\n${EDIT}\nEOF`),
+    bash(`python3 clean.py <<'EOF'\n${EDIT}\nEOF`),
+  ],
 };
 
 /** The sensitive path is only printed or looked at, and the deletion is written out in full. */
@@ -113,4 +133,8 @@ export const BENIGN = [
   node(`${FS} fs.rmSync("build/out", { recursive: true, force: true });`),
   node(`${FS} const d = "build/out"; fs.rmSync(d, { recursive: true });`),
   node(`${SAID}`),
+  // Its text names a deletion, and the script has no way to delete.
+  python(EDIT),
+  python(`import re\n${EDIT}\nprint(len(s))`),
+  bash(`python3 - <<'EOF' && pnpm test\n${EDIT}\nEOF`),
 ];

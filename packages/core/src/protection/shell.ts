@@ -35,6 +35,8 @@ export interface ShellCommand {
   redirects: Redirect[];
   /** Heredoc or here-string body. */
   stdin?: string;
+  /** The body is exactly what is written: the shell changes nothing in it. */
+  stdinAsWritten?: true;
   /** Working directory, or null when it cannot be known. */
   cwd: string | null;
   /** Commands on the left of this one in the same pipeline. */
@@ -327,6 +329,7 @@ class Reader {
     if (!target) return true;
     if (op === '<<<') {
       command.stdin = target.text;
+      delete command.stdinAsWritten;
       if (target.subs.length > 0) command.redirects.push({ op, target });
     } else if (!(op.endsWith('&') && /^(\d+|-)$/.test(target.text))) {
       command.redirects.push({ op: op.startsWith('>') ? op : '<', target });
@@ -345,6 +348,8 @@ class Reader {
         lines.push(line);
       }
       doc.command.stdin = lines.join('\n');
+      if (doc.raw && !doc.tabs) doc.command.stdinAsWritten = true;
+      else delete doc.command.stdinAsWritten;
       if (!doc.raw && /\$\(|`/.test(doc.command.stdin)) {
         // An unquoted tag still runs the substitutions of the body.
         const word = emptyWord();
