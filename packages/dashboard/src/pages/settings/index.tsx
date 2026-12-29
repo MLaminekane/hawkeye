@@ -6,14 +6,14 @@ import { useLoad, useProtection } from '../../state';
 import { Health } from './Health';
 import { McpTools } from './Mcp';
 import { Drift, Keys } from './Model';
-import { Alerts, AlertState } from './Notifications';
+import { AlertState } from './Notifications';
 import { PolicyFile, Rules } from './RuleList';
 import { clean, newRule, problems } from './rules';
 import { PARTS, readPart, type Part } from './status';
 import { ApprovalSettings, Data, Team } from './System';
 
 /** Parts whose content is written in the settings file of the project. */
-const SAVED: Part[] = ['protection', 'notifications', 'model'];
+const SAVED: Part[] = ['protection', 'model'];
 
 export function SettingsPage() {
   const { can, reload } = useProtection();
@@ -109,9 +109,6 @@ export function SettingsPage() {
                 suggested={system.data?.suggestedRules}
                 onChange={(guardrails) => update({ guardrails })}
               />
-            )}
-            {part === 'notifications' && (
-              <Alerts hooks={draft.webhooks ?? []} onChange={(webhooks) => update({ webhooks })} />
             )}
             {part === 'model' && (
               <>

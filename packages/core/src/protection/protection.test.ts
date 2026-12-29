@@ -373,7 +373,7 @@ describe('GuardStore', () => {
     const store = new GuardStore(home);
     const token = `ghp_${'b'.repeat(36)}`;
     store.append({ kind: 'decision', actor: 'a', action: `curl -H "Bearer ${token}"` });
-    store.enqueue('webhook', { action: token });
+    store.enqueue('mail', { action: token });
     store.close();
     expect(readFileSync(join(home, 'guard.db')).includes(token)).toBe(false);
   });
@@ -421,7 +421,7 @@ describe('GuardStore', () => {
 
   it('retries alerts and hands each one to a single sender', () => {
     const store = new GuardStore(home);
-    store.enqueue('webhook', { a: 1 });
+    store.enqueue('mail', { a: 1 });
     const [item] = store.claimOutbox();
     expect(store.claimOutbox()).toEqual([]);
     store.failed(item!, 'refused');

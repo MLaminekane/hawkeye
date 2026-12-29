@@ -126,7 +126,6 @@ describe('settings', () => {
       contextWindow: 10,
     },
     guardrails: [],
-    webhooks: [],
     ...change,
   });
   const rule = (type: string, config: Record<string, unknown>) => ({
@@ -134,30 +133,21 @@ describe('settings', () => {
     config,
   });
 
-  it('drops what older versions wrote and renames their events', () => {
+  it('drops the rules that older versions wrote', () => {
     const cleaned = clean(
       settings({
         guardrails: [rule('pii_filter', {}), rule('command_block', { patterns: ['x'] })],
-        webhooks: [
-          {
-            enabled: true,
-            url: 'https://a.example',
-            events: ['guardrail_block', 'impact_block', 'task_complete'],
-          },
-        ],
       }),
     );
     expect(cleaned.guardrails.map((r) => r.type)).toEqual(['command_block']);
-    expect(cleaned.webhooks![0]!.events).toEqual(['blocked']);
   });
 
   it('explains what cannot be saved', () => {
     expect(problems(settings())).toEqual([]);
     const wrong = settings({
       guardrails: [rule('command_block', { patterns: [] }), rule('cost_limit', {})],
-      webhooks: [{ enabled: true, url: 'hooks.example', events: [] }],
     });
-    expect(problems(wrong)).toHaveLength(3);
+    expect(problems(wrong)).toHaveLength(2);
     const off = { ...rule('command_block', {}), enabled: false };
     expect(problems(settings({ guardrails: [off] }))).toEqual([]);
   });

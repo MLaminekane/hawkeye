@@ -581,11 +581,11 @@ describe('sessions', () => {
 describe('settings', () => {
   it('shows an address that was never tried as such', () => {
     const system = {
-      alerts: [{ type: 'slack', to: 'hooks.example', events: ['blocked'], tested: null }],
+      alerts: [{ type: 'email', to: 'me@mail.example', events: ['blocked'], tested: null }],
       outbox: { waiting: 0, failing: 0 },
     } as unknown as SystemData;
     const text = draw(<AlertState system={system} onDone={nothing} />);
-    expect(text).toMatch(/Send a test.* Never tested .*slack, hooks\.example/);
+    expect(text).toMatch(/Send a test.* Never tested .*email, me@mail\.example/);
     expect(text).not.toMatch(/ready/i);
   });
   it('offers to start a local model, without an alarm', () => {

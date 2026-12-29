@@ -6,7 +6,6 @@
  *   hawkeye report --since 2026-03-19T00:00  # Sessions since a specific time
  *   hawkeye report --json                    # Output as JSON
  *   hawkeye report --llm                     # Include LLM post-mortem per session
- *   hawkeye report --webhook                 # Fire the report webhook
  */
 
 import { Command } from 'commander';
@@ -25,9 +24,6 @@ import type {
   EventRow,
 } from '@mklamine/hawkeye-core';
 import { loadConfig } from '../config.js';
-import { GuardStore } from '@mklamine/hawkeye-core/protection';
-import { sendAlert } from '../alerts.js';
-import { loadGuardConfig } from '../guard.js';
 import { NOT_MEASURED } from '../usage-text.js';
 
 const o = chalk.hex('#ff5f1f');
@@ -397,7 +393,6 @@ export const reportCommand = new Command('report')
   .option('--since <iso>', 'Report on sessions since this ISO timestamp')
   .option('--json', 'Output as JSON')
   .option('--llm', 'Include LLM-powered post-mortem per session')
-  .option('--webhook', 'Fire the report webhook with the report')
   .action(async (options) => {
     const cwd = process.cwd();
 
@@ -408,43 +403,5 @@ export const reportCommand = new Command('report')
       console.log(JSON.stringify(report, null, 2));
     } else {
       renderTerminalReport(report);
-    }
-
-    if (options.webhook) {
-      const store = new GuardStore();
-      const { alerts, untrusted } = await loadGuardConfig(cwd, store);
-      store.close();
-      const targets = alerts.filter((target) => target.type !== 'siem');
-      if (targets.length === 0)
-        console.log(
-          chalk.dim(
-            untrusted.length > 0
-              ? '  Not sent: accept the addresses first with `hawkeye policy trust`.'
-              : '  Not sent: no alert is configured.',
-          ),
-        );
-      for (const target of targets) {
-        try {
-          await sendAlert(target, {
-            event: 'report',
-            time: new Date().toISOString(),
-            project: cwd,
-            reason: `${report.totalSessions} sessions, $${report.totalCostUsd.toFixed(2)}, ${report.totalDurationMinutes} min`,
-            sessions: report.sessions.map((s) => ({
-              sessionId: s.sessionId,
-              objective: s.objective,
-              status: s.status,
-              costUsd: s.stats.totalCostUsd,
-              driftScore: s.driftSummary.finalScore,
-              errors: s.stats.errors,
-              outcome: s.postMortem?.outcome ?? null,
-            })),
-          });
-          console.log(chalk.dim(`  Sent (${target.type}).`));
-        } catch (error) {
-          process.exitCode = 1;
-          console.error(chalk.red(`  Not sent (${target.type}): ${(error as Error).message}`));
-        }
-      }
     }
   });

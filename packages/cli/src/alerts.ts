@@ -1,4 +1,4 @@
-/** Sends one alert to a webhook, Slack, Discord or an SMTP server. */
+/** Sends one alert by e-mail, and gives the monitor what it needs to copy the log. */
 
 import { connect as connectTcp, type Socket } from 'node:net';
 import { hostname } from 'node:os';
@@ -73,30 +73,9 @@ export async function post(
 }
 
 export async function sendAlert(target: AlertTarget, payload: AlertPayload): Promise<void> {
+  if (target.type !== 'email') throw new Error('A log platform receives the log, not the alerts');
   const { title, lines } = summary(payload);
-  switch (target.type) {
-    case 'slack': {
-      // These three characters are markup in Slack. Escaping them also stops <!channel>.
-      const text = [`*${title}*`, ...lines]
-        .join('\n')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-      return post(target.url!, JSON.stringify({ text }));
-    }
-    case 'discord':
-      return post(
-        target.url!,
-        JSON.stringify({
-          content: [`**${title}**`, ...lines].join('\n').slice(0, 1900),
-          allowed_mentions: { parse: [] },
-        }),
-      );
-    case 'email':
-      return sendMail(target.to!, title, lines.join('\n'));
-    default:
-      return post(target.url!, JSON.stringify(payload), resolveHeaders(target.headers));
-  }
+  return sendMail(target.to!, title, lines.join('\n'));
 }
 
 // ── SMTP ──

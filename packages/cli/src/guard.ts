@@ -68,12 +68,13 @@ function real(path: string): string {
 export interface AlertTarget {
   /** Stable name used in the outbox. It never contains the address. */
   id: string;
-  type: 'webhook' | 'slack' | 'discord' | 'email' | 'siem';
+  type: 'email' | 'siem';
   events: string[];
-  url?: string;
   /** Email only. */
   to?: string;
-  /** Extra headers for a webhook or a SIEM. `$NAME` is read from the environment. */
+  /** SIEM only. */
+  url?: string;
+  /** SIEM only. `$NAME` is read from the environment. */
   headers?: Record<string, string>;
   /** SIEM only. OCSF events in a JSON array, or OTLP logs. */
   format?: 'ocsf' | 'otlp';
@@ -94,7 +95,6 @@ export interface ProjectGuardConfig extends LoadedPolicy {
 interface RawConfig {
   guardrails?: RuleSource[];
   protection?: ProtectionSettings;
-  webhooks?: { enabled?: boolean; url?: string; events?: string[]; type?: string }[];
   alerts?: {
     type?: string;
     url?: string;
@@ -126,45 +126,26 @@ function readJson<T>(file: string): T | null {
   return JSON.parse(readFileSync(file, 'utf8')) as T;
 }
 
-/** Older webhooks used these names. */
-const EVENT_NAMES: Record<string, string> = {
-  guardrail_block: 'blocked',
-  impact_block: 'blocked',
-  review_gate: 'approval_needed',
-  drift_critical: 'drift',
-};
-
 /** `origin` is `organisation`, `user`, or the path of a project. */
 export function alertTargets(config: RawConfig, origin: string): AlertTarget[] {
   const ownMachine = origin === 'organisation' || origin === 'user';
-  const raw = [
-    ...(config.webhooks ?? []).filter((w) => w.enabled !== false),
-    ...(config.alerts ?? []),
-  ];
-  return raw.flatMap((item): AlertTarget[] => {
-    const address = item.url ?? ('to' in item ? item.to : undefined);
-    if (!address) return [];
-    const guessed = /hooks\.slack\.com/.test(address)
-      ? 'slack'
-      : /discord(app)?\.com\/api\/webhooks/.test(address)
-        ? 'discord'
-        : 'webhook';
-    const type = (item.type as AlertTarget['type'] | undefined) ?? guessed;
+  return (config.alerts ?? []).flatMap((item): AlertTarget[] => {
+    const { type, format, headers } = item;
+    const address = type === 'email' ? item.to : type === 'siem' ? item.url : undefined;
     // The log platform receives every project, and headers can read environment variables.
-    if (type === 'siem' && !ownMachine) return [];
+    if (!address || (type === 'siem' && !ownMachine)) return [];
     const hash = createHash('sha256').update(address).digest('hex').slice(0, 12);
+    const common = { id: JSON.stringify([origin, type, hash]), events: item.events ?? [] };
     return [
-      {
-        id: JSON.stringify([origin, type, hash]),
-        type,
-        events: (item.events ?? []).map((e) => EVENT_NAMES[e] ?? e),
-        ...(item.url ? { url: item.url } : {}),
-        ...('to' in item && item.to ? { to: item.to } : {}),
-        ...(ownMachine && 'headers' in item && item.headers ? { headers: item.headers } : {}),
-        ...(type === 'siem'
-          ? { format: 'format' in item && item.format === 'otlp' ? 'otlp' : 'ocsf' }
-          : {}),
-      },
+      type === 'email'
+        ? { ...common, type, to: address }
+        : {
+            ...common,
+            type: 'siem',
+            url: address,
+            format: format === 'otlp' ? 'otlp' : 'ocsf',
+            ...(headers ? { headers } : {}),
+          },
     ];
   });
 }

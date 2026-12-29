@@ -51,12 +51,6 @@ export interface ApiKeysSettings {
   [key: string]: string | undefined;
 }
 
-export interface WebhookSettings {
-  enabled: boolean;
-  url: string;
-  events: string[];
-}
-
 export interface AutocorrectSettings {
   enabled: boolean;
   dryRun: boolean;
@@ -79,7 +73,6 @@ export interface HawkeyeConfig {
   apiKeys?: ApiKeysSettings;
   recording?: RecordingSettings;
   dashboard?: DashboardSettings;
-  webhooks?: WebhookSettings[];
   autocorrect?: AutocorrectSettings;
 }
 
@@ -194,7 +187,6 @@ export function getDefaultConfig(): HawkeyeConfig {
       },
     ],
     apiKeys: {},
-    webhooks: [],
   };
 }
 
@@ -233,7 +225,6 @@ export function loadConfig(cwd: string): HawkeyeConfig {
         apiKeys: { ...def.apiKeys, ...raw.apiKeys },
         recording: { ...def.recording, ...raw.recording },
         dashboard: { ...def.dashboard, ...raw.dashboard },
-        webhooks: raw.webhooks || [],
         autocorrect: raw.autocorrect
           ? {
               enabled: raw.autocorrect.enabled ?? false,
@@ -290,6 +281,8 @@ export function saveConfig(cwd: string, config: HawkeyeConfig): void {
       lmstudioUrl: normalizeLmStudioUrl(config.drift.lmstudioUrl),
     },
   };
+  // Addresses of an older version: nothing reads them, and each one is a secret.
+  delete (normalizedConfig as { webhooks?: unknown }).webhooks;
   config.drift.lmstudioUrl = normalizedConfig.drift.lmstudioUrl;
   // A crash in the middle of a write would leave half a file.
   const draft = `${p}.${process.pid}.tmp`;

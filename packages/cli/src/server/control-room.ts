@@ -630,12 +630,6 @@ export function nextStep(facts: RoomFacts): NextStep {
       why: 'It watches this machine, notices when a hook disappears and retries the alerts.',
       command: 'hawkeye monitor',
     };
-  if (facts.alerts === 0)
-    return {
-      title: 'Choose where alerts go',
-      why: 'A request nobody sees is refused when its time is over.',
-      page: '/settings?part=notifications',
-    };
   if (!facts.inventoryAccepted)
     return {
       title: 'Record the normal state of this machine',

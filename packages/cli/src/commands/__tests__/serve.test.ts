@@ -220,10 +220,11 @@ describe('settings', () => {
   const secret = 'sk-test-0123456789';
   const address = 'https://hooks.example/services/T000/very-secret';
 
-  it('never sends secrets to the browser, and keeps them when it saves', async () => {
+  it('never sends secrets to the browser, and keeps the keys when it saves', async () => {
     const saved = {
       ...getDefaultConfig(),
       apiKeys: { openai: secret },
+      // Written by an older version.
       webhooks: [{ enabled: true, url: address, events: [] }],
       protection: { failMode: 'closed' },
     };
@@ -235,9 +236,10 @@ describe('settings', () => {
     expect((await post('/api/settings', JSON.parse(text), as('admin'))).status).toBe(200);
     expect(JSON.parse(readFileSync(config(), 'utf8'))).toMatchObject({
       apiKeys: { openai: secret },
-      webhooks: [{ url: address }],
       protection: { failMode: 'closed' },
     });
+    // Nothing reads the old address any more, so it does not stay in the file.
+    expect(readFileSync(config(), 'utf8')).not.toContain('T000');
   });
 
   it('keeps the settings it does not show, and never replaces a damaged file', async () => {
@@ -257,14 +259,11 @@ describe('settings', () => {
   });
 
   it('refuses a hidden value that was edited, instead of losing it', async () => {
-    writeFileSync(
-      config(),
-      JSON.stringify({ webhooks: [{ enabled: true, url: address, events: [] }] }),
-    );
+    writeFileSync(config(), JSON.stringify({ apiKeys: { openai: secret } }));
     const settings = await (await get('/api/settings', as('admin'))).json();
-    settings.webhooks[0].url += 'x';
+    settings.apiKeys.openai += 'x';
     expect((await post('/api/settings', settings, as('admin'))).status).toBe(400);
-    expect(readFileSync(config(), 'utf8')).toContain(address);
+    expect(readFileSync(config(), 'utf8')).toContain(secret);
   });
 
   it('replaces and removes a secret when asked', () => {
@@ -280,7 +279,6 @@ describe('settings', () => {
     expect(validateSettings({})).toBeNull();
     expect(validateSettings([1])).toBe('Settings must be a JSON object');
     expect(validateSettings({ guardrails: 'x' })).toBe('guardrails must be an array');
-    expect(validateSettings({ webhooks: 'x' })).toBe('webhooks must be an array');
     expect(validateSettings({ guardrails: [{ action: 'allow' }] })).toMatch(/action/);
     expect(validateSettings({ drift: { warningThreshold: 20, criticalThreshold: 30 } })).toMatch(
       /greater/,

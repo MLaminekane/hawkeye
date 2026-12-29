@@ -253,8 +253,7 @@ Machine settings go in `~/.hawkeye/policy.json` or in the organisation file:
 ```json
 {
   "alerts": [
-    { "type": "slack", "url": "https://hooks.slack.com/services/…", "events": ["blocked"] },
-    { "type": "email", "to": "security@example.com" },
+    { "type": "email", "to": "security@example.com", "events": ["blocked"] },
     {
       "type": "siem",
       "url": "https://collector.example.com/v1/logs",
@@ -267,7 +266,7 @@ Machine settings go in `~/.hawkeye/policy.json` or in the organisation file:
 }
 ```
 
-- `type` is `webhook`, `slack`, `discord`, `email` or `siem`. A `siem` target receives the whole log, as `ocsf` or `otlp`.
+- Nothing is sent unless you write it here. `email` receives the alerts, `siem` receives the whole log, as `ocsf` or `otlp`.
 - `$NAME` in a header is read from the environment, so the secret stays out of the file.
 - E-mail needs `HAWKEYE_SMTP_URL`, for example `smtps://user:password@mail.example.com`.
 - `heartbeatUrl` is called every minute. A service that expects this call tells you when the machine goes silent.

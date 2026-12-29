@@ -68,7 +68,7 @@ Pas traité : `/api/overview`, une adresse web, lue comme un fichier.
 
 ### La suite
 
-Aucune fonction nouvelle. L'essai se fait sur ce Mac : [docs/ESSAI.md](docs/ESSAI.md) dit quoi noter et comment décider. Le service permanent, une adresse d'alerte et une politique qui bloque attendent son résultat.
+Aucune fonction nouvelle. L'essai se fait sur ce Mac : [docs/ESSAI.md](docs/ESSAI.md) dit quoi noter et comment décider. Le service permanent et une politique qui bloque attendent son résultat.
 
 ## 1. Le tableau de bord, refait
 
@@ -110,7 +110,7 @@ Livré avant : gouverneur, politique signée, gel, journal signé, pièges, inve
 
 | Vérification                                        | Résultat                                         |
 | --------------------------------------------------- | ------------------------------------------------ |
-| Tests                                               | 698 réussis, aucun désactivé                     |
+| Tests                                               | 699 réussis, aucun désactivé                     |
 | Parcours du tableau de bord dans un vrai Chrome     | 11 sur 11                                        |
 | Vrais outils : Kubernetes 1.38, `kubectl`, OpenTofu | 22 sur 22, pas refait depuis le tableau de bord  |
 | Scénarios d'intrusion                               | 17 bloqués, 4 confinés, 1 signalé, **3 manqués** |
@@ -144,8 +144,8 @@ Les trois manqués : un programme compilé qui parle seul au cluster, sauf en se
 
 À faire maintenant, car les deux étaient lisibles en clair dans l'ancienne configuration :
 
-1. **Discord** : Paramètres du serveur, Intégrations, Webhooks. Supprimer l'ancien, puis créer le nouveau.
-2. **DeepSeek** : platform.deepseek.com, page « API keys ». Supprimer l'ancienne clé, puis créer la nouvelle.
+1. **Discord** : Paramètres du serveur, Intégrations. Supprimer l'ancienne adresse. Rien ne la remplace : Hawkeye n'envoie plus rien à Discord.
+2. **DeepSeek** : platform.deepseek.com, page « API keys ». Supprimer l'ancienne clé. En recréer une seulement pour les explications écrites par un modèle, facultatives.
 
 **Prochaine décision** : passer ou non la politique de cette machine de l'observation au blocage. Regarde d'abord ce qu'elle aurait retenu cette semaine : la page « Policy » le simule.
 

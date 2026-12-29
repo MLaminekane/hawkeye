@@ -755,11 +755,6 @@ export interface SettingsData {
     action: string;
     config: Record<string, unknown>;
   }>;
-  webhooks?: Array<{
-    enabled: boolean;
-    url: string;
-    events: string[];
-  }>;
   apiKeys?: Record<string, string>;
   recording?: {
     ignorePatterns: string[];

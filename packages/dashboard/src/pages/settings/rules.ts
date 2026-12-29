@@ -74,40 +74,11 @@ export const ACTIONS = [
   { value: 'warn', label: 'Record only' },
 ];
 
-export const ALERT_EVENTS: Record<string, string> = {
-  blocked: 'An action was blocked',
-  approval_needed: 'A person is needed',
-  injection: 'An injection was found',
-  drift: 'A session drifts',
-  budget: 'A budget step was passed',
-  mcp_changed: 'An MCP tool changed',
-  settings_changed: 'Agent settings changed',
-  honeytoken: 'A honeytoken was used',
-  protection_off: 'A hook disappeared',
-  audit_broken: 'The audit log was changed',
-  machine: 'Something suspicious on this machine',
-  report: 'Report asked with --webhook',
-};
-
-/** Names used by older versions. */
-const OLD_EVENTS: Record<string, string> = {
-  guardrail_block: 'blocked',
-  impact_block: 'blocked',
-  review_gate: 'approval_needed',
-  drift_critical: 'drift',
-};
-
 /** Leaves out what older versions wrote and nothing reads any more. */
 export function clean(data: SettingsData): SettingsData {
   return {
     ...data,
     guardrails: (data.guardrails ?? []).filter((rule) => rule.type in RULE_TYPES),
-    webhooks: (data.webhooks ?? []).map((hook) => ({
-      ...hook,
-      events: [...new Set((hook.events ?? []).map((name) => OLD_EVENTS[name] ?? name))].filter(
-        (name) => name in ALERT_EVENTS,
-      ),
-    })),
   };
 }
 
@@ -141,8 +112,6 @@ export const ruleText = ({ type, config }: Rule): string =>
 /** Shown before saving, next to the button. The server checks again. */
 export function problems(data: SettingsData): string[] {
   const found: string[] = [];
-  for (const hook of data.webhooks ?? [])
-    if (!/^https?:\/\/\S+$/.test(hook.url)) found.push('An alert needs an https address.');
   for (const rule of data.guardrails)
     if (
       rule.enabled &&

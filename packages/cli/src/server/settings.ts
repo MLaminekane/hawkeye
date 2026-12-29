@@ -40,7 +40,7 @@ function validateDrift(drift: unknown): string | null {
 
 export function validateSettings(payload: unknown): string | null {
   if (!isObject(payload)) return 'Settings must be a JSON object';
-  const { drift, guardrails, webhooks, apiKeys } = payload;
+  const { drift, guardrails, apiKeys } = payload;
   if (drift !== undefined) {
     const problem = validateDrift(drift);
     if (problem) return problem;
@@ -58,16 +58,6 @@ export function validateSettings(payload: unknown): string | null {
         return `guardrails[${i}].action must be 'warn', 'ask' or 'block'`;
     }
   }
-  if (webhooks !== undefined) {
-    if (!Array.isArray(webhooks)) return 'webhooks must be an array';
-    for (const [i, webhook] of webhooks.entries()) {
-      if (!isObject(webhook)) return `webhooks[${i}] must be an object`;
-      if (webhook.url !== undefined && typeof webhook.url !== 'string')
-        return `webhooks[${i}].url must be a string`;
-      if (webhook.events !== undefined && !Array.isArray(webhook.events))
-        return `webhooks[${i}].events must be an array`;
-    }
-  }
   if (apiKeys !== undefined) {
     if (!isObject(apiKeys)) return 'apiKeys must be an object';
     for (const [key, value] of Object.entries(apiKeys))
@@ -80,15 +70,6 @@ const DOTS = '••••';
 
 const maskKey = (value: string): string => (value ? `${DOTS}${value.slice(-4)}` : '');
 
-/** The address of a webhook is itself a secret: only the host stays readable. */
-function maskUrl(value: string): string {
-  try {
-    return `${new URL(value).origin}/${DOTS}${value.slice(-4)}`;
-  } catch {
-    return maskKey(value);
-  }
-}
-
 export function maskSettings(config: HawkeyeConfig): HawkeyeConfig {
   return {
     ...config,
@@ -99,18 +80,12 @@ export function maskSettings(config: HawkeyeConfig): HawkeyeConfig {
           ),
         }
       : {}),
-    ...(config.webhooks
-      ? { webhooks: config.webhooks.map((w) => ({ ...w, url: maskUrl(w.url) })) }
-      : {}),
   };
 }
 
 /** True when someone changed a masked value instead of replacing it. */
 export function hasMasked(config: HawkeyeConfig): boolean {
-  return [
-    ...Object.values(config.apiKeys ?? {}),
-    ...(config.webhooks ?? []).map((w) => w.url),
-  ].some((value) => value?.includes(DOTS));
+  return Object.values(config.apiKeys ?? {}).some((value) => value?.includes(DOTS));
 }
 
 /** Puts back the secrets that the browser received masked and returned unchanged. */
@@ -123,10 +98,5 @@ export function unmaskSettings(next: HawkeyeConfig, current: HawkeyeConfig): Haw
     // Edited in the middle of the dots: `hasMasked` refuses it.
     if (maskKey(known[name] ?? '') === value) keys[name] = known[name]!;
   }
-  if (result.webhooks)
-    result.webhooks = result.webhooks.map((webhook) => {
-      const match = (current.webhooks ?? []).find((w) => maskUrl(w.url) === webhook.url);
-      return match ? { ...webhook, url: match.url } : webhook;
-    });
   return result;
 }
