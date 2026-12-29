@@ -1,102 +1,94 @@
 /** Turns the state of the protection into words. No React here. */
 
-import type { AuditEntry, OverviewData } from './api';
+import type { AuditEntry, Level, PostureItem } from './api';
 import type { Tone } from './components/ui';
 
-export interface Headline {
-  tone: Tone;
-  title: string;
-  /** What is wrong and what to do, most serious first. */
-  problems: { tone: Tone; text: string; command?: string }[];
+/** How a level looks. The word is always written: the colour only helps. */
+export const LEVELS: Record<Level, { tone: Tone; label: string }> = {
+  protected: { tone: 'good', label: 'Protected' },
+  observing: { tone: 'warn', label: 'Observing' },
+  frozen: { tone: 'warn', label: 'Frozen' },
+  degraded: { tone: 'bad', label: 'Degraded' },
+};
+
+export const POSTURE: Record<PostureItem['state'], { tone: Tone; label: string }> = {
+  on: { tone: 'good', label: 'On' },
+  partial: { tone: 'warn', label: 'Partly' },
+  off: { tone: 'neutral', label: 'Off' },
+  problem: { tone: 'bad', label: 'Problem' },
+};
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+const list = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+
+/** What a governed command would touch, said the same way in a request and in the journal. */
+export interface Blast {
+  effect: string;
+  environment: string;
+  place: string;
+  resources: string[];
+  /** One sentence: how much, and where. */
+  line: string;
 }
 
-const AGENTS = { claude: 'Claude Code', codex: 'Codex' } as const;
+const EFFECTS: Record<string, string> = {
+  read: 'Only reads',
+  write: 'Changes',
+  destructive: 'Destroys',
+  exposure: 'Opens access to',
+  unknown: 'Unknown effect on',
+};
 
-export function headline(data: OverviewData): Headline {
-  const problems: Headline['problems'] = [];
-  const team = data.team ?? [];
-  const guarded = [...new Set(data.hooks.filter((h) => h.guards).map((h) => h.target))];
-
-  for (const hook of data.hooks)
-    if (hook.problem)
-      problems.push({ tone: 'bad', text: `${AGENTS[hook.target]} hooks: ${hook.problem}` });
-  if (guarded.length === 0 && team.length === 0)
-    problems.push({
-      tone: 'bad',
-      text: 'No agent is checked in this project.',
-      command: 'hawkeye hooks install',
-    });
-  for (const { name, broken } of team)
-    if (broken) problems.push({ tone: 'bad', text: `The log of ${name} was changed: ${broken}.` });
-  const watching = team.filter((m) => m.mode === 'observe').map((m) => m.name);
-  if (watching.length > 0)
-    problems.push({ tone: 'warn', text: `Only observed, not blocked: ${watching.join(', ')}.` });
-  if (data.policy.problem)
-    problems.push({
-      tone: 'bad',
-      text: `Your rules cannot be read, so only the built-in protections apply. ${data.policy.problem}`,
-    });
-  if (!data.audit.ok)
-    problems.push({
-      tone: 'bad',
-      text: `The audit log was changed from outside. ${data.audit.problem ?? ''}`.trim(),
-      command: 'hawkeye audit verify',
-    });
-  if (data.policy.failMode === 'open')
-    problems.push({
-      tone: 'warn',
-      text: 'Actions go through when Hawkeye cannot answer (failMode is open).',
-    });
-  if (data.hooks.some((h) => h.guards && !h.failsClosed && h.target === 'claude'))
-    problems.push({
-      tone: 'warn',
-      text: 'Claude Code runs the tool when the hook fails.',
-      command: 'hawkeye hooks install',
-    });
-  if (data.policy.untrusted.length > 0)
-    problems.push({
-      tone: 'warn',
-      text: `Settings of this project are ignored until a person accepts them: ${data.policy.untrusted.join(', ')}.`,
-      command: 'hawkeye policy trust',
-    });
-  if (data.outbox.failing > 0)
-    problems.push({
-      tone: 'warn',
-      text: `${count(data.outbox.failing, 'alert')} could not be sent yet.`,
-      command: 'hawkeye monitor --test-alert',
-    });
-
-  if (data.frozen)
-    problems.push({
-      tone: 'warn',
-      text: `Every change is frozen by ${data.frozen.by}: ${data.frozen.reason}. Agents can still read.`,
-      command: 'hawkeye unfreeze',
-    });
-
-  if (data.stops.some((s) => s.target === '*'))
-    return { tone: 'bad', title: 'Everything is stopped', problems };
-  if (problems.some((p) => p.tone === 'bad'))
-    return {
-      tone: 'bad',
-      title:
-        guarded.length === 0 && team.length === 0 ? 'Not protected' : 'Protection needs attention',
-      problems,
-    };
+export function blast(detail: Record<string, unknown> | null | undefined): Blast | null {
+  const effect = text(detail?.effect);
+  if (!detail || !effect) return null;
+  const environment = text(detail.environment);
+  const facts = (detail.facts ?? {}) as Record<string, unknown>;
+  const resources = list(detail.resources);
+  const what =
+    resources.length === 0
+      ? effect === 'read'
+        ? ''
+        : ' something not named'
+      : resources.length === 1
+        ? ` ${resources[0]}`
+        : ` ${count(resources.length, 'resource')}`;
   return {
-    tone: problems.length > 0 ? 'warn' : 'good',
-    title:
-      team.length > 0
-        ? `Following ${count(team.length, 'machine')}`
-        : `Protected: ${guarded.map((target) => AGENTS[target]).join(' and ')}`,
-    problems,
+    effect,
+    environment,
+    place: Object.entries(facts)
+      .map(([name, value]) => `${name} ${String(value)}`)
+      .join(', '),
+    resources,
+    line: `${EFFECTS[effect] ?? effect}${what}${environment ? ` in ${environment}` : ''}`,
   };
+}
+
+/** Same limits as the engine: from 0.50 a person decides, from 0.85 it is blocked. */
+export function risk(score: number | null): { tone: Tone; label: string } {
+  if (score === null) return { tone: 'neutral', label: 'Risk not measured' };
+  const value = score.toFixed(2);
+  if (score >= 0.85) return { tone: 'bad', label: `High risk ${value}` };
+  if (score >= 0.5) return { tone: 'warn', label: `Medium risk ${value}` };
+  return { tone: 'neutral', label: score > 0 ? `Low risk ${value}` : 'No risk found' };
+}
+
+/** `1:05`, or null when the time is over. */
+export function left(until: string | null, now: number): string | null {
+  const seconds = until ? Math.ceil((Date.parse(until) - now) / 1000) : 0;
+  if (seconds <= 0) return null;
+  const minutes = Math.floor(seconds / 60);
+  return minutes >= 60
+    ? `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+    : `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 const OUTCOMES: Record<string, { tone: Tone; label: string }> = {
   deny: { tone: 'bad', label: 'Blocked' },
   ask: { tone: 'warn', label: 'Asked' },
   allow: { tone: 'good', label: 'Allowed' },
-  injection: { tone: 'warn', label: 'Injection' },
+  injection: { tone: 'warn', label: 'Alerted: injection' },
   approval: { tone: 'neutral', label: 'Approval' },
   stop: { tone: 'bad', label: 'Stop' },
   resume: { tone: 'neutral', label: 'Resume' },
@@ -109,13 +101,27 @@ const OUTCOMES: Record<string, { tone: Tone; label: string }> = {
   team: { tone: 'neutral', label: 'Machine' },
 };
 
-export function outcome(entry: Pick<AuditEntry, 'kind' | 'decision'>): {
+export function outcome(entry: Pick<AuditEntry, 'kind' | 'decision'> & Partial<AuditEntry>): {
   tone: Tone;
   label: string;
 } {
   const decided = entry.kind === 'decision' || entry.kind === 'team';
+  // The policy only watched: this action went through, and would not have when it blocks.
+  if (decided && entry.decision === 'allow' && /^(approve|deny)$/.test(text(entry.detail?.would)))
+    return { tone: 'warn', label: 'Only observed' };
+  // The system itself held a contained session.
+  if (decided && entry.decision === 'deny' && entry.tool === 'network')
+    return { tone: 'bad', label: 'Contained' };
   const key = decided ? (entry.decision ?? entry.kind) : entry.kind;
   return OUTCOMES[key] ?? { tone: 'neutral', label: key || 'Event' };
+}
+
+/** The rule that decided, in words. */
+export function rule(entry: Pick<AuditEntry, 'detail' | 'signals' | 'score'>): string {
+  const source = text(entry.detail?.source);
+  if (source) return source;
+  const main = [...entry.signals].sort((a, b) => b.score - a.score)[0];
+  return main ? `${categoryName(main.category)}: ${main.title}` : '';
 }
 
 const CATEGORIES: Record<string, string> = {
@@ -136,8 +142,8 @@ const CATEGORIES: Record<string, string> = {
 
 export const categoryName = (id: string): string => CATEGORIES[id] ?? id;
 
-export const count = (n: number, noun: string): string =>
-  `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
+export const count = (n: number, noun: string, many = `${noun}s`): string =>
+  `${n.toLocaleString()} ${n === 1 ? noun : many}`;
 
 export function ago(time: string, now = Date.now()): string {
   const seconds = Math.max(0, Math.round((now - Date.parse(time)) / 1000));
@@ -153,3 +159,12 @@ export function toolName(tool: string | null): string {
   const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);
   return mcp ? `${mcp[2]} (${mcp[1]})` : tool;
 }
+
+/** A date and a time a person can compare with their own notes. */
+export const moment = (time: string): string =>
+  new Date(time).toLocaleString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });

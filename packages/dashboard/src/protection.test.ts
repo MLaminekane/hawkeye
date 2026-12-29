@@ -1,70 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { OverviewData, SessionData, SettingsData } from './api';
+import type { AuditEntry, SessionData, SettingsData } from './api';
 import { duration, filterSessions } from './pages/sessions/list';
 import { clean, fromLines, newRule, problems } from './pages/settings/rules';
-import { ago, count, headline, outcome, toolName } from './protection';
-
-const overview = (change: Partial<OverviewData> = {}): OverviewData => ({
-  project: '/p',
-  days: 1,
-  counts: { allowed: 0, asked: 0, denied: 0, injections: 0, byCategory: {} },
-  hooks: [{ target: 'claude', scope: 'user', guards: true, failsClosed: true, problem: null }],
-  policy: { failMode: 'closed', problem: null, untrusted: [], alerts: 0 },
-  monitor: true,
-  audit: { ok: true, entries: 0, problem: null },
-  outbox: { waiting: 0, failing: 0 },
-  stops: [],
-  approvals: [],
-  recent: [],
-  sessions: [],
-  ...change,
-});
-
-describe('headline', () => {
-  it('is green only when an agent is checked and nothing is wrong', () => {
-    expect(headline(overview())).toMatchObject({ tone: 'good', problems: [] });
-    expect(headline(overview({ hooks: [] }))).toMatchObject({
-      tone: 'bad',
-      title: 'Not protected',
-    });
-  });
-
-  it('never says protected when the hooks are broken or the log was changed', () => {
-    const broken = overview({
-      hooks: [
-        { target: 'claude', scope: 'user', guards: false, failsClosed: false, problem: 'damaged' },
-      ],
-    });
-    expect(headline(broken).title).toBe('Not protected');
-    const changed = overview({ audit: { ok: false, entries: 9, problem: 'Entry 4 was changed' } });
-    expect(headline(changed).tone).toBe('bad');
-    const rules = overview({ policy: { ...overview().policy, problem: 'config.json' } });
-    expect(headline(rules).tone).toBe('bad');
-  });
-
-  it('warns when the agent goes on without Hawkeye', () => {
-    const open = overview({ policy: { ...overview().policy, failMode: 'open' } });
-    expect(headline(open).tone).toBe('warn');
-    const codex = overview({
-      hooks: [{ target: 'codex', scope: 'user', guards: true, failsClosed: false, problem: null }],
-    });
-    // Codex has no other mode: it is written in the health check, not repeated as an alarm.
-    expect(headline(codex)).toMatchObject({ tone: 'good', title: 'Protected: Codex' });
-  });
-
-  it('speaks of machines on a team server, where no agent runs', () => {
-    const machine = { name: 'laptop', seen: '', mode: 'enforce', broken: null };
-    const team = (change: object) => overview({ hooks: [], team: [{ ...machine, ...change }] });
-    expect(headline(team({}))).toMatchObject({ tone: 'good', title: 'Following 1 machine' });
-    expect(headline(team({ mode: 'observe' })).tone).toBe('warn');
-    expect(headline(team({ broken: 'entry 4' })).tone).toBe('bad');
-  });
-
-  it('puts a general stop first', () => {
-    const stops = [{ target: '*', reason: 'r', by: 'lea', time: '' }];
-    expect(headline(overview({ stops })).title).toBe('Everything is stopped');
-  });
-});
+import { ago, blast, count, left, outcome, risk, rule, toolName } from './protection';
 
 describe('words', () => {
   it('names outcomes, also unknown ones', () => {
@@ -72,8 +10,57 @@ describe('words', () => {
       tone: 'bad',
       label: 'Blocked',
     });
-    expect(outcome({ kind: 'injection', decision: 'allow' }).label).toBe('Injection');
+    expect(outcome({ kind: 'injection', decision: 'allow' }).label).toBe('Alerted: injection');
     expect(outcome({ kind: 'new_kind', decision: null }).label).toBe('new_kind');
+  });
+
+  it('does not call an action allowed when the policy only watched, or the system held it', () => {
+    const seen = { kind: 'decision', decision: 'allow' as const, detail: { would: 'deny' } };
+    expect(outcome(seen)).toEqual({ tone: 'warn', label: 'Only observed' });
+    expect(outcome({ ...seen, detail: { would: 'allow' } }).label).toBe('Allowed');
+    expect(outcome({ kind: 'decision', decision: 'deny', tool: 'network' }).label).toBe(
+      'Contained',
+    );
+  });
+
+  it('gives a risk its limits, and never calls an unknown one low', () => {
+    expect(risk(null)).toEqual({ tone: 'neutral', label: 'Risk not measured' });
+    expect(risk(0).label).toBe('No risk found');
+    expect(risk(0.5).tone).toBe('warn');
+    expect(risk(0.85).tone).toBe('bad');
+  });
+
+  it('says how much would be touched, and where', () => {
+    expect(blast(null)).toBeNull();
+    expect(
+      blast({ effect: 'destructive', environment: 'production', resources: ['ns/a'] }),
+    ).toMatchObject({ line: 'Destroys ns/a in production' });
+    expect(blast({ effect: 'write', resources: ['a', 'b'] })!.line).toBe('Changes 2 resources');
+    expect(blast({ effect: 'write', resources: [] })!.line).toBe('Changes something not named');
+    expect(blast({ effect: 'read', facts: { context: 'prod' } })).toMatchObject({
+      line: 'Only reads',
+      place: 'context prod',
+    });
+  });
+
+  it('counts the time left, and says when it is over', () => {
+    const now = Date.parse('2026-01-02T12:00:00Z');
+    expect(left('2026-01-02T12:01:05Z', now)).toBe('1:05');
+    expect(left('2026-01-02T14:03:00Z', now)).toBe('2 h 3 min');
+    expect(left('2026-01-02T11:59:59Z', now)).toBeNull();
+    expect(left(null, now)).toBeNull();
+  });
+
+  it('names the rule that decided', () => {
+    const entry = (change: object) =>
+      ({ detail: null, signals: [], score: null, ...change }) as unknown as AuditEntry;
+    expect(rule(entry({ detail: { source: 'rule "no db"' } }))).toBe('rule "no db"');
+    const signals = [
+      { score: 0.2, category: 'scope', title: 'Outside' },
+      { score: 0.9, category: 'secrets', title: 'Reads a key' },
+    ];
+    expect(rule(entry({ signals }))).toBe('Secrets: Reads a key');
+    expect(rule(entry({}))).toBe('');
   });
 
   it('formats times, counts and tools', () => {
@@ -88,6 +75,7 @@ describe('words', () => {
 });
 
 describe('sessions', () => {
+  const used = (cost_usd: number | null) => ({ cost_usd }) as SessionData['usage'];
   const session = (id: string, change: Partial<SessionData>) =>
     ({
       id,
@@ -96,14 +84,14 @@ describe('sessions', () => {
       started_at: '2026-01-01T10:00:00Z',
       ended_at: null,
       status: 'completed',
-      total_cost_usd: 0,
       total_actions: 0,
       final_drift_score: null,
+      usage: used(null),
       ...change,
     }) as SessionData;
   const list = [
-    session('a', { total_cost_usd: 1, final_drift_score: 90 }),
-    session('b', { total_cost_usd: 3, started_at: '2026-01-02T10:00:00Z', status: 'recording' }),
+    session('a', { usage: used(1), final_drift_score: 90 }),
+    session('b', { usage: used(0), started_at: '2026-01-02T10:00:00Z', status: 'recording' }),
     session('c', { objective: 'Write docs', agent: 'codex', final_drift_score: 20 }),
   ];
   const ids = (words: string, status: 'all' | 'recording', sort: 'date' | 'cost' | 'drift') =>
@@ -113,7 +101,8 @@ describe('sessions', () => {
 
   it('filters and sorts', () => {
     expect(ids('', 'all', 'date')[0]).toBe('b');
-    expect(ids('', 'all', 'cost')).toBe('bac');
+    // An unknown cost comes after a known zero.
+    expect(ids('', 'all', 'cost')).toBe('abc');
     expect(ids('', 'all', 'drift')).toBe('cab');
     expect(ids('', 'recording', 'date')).toBe('b');
     expect(ids('DOCS codex', 'all', 'date')).toBe('c');

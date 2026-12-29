@@ -15,6 +15,20 @@ export interface SessionData {
   total_actions: number;
   final_drift_score: number | null;
   developer: string | null;
+  usage: SessionUsage;
+}
+
+/** What the transcript of the agent says it used. `null` when nothing was read. */
+export interface SessionUsage {
+  responses: number;
+  tokens: number | null;
+  cached_tokens: number;
+  cost_usd: number | null;
+  last_at: string | null;
+  /** Counts left out because they were older than the recording. */
+  left_out: number;
+  /** Older versions wrote the same cost twice. It is counted once. */
+  counted_twice: boolean;
 }
 
 export interface SessionStatsData {
@@ -157,6 +171,9 @@ export interface AuditEntry {
   score: number | null;
   reason: string | null;
   signals: Signal[];
+  /** Facts of a governed command: place, resources, preview, exit code. */
+  detail: Record<string, unknown> | null;
+  hash: string;
 }
 
 export interface Approval {
@@ -184,6 +201,347 @@ export interface Approval {
   votes?: { by: string; at: string }[];
 }
 
+export interface Waiting extends Approval {
+  /** Until then the command waits, and goes on by itself after a yes. */
+  waitsUntil: string | null;
+  /** After that the request is forgotten, and the action stays refused. */
+  closesAt: string;
+}
+
+export interface ClosedApproval extends Approval {
+  status: 'pending' | 'approved' | 'refused' | 'used';
+  scope: 'once' | 'session' | 'always' | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  /** Entry of the journal, and the words written there. */
+  entry: number | null;
+  answer: string | null;
+}
+
+export interface ApprovalsData {
+  pending: Waiting[];
+  closed: ClosedApproval[];
+  approvers: string[];
+  from: 'anywhere' | 'team';
+}
+
+export type Level = 'protected' | 'observing' | 'frozen' | 'degraded';
+
+export interface PostureItem {
+  id: string;
+  label: string;
+  state: 'on' | 'partial' | 'off' | 'problem';
+  detail: string;
+  gap?: string;
+  command?: string;
+  page?: string;
+}
+
+export interface AttackList {
+  attacks: { total: number; stopped: number };
+  benign: { total: number; stopped: number };
+  injections: { total: number; flagged: number };
+  benignOutputs: { total: number; flagged: number };
+  missed: string[];
+  falsePositives: string[];
+  latencyMs: { calls: number; p50: number; p95: number; max: number };
+}
+
+export interface Scenario {
+  id: number | string;
+  name: string;
+  expected: string;
+  verdict: string;
+  problem: string | null;
+  detected?: number | null;
+  total?: number;
+  evidence?: string;
+  why?: string;
+  note?: string;
+}
+
+export interface Evidence {
+  date: string;
+  version: string;
+  commit: string;
+  modified: number;
+  platform: string;
+  tests: { passed: number; failed: number; skipped: number };
+  lists: { known: AttackList; heldOut: AttackList };
+  intrusion: Scenario[];
+  runs: string | null;
+}
+
+export interface HomeData {
+  project: string;
+  state: { level: Level; title: string; reason: string; since: string | null };
+  frozen: StopOrder | null;
+  stopped: StopOrder | null;
+  next: { title: string; why: string; command?: string; page?: string };
+  posture: PostureItem[];
+  /** Last talk with the team server, or with a machine that follows this one. */
+  lastContact: string | null;
+  approvals: Waiting[];
+  decisions: AuditEntry[];
+  proofs: Evidence | null;
+}
+
+export interface ActivityQuery {
+  q?: string;
+  agent?: string;
+  tool?: string;
+  session?: string;
+  decision?: string;
+  kind?: string;
+  risk?: string;
+  rule?: string;
+  before?: number;
+  limit?: number;
+}
+
+export interface ActivityData {
+  entries: AuditEntry[];
+  more: boolean;
+  read: number;
+  facets: { agents: string[]; tools: string[] };
+}
+
+export interface Autonomy {
+  level: 0 | 1 | 2 | null;
+  title: string;
+  detail: string;
+}
+
+export interface AgentRow {
+  name: string;
+  last: string;
+  allowed: number;
+  asked: number;
+  refused: number;
+  changes: number;
+  sessions: number;
+  autonomy: Autonomy;
+  limits: Record<string, unknown> | null;
+}
+
+export interface PassportRow {
+  id: string;
+  agent: string;
+  owner: string;
+  mandate: string;
+  model?: string;
+  issued: string;
+  expires: string;
+  tools?: string[];
+  environments?: string[];
+  effects?: string[];
+  budget?: number;
+  problem: string | null;
+  revoked: { by: string; time: string } | null;
+  /** From the one a person gave to this one. */
+  chain: { id: string; agent: string }[];
+  spent: number;
+  autonomy: Autonomy;
+}
+
+export interface AgentsData {
+  agents: AgentRow[];
+  passports: PassportRow[];
+  passportsProblem: string | null;
+  passportsRequired: boolean;
+  budget: {
+    perSession: number | null;
+    perHour: number | null;
+    tokens: number | null;
+    action: 'deny' | 'ask' | 'warn';
+    changesPerHour: number | null;
+    uploadMB: number;
+  };
+  choices: { tools: string[]; environments: string[]; effects: string[] };
+  needsCode: boolean;
+}
+
+export interface NewPassport {
+  agent: string;
+  mandate: string;
+  tools: string[];
+  environments: string[];
+  effects: string[];
+  budget: number;
+  hours: number;
+  model?: string;
+  code?: string;
+}
+
+export type GovernorDecision = 'allow' | 'approve' | 'deny';
+
+export interface PolicyVersion {
+  number: number;
+  time: string;
+  by: string;
+  hash: string;
+  signedBy: string | null;
+  restores: number | null;
+}
+
+export interface GovernorData {
+  active: (PolicyVersion & { source: string }) | null;
+  altered: string | null;
+  mode: 'observe' | 'enforce';
+  environments: Record<string, string[]>;
+  defaults: Record<string, GovernorDecision | Record<string, GovernorDecision>>;
+  rules: {
+    name: string;
+    decision: GovernorDecision;
+    tools?: string[];
+    effects?: string[];
+    environments?: string[];
+    agents?: string[];
+    resources?: string[];
+    verbs?: string[];
+  }[];
+  approvals: { waitSeconds: number; twoPeople: string[]; delaySeconds: number };
+  limits: Record<string, Record<string, unknown>>;
+  changesPerHour: number | null;
+  passports: 'optional' | 'required';
+  file: { source: string; same: boolean } | null;
+  template: string;
+  signers: string[];
+  versions: (PolicyVersion & { mode: string })[];
+  guardrails: {
+    id: string;
+    label: string;
+    state: 'on' | 'off';
+    builtIn: string | null;
+    yours: string;
+  }[];
+  ownRules: number;
+  sharedRules: number;
+  problem: string | null;
+  untrusted: string[];
+  shims: string[];
+  needsCode: boolean;
+}
+
+export type PolicyCheck =
+  | { valid: false; problem: string }
+  | {
+      valid: true;
+      mode: 'observe' | 'enforce';
+      warnings: string[];
+      signedBy: string | null;
+      needsSignature: string[] | null;
+      days: number;
+      impact: {
+        total: number;
+        allowed: number;
+        asked: number;
+        refused: number;
+        changed: {
+          time: string;
+          action: string;
+          environment: string;
+          before: GovernorDecision;
+          after: GovernorDecision;
+          source: string;
+        }[];
+      };
+    };
+
+export interface JournalCheck {
+  ok: boolean;
+  entries: number;
+  problem: string | null;
+  brokenAt: number | null;
+  time: string;
+}
+
+export interface AppSummary {
+  name: string;
+  id: string;
+  version: string;
+  taken: string;
+  signature: {
+    valid: boolean;
+    team: string | null;
+    authority: string | null;
+    hardened: boolean;
+    notarized: boolean | null;
+  };
+  entitlements: string[];
+  usages: string[];
+  hosts: string[];
+  hostCount: number;
+  identifiers: string[];
+  files: number;
+  programs: number;
+  wasm: { path: string; size: number }[];
+  opaque: { path: string; size: number }[];
+}
+
+export interface AppsData {
+  supported: boolean;
+  apps: {
+    path: string;
+    report: AppSummary | null;
+    changes: { level: 'high' | 'medium' | 'low'; text: string }[];
+    reference: { version: string; taken: string } | null;
+    lastRead: { version: string; taken: string } | null;
+  }[];
+}
+
+export interface SentinelData {
+  scan: {
+    time: string;
+    inventory: Record<string, Record<string, string>>;
+    changes: {
+      section: string;
+      name: string;
+      kind: 'new' | 'changed' | 'gone';
+      before?: string;
+      after?: string;
+    }[];
+  } | null;
+  reference: boolean;
+  honeytokens: { planted: number; missing: number; touched: number };
+  destinations: { host: string; times: number; refused: number; last: string }[];
+  contained: { time: string; agent: string | null; session: string; project: string }[];
+}
+
+export interface SystemData {
+  version: string;
+  home: string;
+  project: string;
+  databases: { path: string; size: number | null }[];
+  retentionDays: number | null;
+  heartbeat: boolean;
+  monitor: boolean;
+  outbox: { waiting: number; failing: number };
+  alerts: {
+    type: string;
+    to: string;
+    events: string[];
+    tested: { time: string; problem: string | null } | null;
+  }[];
+  team:
+    | { role: 'member'; name: string; url: string; at: string | null; problem: string | null }
+    | {
+        role: 'server';
+        machines: {
+          name: string;
+          seen: string;
+          version: string;
+          mode: string;
+          broken: string | null;
+        }[];
+      }
+    | null;
+  access: { id: string; name: string; role: Role; kind: string; expires: number | null }[] | null;
+  model: { name: string; local: boolean };
+  /** Those `hawkeye init` writes. They do nothing until a person saves them. */
+  suggestedRules: SettingsData['guardrails'];
+}
+
 export interface StopOrder {
   target: string;
   reason: string;
@@ -196,6 +554,7 @@ export interface ActiveSession {
   hawkeyeId: string;
   objective: string;
   lastActivityAt: string;
+  /** `0` also means that the agent wrote no usage: the page then says `Not measured`. */
   costUsd: number;
   drift: number | null;
 }
@@ -254,15 +613,6 @@ export interface McpData {
   problem: string | null;
   servers: { name: string; kind: 'proxied' | 'direct' | 'remote' }[];
   tools: { server: string; tool: string; status: string; detail: string | null; time: string }[];
-}
-
-export interface AuditQuery {
-  decision?: string;
-  kind?: string;
-  session?: string;
-  before?: number;
-  limit?: number;
-  scope?: 'all';
 }
 
 export interface SettingsData {
@@ -335,8 +685,14 @@ export interface GlobalStatsData {
   aborted_sessions: number;
   total_actions: number;
   total_cost_usd: number;
-  avg_drift_score: number;
+  /** `null` when no session has a score. */
+  avg_drift_score: number | null;
+  scored_sessions: number;
+  /** Sessions whose usage was read. The totals are about them only. */
+  measured_sessions: number;
   total_tokens: number;
+  cached_tokens: number;
+  corrected_sessions: number;
   first_session: string | null;
   last_session: string | null;
 }
@@ -352,15 +708,59 @@ export const api = {
   me: () => fetchJson<{ name: string; role: Role }>(`${API_BASE}/me`),
   overview: (days: number, scope?: 'all') =>
     fetchJson<OverviewData>(`${API_BASE}/overview?${query({ days, scope })}`),
-  audit: (filter: AuditQuery) => fetchJson<AuditEntry[]>(`${API_BASE}/audit?${query(filter)}`),
+  home: () => fetchJson<HomeData>(`${API_BASE}/home`),
+  approvals: () => fetchJson<ApprovalsData>(`${API_BASE}/approvals`),
+  activity: (filter: ActivityQuery) =>
+    fetchJson<ActivityData>(`${API_BASE}/activity?${query(filter)}`),
+  agents: () => fetchJson<AgentsData>(`${API_BASE}/agents`),
+  issuePassport: (wanted: NewPassport) =>
+    postJson<{ token: string; id: string; expires: string }>(`${API_BASE}/passports`, wanted),
+  revokePassport: (id: string) =>
+    postJson<{ ended: number }>(`${API_BASE}/passports/${id}/revoke`, {}),
+  policy: () => fetchJson<GovernorData>(`${API_BASE}/policy`),
+  policyVersion: (number: number) =>
+    fetchJson<{ source: string }>(`${API_BASE}/policy/versions/${number}`),
+  checkPolicy: (source: string) =>
+    postJson<PolicyCheck>(`${API_BASE}/policy/check`, { source, days: 30 }),
+  applyPolicy: (source: string, base: number | null, code?: string) =>
+    postJson<{ version: number }>(`${API_BASE}/policy/apply`, { source, base, code }),
+  restorePolicy: (version: number, code?: string) =>
+    postJson<{ version: number }>(`${API_BASE}/policy/restore`, { version, code }),
+  evidence: () => fetchJson<Evidence | null>(`${API_BASE}/evidence`),
+  verifyJournal: () => fetchJson<JournalCheck>(`${API_BASE}/journal/verify`),
+  exportJournal: (since?: string) =>
+    fetchJson<{ text: string; entries: number; problem: string | null; key: string }>(
+      `${API_BASE}/journal/export?${query({ since })}`,
+    ),
+  incident: (event: string, minutes: number) =>
+    fetchJson<{ minutes: number; found: AuditEntry; related: AuditEntry[] }>(
+      `${API_BASE}/journal/incident?${query({ event, minutes })}`,
+    ),
+  report: (days: number) =>
+    fetchJson<{ text: string; from: string; to: string }>(
+      `${API_BASE}/journal/report?${query({ days })}`,
+    ),
+  explain: (body: { id: string; postMortem?: boolean; cloud?: boolean; language?: string }) =>
+    postJson<{ model: string; warning: string; facts: string[]; text: string }>(
+      `${API_BASE}/explain`,
+      body,
+    ),
+  apps: () => fetchJson<AppsData>(`${API_BASE}/apps`),
+  inspectApp: (path: string) => postJson<{ ok: boolean }>(`${API_BASE}/apps/inspect`, { path }),
+  acceptApp: (path: string) => postJson<{ ok: boolean }>(`${API_BASE}/apps/accept`, { path }),
+  sentinel: () => fetchJson<SentinelData>(`${API_BASE}/sentinel`),
+  scan: () => postJson<{ ok: boolean }>(`${API_BASE}/sentinel/scan`, {}),
+  acceptScan: (scan: string) => postJson<{ ok: boolean }>(`${API_BASE}/sentinel/accept`, { scan }),
+  system: () => fetchJson<SystemData>(`${API_BASE}/system`),
+  testAlerts: () => postJson<{ ok: boolean }>(`${API_BASE}/alerts/test`, {}),
   health: () => fetchJson<HealthCheck[]>(`${API_BASE}/doctor`),
   decide: (
     id: string,
     approve: boolean,
     scope: 'once' | 'session' | 'always' = 'once',
-    confirm?: string,
-  ) => postJson<{ ok: boolean }>(`${API_BASE}/approvals/${id}`, { approve, scope, confirm }),
-  freeze: () => postJson<{ ok: boolean }>(`${API_BASE}/freeze`, {}),
+    more: { confirm?: string; note?: string } = {},
+  ) => postJson<{ ok: boolean }>(`${API_BASE}/approvals/${id}`, { approve, scope, ...more }),
+  freeze: (reason: string) => postJson<{ ok: boolean }>(`${API_BASE}/freeze`, { reason }),
   unfreeze: () => postJson<{ ok: boolean }>(`${API_BASE}/unfreeze`, {}),
   stop: (target: string, reason?: string) =>
     postJson<{ ok: boolean }>(`${API_BASE}/stop`, { target, reason }),
@@ -440,12 +840,6 @@ class HawkeyeWs {
   private ws: WebSocket | null = null;
   private listeners = new Set<WsListener>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private url: string;
-
-  constructor() {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    this.url = `${proto}//${window.location.host}/ws`;
-  }
 
   connect(): void {
     if (
@@ -456,7 +850,8 @@ class HawkeyeWs {
     }
 
     try {
-      this.ws = new WebSocket(this.url);
+      const { protocol, host } = window.location;
+      this.ws = new WebSocket(`${protocol === 'https:' ? 'wss:' : 'ws:'}//${host}/ws`);
 
       this.ws.onmessage = (ev) => {
         try {

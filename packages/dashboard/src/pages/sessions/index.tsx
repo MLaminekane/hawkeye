@@ -8,12 +8,21 @@ import {
   ConfirmButton,
   Empty,
   Failure,
+  Head,
   Loading,
   Panel,
   Tag,
 } from '../../components/ui';
-import { ago, count } from '../../protection';
+import { ago, count, moment } from '../../protection';
 import { useProtection } from '../../state';
+import {
+  costText,
+  NOT_MEASURED,
+  scoreText,
+  tokensText,
+  totalsSource,
+  usageSource,
+} from './measures';
 import { duration, filterSessions, STATUS, type SortKey, type StatusFilter } from './list';
 
 const STEP = 100;
@@ -79,18 +88,12 @@ export function SessionsPage() {
 
   return (
     <>
+      <Head title="Sessions">
+        What agents did, step by step. To look back: the decisions are in the activity.
+      </Head>
       {error && <Failure message={error} onRetry={() => void load()} />}
-      <Panel
-        title="Sessions"
-        aside={
-          stats && (
-            <span className="text-sm text-hawk-text2">
-              {count(stats.total_sessions, 'session')}, {count(stats.total_actions, 'action')}, $
-              {stats.total_cost_usd.toFixed(2)}
-            </span>
-          )
-        }
-      >
+      {stats && stats.total_sessions > 0 && <Totals stats={stats} />}
+      <Panel title="Recorded sessions">
         <div className="flex flex-wrap items-center gap-2 border-b border-hawk-border-subtle px-4 py-2.5">
           <input
             type="search"
@@ -146,13 +149,19 @@ export function SessionsPage() {
                       .join(', ')}
                   </span>
                 </div>
-                <span className="text-right text-xs tabular-nums leading-5 text-hawk-text2">
+                <span
+                  className="text-right text-xs tabular-nums leading-5 text-hawk-text2"
+                  title={usageSource(session)}
+                >
                   <span className="block text-hawk-text">
-                    ${session.total_cost_usd.toFixed(2)}, {count(session.total_actions, 'action')}
+                    {session.usage.cost_usd === null
+                      ? 'Cost not measured'
+                      : costText(session.usage.cost_usd)}
+                    , {count(session.total_actions, 'action')}
                   </span>
                   {duration(session)}
                   {session.final_drift_score !== null &&
-                    `, on track ${Math.round(session.final_drift_score)}/100`}
+                    `, on track ${scoreText(session.final_drift_score)}`}
                 </span>
                 {can('admin') && session.status !== 'recording' && (
                   <ConfirmButton
@@ -178,5 +187,54 @@ export function SessionsPage() {
         )}
       </Panel>
     </>
+  );
+}
+
+/** Four numbers, and what they are about. A total of a few sessions must not look like all. */
+export function Totals({ stats }: { stats: GlobalStatsData }) {
+  const unknown = stats.measured_sessions === 0;
+  const tiles: [string, string, string][] = [
+    ['Sessions', stats.total_sessions.toLocaleString(), `${stats.active_sessions} active now`],
+    [
+      'Cost, estimated',
+      unknown ? NOT_MEASURED : costText(stats.total_cost_usd),
+      `${stats.measured_sessions} of ${stats.total_sessions} sessions`,
+    ],
+    [
+      'Tokens',
+      unknown ? NOT_MEASURED : tokensText(stats.total_tokens),
+      unknown ? 'No usage was read' : `${tokensText(stats.cached_tokens)} from the cache`,
+    ],
+    [
+      'On track, average',
+      scoreText(stats.avg_drift_score),
+      stats.scored_sessions === 0
+        ? 'No session has a score'
+        : `${stats.scored_sessions} of ${stats.total_sessions} sessions`,
+    ],
+  ];
+  return (
+    <section
+      aria-label="Totals"
+      className="rounded-xl border border-hawk-border-subtle bg-hawk-surface px-4 py-4"
+    >
+      <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {tiles.map(([name, value, about]) => (
+          <div key={name}>
+            <dt className="text-xs text-hawk-text2">{name}</dt>
+            <dd
+              className={`text-lg tabular-nums ${value === NOT_MEASURED ? 'text-hawk-text2' : 'font-semibold text-hawk-text'}`}
+            >
+              {value}
+            </dd>
+            <dd className="text-xs text-hawk-text2">{about}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-xs leading-5 text-hawk-text2">
+        {stats.first_session && `Since ${moment(stats.first_session)}. `}
+        {totalsSource(stats)}
+      </p>
+    </section>
   );
 }

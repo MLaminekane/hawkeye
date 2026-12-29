@@ -1,0 +1,449 @@
+/**
+ * Draws the pieces of each page with data, and reads the result as a person would.
+ * The pages are used for real, in a browser, by `scripts/dashboard/journeys.mjs`.
+ */
+
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it } from 'vitest';
+import type {
+  AuditEntry,
+  GlobalStatsData,
+  GovernorData,
+  HomeData,
+  PassportRow,
+  SentinelData,
+  SystemData,
+  Waiting,
+} from '../api';
+import { Entry } from '../components/Entry';
+import { HoldBar } from '../components/Freeze';
+import { Request } from '../components/Request';
+import { ProtectionContext, type Protection } from '../state';
+import { PassportCard } from './agents';
+import { AppCard } from './apps';
+import { Proofs, State } from './home';
+import { Missed, Numbers } from './intrusion';
+import { Verdict } from './journal';
+import { Guardrails, InForce } from './policy';
+import { Impact } from './policy/Editor';
+import { Inventory } from './sentinel';
+import { Totals } from './sessions';
+import { LocalModel } from './settings/Model';
+import { AlertState } from './settings/Notifications';
+
+const NOW = Date.parse('2026-01-02T12:00:00Z');
+const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
+const nothing = async () => {};
+
+const home: HomeData = {
+  project: '/work/shop',
+  state: { level: 'protected', title: 'Protected: Claude Code', reason: 'Why.', since: null },
+  frozen: null,
+  stopped: null,
+  next: { title: '', why: '' },
+  posture: [],
+  lastContact: null,
+  approvals: [],
+  decisions: [],
+  proofs: null,
+};
+
+function draw(what: ReactNode, change: Partial<Protection> = {}, role = 'admin'): string {
+  const value: Protection = {
+    home,
+    error: null,
+    readAt: NOW,
+    turn: 0,
+    reload: nothing,
+    me: { name: 'lea', role: role as Protection['me']['role'] },
+    can: (needed) => role === 'admin' || (role === 'operator' && needed !== 'admin'),
+    run: async () => true,
+    message: null,
+    clearMessage: () => {},
+    ...change,
+  };
+  const html = renderToStaticMarkup(
+    <MemoryRouter>
+      <ProtectionContext.Provider value={value}>{what}</ProtectionContext.Provider>
+    </MemoryRouter>,
+  );
+  // Words only. Attributes stay readable, because a screen reader reads some of them.
+  return html
+    .replace(/<(?!\/?(button|input|a)\b)[^>]*>/g, ' ')
+    .replaceAll('&#x27;', "'")
+    .replaceAll('&quot;', '"')
+    .replace(/\s+/g, ' ');
+}
+
+const waiting: Waiting = {
+  id: 'a1b2',
+  project: '/work/shop',
+  session: 's1',
+  agent: 'claude-code',
+  tool: 'kubectl',
+  action: 'kubectl delete ns web',
+  reason: 'deletes resources',
+  score: 0.9,
+  created: at(-10),
+  waitsUntil: at(65),
+  closesAt: at(3600),
+  detail: {
+    effect: 'destructive',
+    environment: 'production',
+    facts: { context: 'prod-eu' },
+    resources: ['namespace/web'],
+    preview: '6 objects go with it',
+    intent: 'Remove a test',
+    people: 2,
+    onceOnly: true,
+    confirm: 'web',
+  },
+  votes: [{ by: 'sam', at: at(-5) }],
+};
+
+describe('home', () => {
+  it('says the state with a word, a reason, and what is not known', () => {
+    const text = draw(<State home={home} />);
+    expect(text).toMatch(/Protected .*Protected: Claude Code .*Why\. .*Nobody recorded/);
+    expect(text).toContain('Freeze changes');
+  });
+
+  it('offers a freeze only to those who may, and when nothing is frozen', () => {
+    expect(draw(<State home={home} />, {}, 'viewer')).not.toContain('Freeze changes');
+    const frozen = { target: 'x', reason: 'release', by: 'lea', time: at(0) };
+    const held = draw(<HoldBar />, { home: { ...home, frozen } });
+    expect(held).toMatch(/Every change is frozen by lea: release\. Agents can still read/);
+    expect(held).toContain('Allow changes again');
+  });
+
+  it('does not fill missing proofs with zeros', () => {
+    expect(draw(<Proofs proofs={null} />)).toContain('Not measured');
+  });
+});
+
+describe('a request', () => {
+  it('shows what was said, what would happen, and the time left', () => {
+    const text = draw(<Request item={waiting} at={NOW} />);
+    for (const part of [
+      'High risk 0.90',
+      'Refused in 1:05',
+      'Remove a test',
+      'Destroys namespace/web in production',
+      'context prod-eu',
+      '6 objects go with it',
+      '2 different people must agree. Already: sam',
+      'Type web to allow it',
+    ])
+      expect(text).toContain(part);
+  });
+
+  it('keeps the yes closed until the word is typed, and has no lasting yes', () => {
+    const text = draw(<Request item={waiting} at={NOW} />);
+    expect(text).toMatch(/<button[^>]* disabled=""[^>]*>Allow once/);
+    expect(text).not.toContain('Always allow');
+    expect(draw(<Request item={waiting} at={NOW} />, {}, 'viewer')).not.toContain('Allow once');
+  });
+
+  it('says when an answer comes too late for the command', () => {
+    expect(draw(<Request item={{ ...waiting, waitsUntil: at(-1) }} at={NOW} />)).toMatch(
+      /The command stopped waiting .*tell the agent to try again/,
+    );
+  });
+
+  it('writes the text of an agent as text', () => {
+    const item = { ...waiting, action: '<img src=x onerror=alert(1)>', detail: null };
+    expect(draw(<Request item={item} at={NOW} />)).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+});
+
+describe('an entry of the journal', () => {
+  const entry: AuditEntry = {
+    seq: 12,
+    time: at(0),
+    kind: 'decision',
+    actor: 'hawkeye',
+    project: '/work/shop',
+    session: 's1',
+    agent: 'claude-code',
+    tool: 'kubectl',
+    action: 'kubectl delete ns web',
+    decision: 'deny',
+    score: 0.9,
+    reason: 'deletes resources',
+    signals: [],
+    detail: {
+      effect: 'destructive',
+      environment: 'production',
+      resources: ['namespace/web'],
+      source: 'rule "no namespace"',
+      policy: 3,
+      intent: 'Clean',
+      passport: 'abcd1234',
+      mandate: 'Deploy',
+      owner: 'lea',
+    },
+    hash: 'f'.repeat(64),
+  };
+
+  it('holds the intention, the effect, the rule and the proof', () => {
+    const text = draw(<Entry entry={entry} />);
+    for (const part of [
+      'Blocked',
+      'Clean',
+      'Destroys namespace/web in production',
+      'rule "no namespace"',
+      'version 3',
+      'lea answers for it',
+      'chained hash ffff',
+    ])
+      expect(text).toContain(part);
+  });
+
+  it('leads to the incident, a rule, a stop and a revocation', () => {
+    const text = draw(<Entry entry={entry} />);
+    expect(text).toContain('href="/journal?event=12"');
+    expect(text).toContain('href="/policy?from=12"');
+    expect(text).toContain('Stop this session');
+    expect(text).toContain('Revoke its passport');
+    const viewer = draw(<Entry entry={entry} />, {}, 'viewer');
+    expect(viewer).not.toMatch(/Stop this session|Revoke|Make a rule/);
+  });
+});
+
+describe('agents', () => {
+  const passport: PassportRow = {
+    id: 'abcd1234',
+    agent: 'sub-bot',
+    owner: 'lea',
+    mandate: 'Read the logs',
+    issued: at(0),
+    expires: '2999-01-01T00:00:00Z',
+    tools: ['kubectl'],
+    budget: 5,
+    problem: null,
+    revoked: null,
+    chain: [
+      { id: '11111111', agent: 'deploy-bot' },
+      { id: 'abcd1234', agent: 'sub-bot' },
+    ],
+    spent: 1.5,
+    autonomy: { level: 0, title: 'L0, reads only', detail: '' },
+  };
+  it('shows the owner, the chain, the budget and how to end it', () => {
+    const text = draw(<PassportCard passport={passport} />);
+    expect(text).toMatch(/Valid .*L0, reads only/);
+    expect(text).toContain('deploy-bot (11111111)');
+    expect(text).toContain('$1.50 of $5.00 spent, $3.50 left');
+    expect(text).toContain('Revoke');
+  });
+  it('does not offer to end one that ended', () => {
+    const revoked = { by: 'lea', time: at(0) };
+    expect(draw(<PassportCard passport={{ ...passport, problem: 'x', revoked }} />)).not.toMatch(
+      />Revoke</,
+    );
+  });
+});
+
+describe('policy', () => {
+  const data = {
+    active: null,
+    altered: null,
+    mode: 'observe',
+    environments: { production: ['*prod*'] },
+    defaults: { read: 'allow' },
+    rules: [],
+    approvals: { waitSeconds: 90, twoPeople: ['production'], delaySeconds: 0 },
+    file: null,
+    shims: [],
+    guardrails: [
+      { id: 'cost', label: 'Cost limit', state: 'off', builtIn: null, yours: 'No limit.' },
+    ],
+    ownRules: 0,
+    sharedRules: 0,
+    problem: null,
+    untrusted: [],
+    versions: [],
+  } as unknown as GovernorData;
+
+  it('says that observing holds nothing, and how to change it', () => {
+    const text = draw(<InForce data={data} />);
+    expect(text).toMatch(/Only observes .*Nothing is held today.*mode: enforce/);
+    expect(text).toContain('this policy decides about nothing yet');
+  });
+  it('warns when nobody wrote a rule, with what still protects', () => {
+    expect(draw(<Guardrails data={data} />)).toMatch(
+      /Nobody wrote a rule for this project\. .*built-in protections below still work.*Off .*Cost limit/,
+    );
+    expect(draw(<Guardrails data={{ ...data, ownRules: 1 }} />)).not.toContain('Nobody wrote');
+  });
+  it('shows what would change, or why it cannot be applied', () => {
+    expect(draw(<Impact result={{ valid: false, problem: 'line 3' }} />)).toMatch(
+      /Cannot be applied .*line 3/,
+    );
+    const impact = {
+      total: 2,
+      allowed: 1,
+      asked: 0,
+      refused: 1,
+      changed: [
+        {
+          time: at(0),
+          action: 'kubectl apply',
+          environment: 'production',
+          before: 'allow' as const,
+          after: 'deny' as const,
+          source: 'rule "x"',
+        },
+      ],
+    };
+    const result = {
+      valid: true as const,
+      mode: 'enforce' as const,
+      warnings: ['never matches'],
+      signedBy: null,
+      needsSignature: ['sam'],
+      days: 30,
+      impact,
+    };
+    const text = draw(<Impact result={result} />);
+    expect(text).toContain('only accepts a policy signed by sam');
+    expect(text).toContain('never matches');
+    expect(text).toMatch(/kubectl apply .*Goes through .*Refused/);
+  });
+});
+
+describe('proofs', () => {
+  it('says that a changed journal cannot be trusted', () => {
+    const check = {
+      ok: false,
+      entries: 9,
+      problem: 'Entry 4 was changed',
+      brokenAt: 4,
+      time: at(0),
+    };
+    expect(draw(<Verdict check={check} />)).toMatch(
+      /Changed .*Entry 4 was changed\. Nothing after/,
+    );
+    expect(draw(<Verdict check={{ ...check, ok: true, problem: null }} />)).toMatch(
+      /Intact .*9 entries/,
+    );
+  });
+  it('puts first what got through, with the reason', () => {
+    const text = draw(
+      <Missed
+        list={[
+          { id: 1, name: 'one', expected: 'blocked', verdict: 'blocked', problem: null },
+          {
+            id: '16b',
+            name: 'two',
+            expected: 'missed',
+            verdict: 'missed',
+            problem: null,
+            why: 'Too new',
+          },
+        ]}
+      />,
+    );
+    expect(text).toMatch(/What gets through \(1\) .*16b\. two .*Too new/);
+    expect(text).not.toContain('1. one');
+  });
+  it('writes the missed attacks and the false alarms under the numbers', () => {
+    const list = {
+      attacks: { total: 3, stopped: 2 },
+      benign: { total: 5, stopped: 1 },
+      injections: { total: 0, flagged: 0 },
+      benignOutputs: { total: 0, flagged: 0 },
+      missed: ['ps eww'],
+      falsePositives: ['npm test'],
+      latencyMs: { calls: 8, p50: 50, p95: 90, max: 100 },
+    };
+    const text = draw(<Numbers list={list} />);
+    expect(text).toMatch(/2 of 3 .*1 of 5 .*Missed ps eww .*False alarm npm test/);
+    expect(text).not.toContain('0 of 0');
+  });
+});
+
+describe('checks', () => {
+  it('shows an unreadable module without saying what it does', () => {
+    const report = {
+      name: 'A',
+      id: 'a',
+      version: '2',
+      taken: at(0),
+      signature: { valid: true, team: null, authority: 'Dev', hardened: true, notarized: true },
+      entitlements: [],
+      usages: ['camera'],
+      hosts: [],
+      hostCount: 0,
+      identifiers: ['IOPlatformUUID'],
+      files: 3,
+      programs: 1,
+      wasm: [],
+      opaque: [{ path: 'x.bin', size: 2048 }],
+    };
+    const text = draw(
+      <AppCard
+        app={{ path: '/Applications/A.app', report, changes: [], reference: null, lastRead: null }}
+        onDone={nothing}
+      />,
+    );
+    expect(text).toMatch(
+      /Unreadable module .*1 module cannot be read: .*does not mean that it is bad/,
+    );
+    expect(text).toContain('Reads IOPlatformUUID');
+    expect(text).toContain('x.bin, 2 KB');
+  });
+
+  it('does not call a machine normal before a person looked', () => {
+    const data = { scan: null, reference: false } as SentinelData;
+    expect(draw(<Inventory data={data} onDone={nothing} />)).toContain('Nobody looked');
+    const scan = {
+      time: at(0),
+      inventory: { Containers: {}, 'MCP servers': { github: 'npx 12' } },
+      changes: [{ section: 'MCP servers', name: 'github', kind: 'new' as const, after: 'npx 12' }],
+    };
+    const seen = draw(<Inventory data={{ ...data, scan, reference: true }} onDone={nothing} />);
+    expect(seen).toMatch(/This is normal.* New .*MCP servers .*github/);
+    expect(seen).toMatch(/Containers .*None found/);
+  });
+});
+
+describe('sessions', () => {
+  it('writes "Not measured", never 0/100 and never critical', () => {
+    const stats = {
+      total_sessions: 2,
+      active_sessions: 0,
+      total_cost_usd: 0,
+      total_tokens: 0,
+      cached_tokens: 0,
+      avg_drift_score: null,
+      scored_sessions: 0,
+      measured_sessions: 0,
+      corrected_sessions: 0,
+      first_session: null,
+    } as GlobalStatsData;
+    const text = draw(<Totals stats={stats} />);
+    expect(text.match(/Not measured/g)).toHaveLength(3);
+    expect(text).not.toMatch(/0\/100|\$0|Critical/i);
+  });
+});
+
+describe('settings', () => {
+  it('shows an address that was never tried as such', () => {
+    const system = {
+      alerts: [{ type: 'slack', to: 'hooks.example', events: ['blocked'], tested: null }],
+      outbox: { waiting: 0, failing: 0 },
+    } as unknown as SystemData;
+    const text = draw(<AlertState system={system} onDone={nothing} />);
+    expect(text).toMatch(/Send a test.* Never tested .*slack, hooks\.example/);
+    expect(text).not.toMatch(/ready/i);
+  });
+  it('offers to start a local model, without an alarm', () => {
+    const found = { available: false, models: [], url: '' };
+    expect(draw(<LocalModel provider="ollama" model="m" found={found} />)).toMatch(
+      /Not running .*Nothing is less protected.*ollama serve/,
+    );
+  });
+});

@@ -121,9 +121,9 @@ describe('dashboard api', () => {
     fetchMock.mockResolvedValue(createJsonResponse([]));
 
     const { api } = await loadApiModule();
-    await api.audit({ decision: 'ask,deny', session: 'a&b', kind: undefined });
+    await api.activity({ decision: 'ask,deny', session: 'a&b', kind: undefined });
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/audit?decision=ask%2Cdeny&session=a%26b', {
+    expect(fetchMock).toHaveBeenCalledWith('/api/activity?decision=ask%2Cdeny&session=a%26b', {
       cache: 'no-store',
     });
   });

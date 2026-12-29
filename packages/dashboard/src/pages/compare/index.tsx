@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, type SessionComparisonData, type SessionData } from '../../api';
-import { Button, Empty, Failure, Loading, Panel } from '../../components/ui';
-import { ago, count } from '../../protection';
+import { Button, Empty, Failure, Head, Loading, Panel } from '../../components/ui';
+import { ago, count, moment } from '../../protection';
 import { filterSessions } from '../sessions/list';
-import { METRICS, toCsv, winners } from './metrics';
+import { NOT_MEASURED, costText, usageSource } from '../sessions/measures';
+import { comparable, METRICS, toCsv, winners } from './metrics';
 
 /** More columns than this cannot be read side by side. */
 const MOST = 4;
@@ -66,6 +67,9 @@ export function ComparePage() {
 
   return (
     <>
+      <Head title="Compare sessions">
+        The same facts side by side. Two sessions are only comparable when they had the same task.
+      </Head>
       {error && <Failure message={error} onRetry={() => setAttempt(attempt + 1)} />}
 
       {runs.length > 1 && (
@@ -96,7 +100,7 @@ export function ComparePage() {
               <tbody>
                 {METRICS.map((metric) => {
                   const values = runs.map(metric.value);
-                  const best = winners(values, metric.best);
+                  const best = comparable(runs) ? winners(values, metric.best) : [];
                   return (
                     <tr
                       key={metric.id}
@@ -107,19 +111,38 @@ export function ComparePage() {
                         className="px-4 py-2 text-left text-sm font-normal text-hawk-text2"
                       >
                         {metric.label}
+                        <span className="block text-xs text-hawk-text3">{metric.source}</span>
                       </th>
                       {values.map((value, index) => (
                         <td
                           key={runs[index]!.session.id}
-                          className={`px-4 py-2 tabular-nums ${best.includes(index) ? 'font-semibold text-hawk-green' : 'text-hawk-text'}`}
+                          className={`px-4 py-2 align-top tabular-nums ${value === null ? 'text-hawk-text2' : best.includes(index) ? 'font-semibold text-hawk-green' : 'text-hawk-text'}`}
                         >
-                          {value === null ? 'Not measured' : metric.text(value)}
-                          {best.includes(index) && <span className="sr-only"> (best)</span>}
+                          {value === null ? NOT_MEASURED : metric.text(value)}
+                          {best.includes(index) && (
+                            <span className="text-xs font-normal"> best</span>
+                          )}
                         </td>
                       ))}
                     </tr>
                   );
                 })}
+                <tr className="align-top">
+                  <th
+                    scope="row"
+                    className="px-4 py-2 text-left text-sm font-normal text-hawk-text2"
+                  >
+                    About the cost
+                  </th>
+                  {runs.map(({ session }) => (
+                    <td key={session.id} className="px-4 py-2 text-xs leading-5 text-hawk-text2">
+                      {usageSource(session)}
+                      {session.usage.last_at &&
+                        ` Last answer read: ${moment(session.usage.last_at)}.`}
+                      {session.status === 'recording' && ' This session still runs.'}
+                    </td>
+                  ))}
+                </tr>
               </tbody>
             </table>
           </div>
@@ -181,7 +204,10 @@ export function ComparePage() {
                     </span>
                   </span>
                   <span className="text-xs tabular-nums text-hawk-text2">
-                    ${session.total_cost_usd.toFixed(2)}, {count(session.total_actions, 'action')}
+                    {session.usage.cost_usd === null
+                      ? 'Cost not measured'
+                      : costText(session.usage.cost_usd)}
+                    , {count(session.total_actions, 'action')}
                   </span>
                 </label>
               );

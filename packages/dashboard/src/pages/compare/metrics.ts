@@ -1,16 +1,21 @@
 import type { SessionComparisonData } from '../../api';
+import { costText } from '../sessions/measures';
 
 export interface Metric {
   id: string;
   label: string;
-  /** Which end is better. Some numbers are neither good nor bad. */
+  /** Where the number comes from, and its unit when the value does not say it. */
+  source: string;
+  /**
+   * Which end is better. Most numbers are neither good nor bad: a session that waited for a person
+   * is longer, and one that was blocked more often may only have had a harder task.
+   */
   best?: 'low' | 'high';
   value: (run: SessionComparisonData) => number | null;
   text: (value: number) => string;
 }
 
 const whole = (value: number) => Math.round(value).toLocaleString('en-US');
-const dollars = (value: number) => `$${value.toFixed(value > 0 && value < 0.1 ? 4 : 2)}`;
 
 export function time(ms: number): string {
   const seconds = Math.floor(ms / 1000);
@@ -22,15 +27,23 @@ export function time(ms: number): string {
 export const METRICS: Metric[] = [
   {
     id: 'cost',
-    label: 'Cost',
+    label: 'Cost, estimated',
+    source: 'US dollars at public prices, from the transcript of the agent. Not a bill',
     best: 'low',
-    value: (run) => run.session.total_cost_usd,
-    text: dollars,
+    value: (run) => run.session.usage.cost_usd,
+    text: costText,
   },
-  { id: 'duration', label: 'Duration', best: 'low', value: (run) => run.durationMs, text: time },
+  {
+    id: 'duration',
+    label: 'Duration',
+    source: 'From the first event to the last, waiting included',
+    value: (run) => run.durationMs,
+    text: time,
+  },
   {
     id: 'drift',
     label: 'On track',
+    source: 'Drift score, by local rules',
     best: 'high',
     value: (run) => run.session.final_drift_score,
     text: (value) => `${Math.round(value)}/100`,
@@ -38,22 +51,58 @@ export const METRICS: Metric[] = [
   {
     id: 'blocked',
     label: 'Blocked actions',
-    best: 'low',
+    source: 'Recorded events',
     value: (run) => run.stats.guardrail_count,
     text: whole,
   },
   {
     id: 'errors',
     label: 'Errors',
+    source: 'Recorded events',
     best: 'low',
     value: (run) => run.stats.error_count,
     text: whole,
   },
-  { id: 'actions', label: 'Actions', value: (run) => run.session.total_actions, text: whole },
-  { id: 'commands', label: 'Commands', value: (run) => run.stats.command_count, text: whole },
-  { id: 'files', label: 'Files changed', value: (run) => run.filesChanged.length, text: whole },
-  { id: 'tokens', label: 'Tokens', value: (run) => run.session.total_tokens, text: whole },
+  {
+    id: 'actions',
+    label: 'Actions',
+    source: 'Recorded events: commands, files, calls',
+    value: (run) => run.session.total_actions,
+    text: whole,
+  },
+  {
+    id: 'commands',
+    label: 'Commands',
+    source: 'Recorded events',
+    value: (run) => run.stats.command_count,
+    text: whole,
+  },
+  {
+    id: 'files',
+    label: 'Files changed',
+    source: 'Different files',
+    value: (run) => run.filesChanged.length,
+    text: whole,
+  },
+  {
+    id: 'tokens',
+    label: 'Tokens',
+    source: 'From the transcript, cache included',
+    value: (run) => run.session.usage.tokens,
+    text: whole,
+  },
+  {
+    id: 'cached',
+    label: 'Of which from the cache',
+    source: 'Read again at a much lower price',
+    value: (run) => (run.session.usage.tokens === null ? null : run.session.usage.cached_tokens),
+    text: whole,
+  },
 ];
+
+/** While one still runs, its numbers are not final and nobody wins. */
+export const comparable = (runs: SessionComparisonData[]): boolean =>
+  runs.every((run) => run.session.status !== 'recording');
 
 /** Positions of the best value. Nobody wins alone, or when everyone is equal. */
 export function winners(values: (number | null)[], best: Metric['best']): number[] {

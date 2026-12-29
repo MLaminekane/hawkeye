@@ -19,7 +19,8 @@ export function filterSessions(
   const order: Record<SortKey, (a: SessionData, b: SessionData) => number> = {
     date: (a, b) => b.started_at.localeCompare(a.started_at),
     actions: (a, b) => b.total_actions - a.total_actions,
-    cost: (a, b) => b.total_cost_usd - a.total_cost_usd,
+    // Unknown is not cheap: those come last.
+    cost: (a, b) => (b.usage.cost_usd ?? -1) - (a.usage.cost_usd ?? -1),
     // The lowest score first. A session without a score says nothing.
     drift: (a, b) => (a.final_drift_score ?? 101) - (b.final_drift_score ?? 101),
   };

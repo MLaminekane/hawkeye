@@ -19,8 +19,10 @@ import {
   type RcaResult,
 } from '../../api';
 import { Button, ConfirmButton, Failure, Loading, Tag } from '../../components/ui';
-import { useProtection } from '../../state';
+import { moment } from '../../protection';
+import { useLoad, useProtection } from '../../state';
 import { TimelineBar } from '../../components/TimelineBar';
+import { costText, NOT_MEASURED, usageSource } from '../sessions/measures';
 import { CostBreakdown, EventBadge, EventRow, Fact, FilesChanged } from './components';
 import {
   formatFullTimestamp,
@@ -37,8 +39,9 @@ export function SessionDetailPage() {
   const [driftSnapshots, setDriftSnapshots] = useState<DriftSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const { data, can, run } = useProtection();
-  const active = data?.sessions.some((s) => s.hawkeyeId === id) ?? false;
+  const { can, run } = useProtection();
+  const { data: overview } = useLoad(() => api.overview(1));
+  const active = overview?.sessions.find((s) => s.hawkeyeId === id);
   const [expandedEvent, setExpandedEvent] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
@@ -297,9 +300,6 @@ export function SessionDetailPage() {
     typeCounts[e.type] = (typeCounts[e.type] || 0) + 1;
   });
 
-  // Compute total cost from visible events
-  const totalCost = visibleEvents.reduce((sum, e) => sum + (e.cost_usd || 0), 0);
-
   // Find critical drift alerts
   const criticalDrifts = driftSnapshots.filter((d) => d.flag === 'critical');
   const fileChangeCount = (typeCounts['file_write'] || 0) + (typeCounts['file_delete'] || 0);
@@ -400,7 +400,7 @@ export function SessionDetailPage() {
             {isRecording && active && can('operator') && (
               <ConfirmButton
                 question="Stop this session?"
-                onConfirm={() => void run(() => api.stop(session.id))}
+                onConfirm={() => void run(() => api.stop(active.id))}
               >
                 Stop
               </ConfirmButton>
@@ -425,13 +425,17 @@ export function SessionDetailPage() {
           <Fact label="Blocked" tone={blockedCount > 0 ? 'text-hawk-red' : undefined}>
             {blockedCount}
           </Fact>
-          <Fact label="Cost">${(totalCost || session.total_cost_usd).toFixed(2)}</Fact>
+          <Fact label="Cost, estimated">{costText(session.usage.cost_usd)}</Fact>
           <Fact label="Drift" tone={getDriftColor(liveDriftScore)}>
             {liveDriftScore != null
               ? `${liveDriftScore}/100, ${getDriftLabel(liveDriftScore).toLowerCase()}`
-              : 'Not measured'}
+              : NOT_MEASURED}
           </Fact>
         </dl>
+        <p className="text-xs leading-5 text-hawk-text2">
+          {usageSource(session)}
+          {session.usage.last_at && ` Last answer read: ${moment(session.usage.last_at)}.`}
+        </p>
       </section>
 
       {/* ─── Time Travel Debugger ─── */}

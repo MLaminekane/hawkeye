@@ -139,7 +139,9 @@ export function CostBreakdown({ events }: { events: EventData[] }) {
     return (
       <div className="rounded-xl border border-hawk-border-subtle bg-hawk-surface p-3">
         <h3 className="mb-3 font-display text-sm font-semibold text-hawk-text">Cost Breakdown</h3>
-        <p className="font-mono text-xs text-hawk-text3">No LLM costs recorded</p>
+        <p className="font-mono text-xs text-hawk-text3">
+          Not measured: no answer of the model has a cost in this recording
+        </p>
       </div>
     );
   }

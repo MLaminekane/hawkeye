@@ -1,15 +1,40 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { api, ApiError, hawkeyeWs, type OverviewData, type Role } from '../api';
+import { api, ApiError, hawkeyeWs, type HomeData, type Role } from '../api';
+import { LEVELS, moment } from '../protection';
 import { ProtectionContext, useProtection } from '../state';
-import { Button, Code, ConfirmButton, Failure, Loading } from './ui';
+import { FreezeButton, HoldBar } from './Freeze';
+import { Code, Failure, Loading, Tag } from './ui';
 
-const PAGES = [
-  { to: '/', label: 'Security' },
-  { to: '/log', label: 'Log' },
-  { to: '/sessions', label: 'Sessions' },
-  { to: '/compare', label: 'Compare' },
-  { to: '/settings', label: 'Settings' },
+/** First what decides, then what checks, then what only looks back. */
+const MENU = [
+  {
+    title: 'Control',
+    pages: [
+      { to: '/', label: 'Home' },
+      { to: '/approvals', label: 'Approvals' },
+      { to: '/activity', label: 'Activity' },
+      { to: '/agents', label: 'Agents' },
+      { to: '/policy', label: 'Policy' },
+      { to: '/journal', label: 'Journal' },
+    ],
+  },
+  {
+    title: 'Checks',
+    pages: [
+      { to: '/apps', label: 'Applications' },
+      { to: '/sentinel', label: 'This machine' },
+      { to: '/intrusion', label: 'Intrusion tests' },
+    ],
+  },
+  {
+    title: 'Analysis',
+    pages: [
+      { to: '/sessions', label: 'Sessions' },
+      { to: '/compare', label: 'Compare' },
+    ],
+  },
+  { title: 'Setup', pages: [{ to: '/settings', label: 'Settings' }] },
 ];
 
 function ThemeButton() {
@@ -26,7 +51,7 @@ function ThemeButton() {
       type="button"
       onClick={toggle}
       aria-label={light ? 'Use the dark theme' : 'Use the light theme'}
-      className="rounded-lg px-2 py-1.5 text-hawk-text2 hover:bg-hawk-surface2 hover:text-hawk-text"
+      className="rounded-lg px-2 py-1.5 text-hawk-text2 hover:bg-hawk-surface2 hover:text-hawk-text focus-visible:outline-2 focus-visible:outline-hawk-orange"
     >
       {light ? '☾' : '☀'}
     </button>
@@ -54,109 +79,97 @@ function SignIn({ expired }: { expired: boolean }) {
   );
 }
 
-/** Seen on every page, because it changes the meaning of everything else. */
-function StopBar() {
-  const { data, can, run } = useProtection();
-  const everything = data?.stops.find((s) => s.target === '*');
-  if (!everything)
-    return data?.frozen ? <FreezeBar by={data.frozen.by} reason={data.frozen.reason} /> : null;
+function Menu() {
+  const { home } = useProtection();
+  const waiting = home?.approvals.length ?? 0;
   return (
-    <div role="alert" className="border-b border-hawk-red/40 bg-hawk-red/15">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm text-hawk-text sm:px-6">
-        <span>
-          <strong>Every agent is stopped</strong> by {everything.by}: {everything.reason}
-        </span>
-        {can('operator') && (
-          <Button onClick={() => void run(() => api.resume('*'))}>Let them continue</Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function FreezeBar({ by, reason }: { by: string; reason: string }) {
-  const { can, run } = useProtection();
-  return (
-    <div role="alert" className="border-b border-hawk-amber/40 bg-hawk-amber/15">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm text-hawk-text sm:px-6">
-        <span>
-          <strong>Every change is frozen</strong> by {by}: {reason}. Agents can still read.
-        </span>
-        {can('operator') && (
-          <Button onClick={() => void run(() => api.unfreeze())}>Allow changes again</Button>
-        )}
-      </div>
+    <div className="scrollbar-hide flex gap-1 overflow-x-auto lg:block lg:space-y-5 lg:overflow-visible">
+      {MENU.map(({ title, pages }) => (
+        <div key={title} className="contents lg:block">
+          <p className="hidden px-3 pb-1 text-xs font-medium text-hawk-text3 lg:block">{title}</p>
+          {pages.map(({ to, label }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/'}
+              className={({ isActive }) =>
+                `flex items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-hawk-orange ${
+                  isActive
+                    ? 'bg-hawk-surface3 font-medium text-hawk-text'
+                    : 'text-hawk-text2 hover:bg-hawk-surface2 hover:text-hawk-text'
+                }`
+              }
+            >
+              {label}
+              {to === '/approvals' && waiting > 0 && (
+                <span
+                  aria-label={`${waiting} waiting for a decision`}
+                  className="rounded-full bg-hawk-orange px-1.5 text-xs font-semibold tabular-nums text-hawk-bg"
+                >
+                  {waiting}
+                </span>
+              )}
+            </NavLink>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
 
 function Shell() {
-  const { data, can, run, message, clearMessage } = useProtection();
-  const waiting = data?.approvals.length ?? 0;
-  const stopped = data?.stops.some((s) => s.target === '*') ?? false;
+  const { home, error, readAt, reload, me, message, clearMessage } = useProtection();
+  const level = home && LEVELS[home.state.level];
+  const { pathname } = useLocation();
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">
+      <a
+        href="#content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-hawk-surface focus:px-3 focus:py-2 focus:text-hawk-text"
+      >
+        Skip the menu
+      </a>
       <nav
         aria-label="Main"
-        className="sticky top-0 z-40 border-b border-hawk-border-subtle bg-hawk-surface"
+        className="sticky top-0 z-40 border-b border-hawk-border-subtle bg-hawk-surface px-3 py-2 lg:flex lg:h-screen lg:flex-col lg:gap-5 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:py-4"
       >
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 sm:px-6">
+        <div className="flex items-center justify-between gap-2 pb-2 lg:px-1 lg:pb-0">
           <Link to="/" className="flex items-center gap-2 font-semibold text-hawk-text">
             <img src="/favicon.svg" alt="" className="h-6 w-6" />
             Hawkeye
           </Link>
-          <div className="scrollbar-hide order-last flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto sm:flex-1">
-            {PAGES.map(({ to, label }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={to === '/'}
-                className={({ isActive }) =>
-                  `flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${
-                    isActive
-                      ? 'bg-hawk-surface3 font-medium text-hawk-text'
-                      : 'text-hawk-text2 hover:text-hawk-text'
-                  }`
-                }
-              >
-                {label}
-                {to === '/' && waiting > 0 && (
-                  <span
-                    aria-label={`${waiting} waiting for a decision`}
-                    className="rounded-full bg-hawk-amber px-1.5 text-xs font-semibold text-hawk-bg"
-                  >
-                    {waiting}
-                  </span>
-                )}
-              </NavLink>
-            ))}
-          </div>
-          <div className="ml-auto flex items-center gap-2">
+          <span className="flex items-center gap-2">
+            <span className="lg:hidden">{level && <Tag tone={level.tone}>{level.label}</Tag>}</span>
             <ThemeButton />
-            {can('operator') && !stopped && !data?.frozen && (
-              <ConfirmButton
-                question="Refuse every change?"
-                onConfirm={() => void run(() => api.freeze())}
-              >
-                Freeze changes
-              </ConfirmButton>
-            )}
-            {can('operator') && !stopped && (
-              <ConfirmButton
-                question="Refuse every action?"
-                onConfirm={() => void run(() => api.stop('*'))}
-              >
-                Stop everything
-              </ConfirmButton>
-            )}
-          </div>
+          </span>
+        </div>
+        {/* The home page says it in full, just beside. */}
+        {level && pathname !== '/' && (
+          <Link to="/" className="hidden px-3 lg:block">
+            <Tag tone={level.tone}>{level.label}</Tag>
+          </Link>
+        )}
+        <Menu />
+        <div className="hidden space-y-3 lg:mt-auto lg:block">
+          {pathname !== '/' && <FreezeButton />}
+          <p className="px-1 text-xs text-hawk-text3">
+            {me.name}, {me.role}
+          </p>
         </div>
       </nav>
-      <StopBar />
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6">
-        {message && <Failure message={message} onRetry={clearMessage} />}
-        <Outlet />
-      </main>
+      <div className="min-w-0">
+        <HoldBar />
+        <main id="content" className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6">
+          {error && home && readAt && (
+            <Failure
+              message={`${error} This page shows ${moment(new Date(readAt).toISOString())}.`}
+              onRetry={() => void reload()}
+            />
+          )}
+          {message && <Failure message={message} label="Close" onRetry={clearMessage} />}
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }
@@ -164,20 +177,20 @@ function Shell() {
 const RANK: Role[] = ['viewer', 'operator', 'admin'];
 
 export function Layout() {
-  const [role, setRole] = useState<Role | null>(null);
+  const [me, setMe] = useState<{ name: string; role: Role } | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'signed-out' | 'offline'>('loading');
-  const [data, setData] = useState<OverviewData | null>(null);
+  const [home, setHome] = useState<HomeData | null>(null);
+  const [readAt, setReadAt] = useState<number | null>(null);
+  const [turn, setTurn] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [days, setDays] = useState(1);
-  const [everyProject, setEveryProject] = useState(false);
   const { search } = useLocation();
   const latest = useRef(0);
 
   const signIn = useCallback(async () => {
     setState('loading');
     try {
-      setRole((await api.me()).role);
+      setMe(await api.me());
       setState('ready');
     } catch (cause) {
       setState(cause instanceof ApiError && cause.status === 401 ? 'signed-out' : 'offline');
@@ -186,15 +199,17 @@ export function Layout() {
   useEffect(() => void signIn(), [signIn]);
 
   const reload = useCallback(async () => {
-    const turn = ++latest.current;
+    const mine = ++latest.current;
+    setTurn((n) => n + 1);
     try {
-      const next = await api.overview(days, everyProject ? 'all' : undefined);
+      const next = await api.home();
       // A slow answer must not replace a newer one.
-      if (turn !== latest.current) return;
-      setData(next);
+      if (mine !== latest.current) return;
+      setHome(next);
+      setReadAt(Date.now());
       setError(null);
     } catch (cause) {
-      if (turn !== latest.current) return;
+      if (mine !== latest.current) return;
       if (cause instanceof ApiError && cause.status === 401) setState('signed-out');
       else
         setError(
@@ -203,19 +218,21 @@ export function Layout() {
             : 'Hawkeye does not answer. Is `hawkeye serve` still running?',
         );
     }
-  }, [days, everyProject]);
+  }, []);
 
   useEffect(() => {
     if (state !== 'ready') return;
     void reload();
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const soon = (delay: number) => {
-      timer ??= setTimeout(() => {
-        timer = null;
-        void reload();
-      }, delay);
-    };
-    const unsubscribe = hawkeyeWs.subscribe((m) => soon(m.type === 'guard' ? 300 : 3000));
+    const unsubscribe = hawkeyeWs.subscribe((m) => {
+      timer ??= setTimeout(
+        () => {
+          timer = null;
+          void reload();
+        },
+        m.type === 'guard' ? 300 : 3000,
+      );
+    });
     const regular = setInterval(() => void reload(), 30_000);
     return () => {
       unsubscribe();
@@ -226,27 +243,29 @@ export function Layout() {
 
   const value = useMemo(
     () => ({
-      data,
+      home,
       error,
+      readAt,
+      turn,
       reload,
-      days,
-      setDays,
-      everyProject,
-      setEveryProject,
+      me: me ?? { name: '', role: 'viewer' as const },
       message,
       clearMessage: () => setMessage(null),
-      can: (needed: Role) => role !== null && RANK.indexOf(role) >= RANK.indexOf(needed),
+      can: (needed: Role) => me !== null && RANK.indexOf(me.role) >= RANK.indexOf(needed),
       run: async (action: () => Promise<unknown>) => {
         setMessage(null);
+        let worked = true;
         try {
           await action();
         } catch (cause) {
+          worked = false;
           setMessage(cause instanceof Error ? cause.message : String(cause));
         }
         await reload();
+        return worked;
       },
     }),
-    [data, error, reload, days, everyProject, message, role],
+    [home, error, readAt, turn, reload, message, me],
   );
 
   if (state === 'loading') return <Loading />;

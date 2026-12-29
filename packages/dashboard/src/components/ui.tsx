@@ -1,6 +1,7 @@
 /** Small pieces shared by the pages. */
 
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
 
@@ -21,6 +22,98 @@ export function Tag({ tone, children }: { tone: Tone; children: ReactNode }) {
     >
       <span aria-hidden="true">{SYMBOLS[tone]}</span>
       {children}
+    </span>
+  );
+}
+
+/** Title of a page, and what the page is for. */
+export function Head({
+  title,
+  children,
+  aside,
+}: {
+  title: string;
+  children?: ReactNode;
+  aside?: ReactNode;
+}) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0 max-w-3xl">
+        <h1 className="text-xl font-semibold text-hawk-text">{title}</h1>
+        {children && <p className="mt-1 text-sm leading-6 text-hawk-text2">{children}</p>}
+      </div>
+      {aside}
+    </header>
+  );
+}
+
+/** Names and values. A missing value is said, never drawn as a zero. */
+export function Facts({ rows }: { rows: [name: string, value: ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] content-start gap-x-3 gap-y-1.5 text-sm">
+      {rows
+        .filter(([, value]) => value !== null && value !== undefined && value !== '')
+        .map(([name, value]) => (
+          <div key={name} className="contents">
+            <dt className="text-hawk-text2">{name}</dt>
+            <dd className="min-w-0 break-words text-hawk-text">{value}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+export const INPUT =
+  'w-full rounded-lg border border-hawk-border bg-hawk-bg px-3 py-1.5 text-sm text-hawk-text placeholder:text-hawk-text3 focus-visible:outline-2 focus-visible:outline-hawk-orange disabled:opacity-60';
+
+export function Labelled({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <label className="block space-y-1">
+      <span className="text-xs text-hawk-text2">{label}</span>
+      {children}
+      {hint && <span className="block text-xs text-hawk-text3">{hint}</span>}
+    </label>
+  );
+}
+
+/** Copies a command. The browser can refuse: the text stays selectable. */
+export function Copy({ text, label = 'Copy' }: { text: string; label?: string }) {
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    if (!said) return;
+    const timer = setTimeout(() => setSaid(null), 3000);
+    return () => clearTimeout(timer);
+  }, [said]);
+  return (
+    <Button
+      onClick={() =>
+        void navigator.clipboard
+          .writeText(text)
+          .then(() => setSaid('Copied'))
+          .catch(() => setSaid('Select it by hand'))
+      }
+    >
+      {said ?? label}
+    </Button>
+  );
+}
+
+/** A command for a terminal: the page cannot run it, and says where it goes. */
+export function Command({ children }: { children: string }) {
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <code className="min-w-0 break-all rounded-lg bg-hawk-surface2 px-2.5 py-1.5 font-mono text-sm text-hawk-text">
+        {children}
+      </code>
+      <Copy text={children} />
     </span>
   );
 }
@@ -46,22 +139,28 @@ export function Panel({
 }
 
 const BUTTONS = {
-  primary: 'border-transparent bg-hawk-text text-hawk-bg hover:opacity-90',
+  primary: 'border-transparent bg-hawk-orange text-hawk-bg hover:opacity-90',
   plain: 'border-hawk-border bg-hawk-surface2 text-hawk-text hover:bg-hawk-surface3',
   danger: 'border-hawk-red/40 bg-hawk-red/10 text-hawk-red hover:bg-hawk-red/20',
 };
+
+const BUTTON =
+  'rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hawk-orange disabled:cursor-not-allowed disabled:opacity-50';
 
 export function Button({
   look = 'plain',
   className = '',
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof BUTTONS }) {
+  return <button type="button" className={`${BUTTON} ${BUTTONS[look]} ${className}`} {...rest} />;
+}
+
+/** Goes to another page. It looks like a button because it is the next thing to do. */
+export function ButtonLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hawk-orange disabled:cursor-not-allowed disabled:opacity-50 ${BUTTONS[look]} ${className}`}
-      {...rest}
-    />
+    <Link to={to} className={`${BUTTON} ${BUTTONS.primary}`}>
+      {children}
+    </Link>
   );
 }
 
@@ -71,11 +170,13 @@ export function ConfirmButton({
   question,
   onConfirm,
   disabled,
+  look = 'danger',
 }: {
   children: ReactNode;
   question: string;
   onConfirm: () => void;
   disabled?: boolean;
+  look?: keyof typeof BUTTONS;
 }) {
   const [asking, setAsking] = useState(false);
   useEffect(() => {
@@ -85,7 +186,7 @@ export function ConfirmButton({
   }, [asking]);
   if (!asking)
     return (
-      <Button look="danger" disabled={disabled} onClick={() => setAsking(true)}>
+      <Button look={look} disabled={disabled} onClick={() => setAsking(true)}>
         {children}
       </Button>
     );
@@ -93,7 +194,7 @@ export function ConfirmButton({
     <span className="inline-flex items-center gap-2 text-sm text-hawk-text">
       {question}
       <Button
-        look="danger"
+        look={look}
         autoFocus
         onClick={() => {
           setAsking(false);
@@ -130,7 +231,7 @@ export function Choice<T extends string | number>({
           type="button"
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
-          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-hawk-orange ${
             value === option.value
               ? 'bg-hawk-surface3 text-hawk-text'
               : 'text-hawk-text2 hover:text-hawk-text'
@@ -152,7 +253,15 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
-export function Failure({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function Failure({
+  message,
+  onRetry,
+  label = 'Try again',
+}: {
+  message: string;
+  onRetry?: () => void;
+  label?: string;
+}) {
   return (
     <div
       role="alert"
@@ -164,7 +273,7 @@ export function Failure({ message, onRetry }: { message: string; onRetry?: () =>
         </span>
         {message}
       </span>
-      {onRetry && <Button onClick={onRetry}>Try again</Button>}
+      {onRetry && <Button onClick={onRetry}>{label}</Button>}
     </div>
   );
 }

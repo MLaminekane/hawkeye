@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionComparisonData } from '../../api';
-import { METRICS, toCsv, winners } from './metrics';
+import { comparable, METRICS, toCsv, winners } from './metrics';
 
-const run = (objective: string): SessionComparisonData => ({
+const run = (
+  objective: string,
+  usage: Partial<SessionComparisonData['session']['usage']> = {},
+): SessionComparisonData => ({
   session: {
     id: 'session-1',
     objective,
@@ -18,6 +21,16 @@ const run = (objective: string): SessionComparisonData => ({
     total_actions: 12,
     final_drift_score: null,
     developer: null,
+    usage: {
+      responses: 4,
+      tokens: 1200,
+      cached_tokens: 900,
+      cost_usd: 1.25,
+      last_at: null,
+      left_out: 0,
+      counted_twice: false,
+      ...usage,
+    },
   },
   stats: {
     total_events: 24,
@@ -50,12 +63,37 @@ describe('winners', () => {
   });
 });
 
+describe('what was not measured', () => {
+  const metric = (id: string) => METRICS.find((m) => m.id === id)!;
+  // The columns of the table still hold a zero: that is what older pages showed.
+  const unknown = run('b', { responses: 0, tokens: null, cached_tokens: 0, cost_usd: null });
+
+  it('stays unknown, and does not win against a real cost', () => {
+    unknown.session.total_cost_usd = 0;
+    for (const id of ['cost', 'tokens', 'cached']) expect(metric(id).value(unknown)).toBeNull();
+    const costs = [run('a'), unknown].map(metric('cost').value);
+    expect(winners(costs, 'low')).toEqual([]);
+    expect(toCsv([unknown])).toMatch(/,,300000,,2,1,12,5,2,,$/);
+  });
+
+  it('says where each number comes from', () => {
+    for (const { id, source } of METRICS) expect(source, id).not.toBe('');
+  });
+
+  it('compares only finished sessions', () => {
+    const live = run('a');
+    live.session.status = 'recording';
+    expect(comparable([run('a'), run('b')])).toBe(true);
+    expect(comparable([run('a'), live])).toBe(false);
+  });
+});
+
 describe('toCsv', () => {
   it('writes one column for each metric, empty when unknown', () => {
     const [header, row] = toCsv([run('Fix "it", now')]).split('\n');
     expect(header!.split(',')).toHaveLength(6 + METRICS.length);
     expect(row).toContain('"Fix ""it"", now"');
-    expect(row!.endsWith('1.25,300000,,2,1,12,5,2,1200')).toBe(true);
+    expect(row!.endsWith('1.25,300000,,2,1,12,5,2,1200,900')).toBe(true);
   });
 
   it('does not let an objective become a formula', () => {
