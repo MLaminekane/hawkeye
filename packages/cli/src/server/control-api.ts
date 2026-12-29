@@ -29,7 +29,7 @@ import { installedShims, realBinary } from '../governor/shims.js';
 import { openBundle, parsePolicy, signerNames, type Bundle } from '../governor/signed.js';
 import { governedRuns, simulate } from '../governor/simulate.js';
 import { POLICY_TEMPLATE } from '../governor/template.js';
-import { hookStates } from '../hook-config.js';
+import { agentsHere, hookStates } from '../hook-config.js';
 import { monitorAlive } from '../monitor.js';
 import { loadPolicy } from '../policy.js';
 import { teamServer, teamState } from '../team/member.js';
@@ -255,12 +255,14 @@ export class ControlApi {
       settingsProblem: config.problem,
       untrusted: config.untrusted,
       failMode: config.failMode,
-      hooks: hookStates(project).map(({ target, guards, failsClosed, problem }) => ({
+      hooks: hookStates(project).map(({ target, scope, guards, failsClosed, problem }) => ({
         target,
+        everywhere: scope === 'user',
         guards,
         failsClosed,
         problem,
       })),
+      agentsHere: agentsHere(),
       shims: installedShims(store.home).map((tool) => ({ tool, found: realBinary(tool) !== null })),
       policy: {
         mode: policy.mode,

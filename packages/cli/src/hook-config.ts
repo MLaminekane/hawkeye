@@ -191,6 +191,10 @@ export interface HookState {
   problem: string | null;
 }
 
+/** Agents used on this machine, with or without a hook: their own folder exists. */
+export const agentsHere = (): HookTarget[] =>
+  (['claude', 'codex'] as const).filter((target) => existsSync(dirname(hookFile(target, 'user'))));
+
 /** Every hook file that exists for this project, with what it really covers. */
 export function hookStates(project = process.cwd()): HookState[] {
   const states: HookState[] = [];

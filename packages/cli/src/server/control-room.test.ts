@@ -17,7 +17,8 @@ const facts = (changes: Partial<RoomFacts> = {}): RoomFacts => ({
   settingsProblem: null,
   untrusted: [],
   failMode: 'closed',
-  hooks: [{ target: 'claude', guards: true, failsClosed: true, problem: null }],
+  hooks: [{ target: 'claude', everywhere: true, guards: true, failsClosed: true, problem: null }],
+  agentsHere: ['claude'],
   shims: [{ tool: 'kubectl', found: true }],
   policy: {
     mode: 'enforce',
@@ -79,7 +80,11 @@ describe('roomState', () => {
     for (const broken of [
       { audit: { ok: false, entries: 3, problem: 'Entry 2 was changed' } },
       { hooks: [] },
-      { hooks: [{ target: 'claude', guards: true, failsClosed: true, problem: 'gone' }] },
+      {
+        hooks: [
+          { target: 'claude', everywhere: true, guards: true, failsClosed: true, problem: 'gone' },
+        ],
+      },
       { policy: { ...facts().policy, altered: 'the policy in force was removed' } },
       { settingsProblem: 'config.json is damaged' },
     ])
@@ -115,12 +120,44 @@ describe('coverage', () => {
 
   it('always names blind spots, also when everything is on', () => {
     expect(coverage(facts()).blind.length).toBeGreaterThan(1);
-    const codex = { target: 'codex', guards: true, failsClosed: false, problem: null };
-    const claude = { target: 'claude', guards: false, failsClosed: false, problem: null };
+    const codex = {
+      target: 'codex',
+      everywhere: true,
+      guards: true,
+      failsClosed: false,
+      problem: null,
+    };
+    const claude = {
+      target: 'claude',
+      everywhere: true,
+      guards: false,
+      failsClosed: false,
+      problem: null,
+    };
     const blind = coverage(facts({ hooks: [codex, claude], failMode: 'open' })).blind.join('\n');
     expect(blind).toMatch(/Claude Code: no working hook/);
     expect(blind).toMatch(/Codex runs the action anyway/);
     expect(blind).toMatch(/failMode is open/);
+  });
+
+  it('says when the other projects, or another agent, are not checked', () => {
+    const [hook] = facts().hooks;
+    const about = (changes: Partial<RoomFacts>) => {
+      const { covers, blind } = coverage(facts(changes));
+      return { actions: covers[0]!.detail, blind: blind.join('\n') };
+    };
+    const local = about({ hooks: [{ ...hook!, everywhere: false }] });
+    expect(local.actions).toContain('Claude Code: only in this project');
+    expect(local.blind).toContain('Your other projects');
+    // A hook for every project that does not work covers nothing.
+    const broken = { ...hook!, problem: 'gone' };
+    expect(about({ hooks: [{ ...hook!, everywhere: false }, broken] }).blind).toContain(
+      'Your other',
+    );
+    expect(about({}).actions).not.toContain('only in this project');
+    expect(about({}).blind).not.toContain('Your other projects');
+    // Codex has no hook file at all: nothing else would name it.
+    expect(about({ agentsHere: ['claude', 'codex'] }).blind).toContain('Codex: no working hook');
   });
 });
 

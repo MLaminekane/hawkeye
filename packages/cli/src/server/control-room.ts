@@ -52,7 +52,16 @@ export interface RoomFacts {
   settingsProblem: string | null;
   untrusted: string[];
   failMode: 'closed' | 'open';
-  hooks: { target: string; guards: boolean; failsClosed: boolean; problem: string | null }[];
+  hooks: {
+    target: string;
+    /** Installed for every project of this account, not only for this one. */
+    everywhere: boolean;
+    guards: boolean;
+    failsClosed: boolean;
+    problem: string | null;
+  }[];
+  /** Agents used on this machine, with or without a hook. */
+  agentsHere: string[];
   /** Tools with a shim, and whether the real tool is on this machine. */
   shims: { tool: string; found: boolean }[];
   policy: {
@@ -216,10 +225,14 @@ export function coverage(facts: RoomFacts): Coverage {
   const governed = shims.filter((s) => s.found).map((s) => s.tool);
   const others = [
     ...new Set(
-      facts.hooks.map((h) => agentName(h.target)).filter((name) => !agents.includes(name)),
+      [...facts.hooks.map((h) => h.target), ...facts.agentsHere]
+        .map(agentName)
+        .filter((name) => !agents.includes(name)),
     ),
   ];
   const open = facts.hooks.filter((h) => h.guards && !h.problem && !h.failsClosed);
+  const everywhere = guarded({ ...facts, hooks: facts.hooks.filter((h) => h.everywhere) });
+  const onlyHere = agents.filter((name) => !everywhere.includes(name));
   const infrastructure: Cover = governed.length === 0 ? 'none' : enforced ? 'held' : 'watched';
   return {
     mode:
@@ -237,7 +250,7 @@ export function coverage(facts: RoomFacts): Coverage {
         state: agents.length > 0 ? 'held' : 'none',
         detail:
           agents.length > 0
-            ? `${list(agents)}: commands, files and tools are checked before they run. What is dangerous is refused or asked about.`
+            ? `${list(agents)}: commands, files and tools are checked before they run. What is dangerous is refused or asked about.${onlyHere.length > 0 ? ` ${list(onlyHere)}: only in this project.` : ''}`
             : 'No agent asks Hawkeye before it acts in this project.',
       },
       {
@@ -282,6 +295,11 @@ export function coverage(facts: RoomFacts): Coverage {
       },
     ],
     blind: [
+      ...(onlyHere.length > 0
+        ? [
+            `Your other projects: ${list(onlyHere)} is only checked where the hooks are installed. For every project: hawkeye hooks install --scope user`,
+          ]
+        : []),
       ...(others.length > 0 ? [`${list(others)}: no working hook, so nothing is checked.`] : []),
       ...(open.length > 0
         ? [
