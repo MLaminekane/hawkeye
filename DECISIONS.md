@@ -105,3 +105,5 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 65. **L'autonomie affichée s'arrête à L2, et elle est calculée** à partir de la politique et du passeport. « L2 » signifie ici : fait seul les changements ordinaires. Les correctifs proposés en PR, prévus au même niveau dans le plan, n'existent pas.
 66. **Les preuves de l'accueil portent leur date et leur commit.** Elles viennent de `evidence.json`, jamais d'un calcul de la page. Aucun score global : il cacherait les trois échecs.
 67. **Une vérification du journal vaut pour toutes les pages.** Les parcours de bout en bout ont montré l'accueil « Protected » pendant une minute après la découverte d'un journal modifié.
+68. **Un état se lit à sa forme et à son mot, la couleur vient ensuite.** Les pastilles colorées partout ne disaient plus ce qui était grave. L'orange ne sert qu'à ce qu'une personne peut faire, le rouge qu'à un vrai danger.
+69. **La relecture d'une session utilise un curseur, plus de menu au clic droit.** Les mêmes gestes (aller à une action, s'arrêter, repartir, dupliquer) sont des boutons visibles, utilisables au clavier.

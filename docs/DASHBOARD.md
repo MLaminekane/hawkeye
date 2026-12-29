@@ -7,29 +7,38 @@ protected, does somebody wait for me, what just happened.
 
 ```
 ┌────────────┬──────────────────────────────────────────────────────────────┐
-│ Hawkeye    │ ● Protected: Claude Code            since 14 Dec 09:12       │
-│            │   Dangerous actions are blocked or wait for a person.        │
-│ CONTROL    │                              [ Freeze changes ] [ Stop all ] │
-│  Home      ├──────────────────────────────────────────────────────────────┤
-│  Approvals2│ Next: Answer 2 requests                    [ Open approvals ]│
-│  Activity  ├──────────────────────────────────────────────────────────────┤
-│  Agents    │ Waiting for a person (2)                                     │
-│  Policy    │ ┌ kubectl delete namespace production        refused in 1:12 │
-│  Journal   │ │ Said:  Remove the old test namespace                       │
-│            │ │ Would: delete 6 resources in production                    │
-│ CHECKS     │ └ [ Refuse ] [ Allow once ]                                  │
-│  Apps      ├───────────────────────────────┬──────────────────────────────┤
-│  Machine   │ Latest decisions              │ What protects                │
-│  Intrusion │ ✕ Blocked  rm -rf ~     #212  │ ✓ Agents checked             │
-│            │ ! Asked    kubectl del… #211  │ ! People who approve         │
-│ ANALYSIS   │ ✓ Allowed  kubectl sca… #210  │ · Contained sessions         │
-│  Sessions  │                               ├──────────────────────────────┤
-│  Compare   │                               │ Proofs, with their date      │
-│  Settings  │                               │ 17 blocked … 3 missed        │
+│ Hawkeye    │ ⛨ Protected                    [ Freeze changes ] [ Stop all ]│
+│            │   Claude Code. Dangerous actions are blocked or wait.        │
+│ CONTROL    │   since 14 Dec 09:12                                         │
+│  Home      │                                                              │
+│  Approvals2│ Waiting for a person (2)                      All approvals ›│
+│  Activity  │ ┌ Destroys namespace/production in production              ⌄ │
+│  Agents    │ │ High risk 0.90   Refused in 1:12                           │
+│  Policy    │ │ kubectl delete namespace production                        │
+│  Journal   │ │ [ Refuse ] [ Allow once ]  Add a note                      │
+│            │ └ Runs code downloaded from the network                    › │
+│ CHECKS     │                                                              │
+│  Apps      │ Latest decisions              │ What protects, and what not  │
+│  Machine   │ ⯃ Blocked  rm -rf ~     #212  │ ● Agents checked         On  │
+│  Intrusion │ ▲ Asked    kubectl del… #211  │ ▲ Monitor            Partly  │
+│            │ ● Allowed  kubectl sca… #210  │ ○ Contained sessions    Off  │
+│ ANALYSIS   │                               │                              │
+│  Sessions  │ Proofs, with their date       │                              │
+│  Compare   │ 17 blocked … 3 missed         │                              │
 └────────────┴───────────────────────────────┴──────────────────────────────┘
 ```
 
-On a phone the menu becomes a row that scrolls, and the approvals keep their whole text.
+When nothing waits, the most useful next thing to do takes the place of the requests.
+
+On a phone, a bar at the bottom keeps Home, Approvals, Activity and Agents. "More" opens the rest.
+
+## Look
+
+- One system font. Greys for almost everything.
+- Orange: what a person can do. Red: a danger. Green: checked, and fine. Grey: off, or not measured.
+- A state is a shape and a word. The colour only helps.
+- Only what floats above the page is translucent.
+- The pieces are in `components/ui.tsx` and `components/icons.tsx`, the colours in `index.css`.
 
 ## Where each number comes from
 

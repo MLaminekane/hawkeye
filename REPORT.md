@@ -42,7 +42,7 @@ Livré avant : gouverneur, politique signée, gel, journal signé, pièges, inve
 
 | Vérification                                        | Résultat                                         |
 | --------------------------------------------------- | ------------------------------------------------ |
-| Tests                                               | 613 réussis, aucun désactivé                     |
+| Tests                                               | 616 réussis, aucun désactivé                     |
 | Parcours du tableau de bord dans un vrai Chrome     | 10 sur 10                                        |
 | Vrais outils : Kubernetes 1.38, `kubectl`, OpenTofu | 22 sur 22, pas refait depuis le tableau de bord  |
 | Scénarios d'intrusion                               | 17 bloqués, 4 confinés, 1 signalé, **3 manqués** |
