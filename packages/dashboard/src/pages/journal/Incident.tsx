@@ -63,8 +63,9 @@ function Around({ event }: { event: string }) {
     <div className="border-t border-hawk-border-subtle">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm text-hawk-text2">
         <span>
-          {count(related.length, 'entry', 'entries')} linked to it: same run, same approval, or same
-          session within {minutes} minutes of {moment(found.time)}.
+          {count(related.length, 'entry', 'entries')} linked to it: same run or approval, and within{' '}
+          {minutes} minutes of {moment(found.time)} the same session, the stops, the policy and the
+          accesses.
         </span>
         <Choice
           label="How far around"

@@ -125,6 +125,18 @@ export const fromLines = (text: string): string[] =>
     .map((line) => line.trim())
     .filter(Boolean);
 
+/** A rule on one line: its lists, and its numbers with their names. */
+export const ruleText = ({ type, config }: Rule): string =>
+  RULE_TYPES[type]!.fields.map(({ key, kind, label }) => {
+    const value = config[key];
+    if (kind === 'list') return fromLines(toLines(value)).join(', ');
+    if (typeof value !== 'number') return '';
+    const amount = value.toLocaleString('en-US');
+    return `${type === 'cost_limit' ? `$${amount}` : amount} ${label.toLowerCase()}`;
+  })
+    .filter(Boolean)
+    .join(', ');
+
 /** Shown before saving, next to the button. The server checks again. */
 export function problems(data: SettingsData): string[] {
   const found: string[] = [];

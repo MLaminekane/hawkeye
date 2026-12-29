@@ -232,7 +232,9 @@ export function writeReport({ from, to, now, before, problem, enforced }: Report
       `All ${answered} answers were yes. Look for a rule that could allow the routine ones, so that a question stays rare.`,
     );
   if (approvals.open > 0)
-    todo.push(`${many(approvals.open, 'question')} never got an answer. Check who is on duty.`);
+    todo.push(
+      `${many(approvals.open, 'question')} without an answer in this period. Check who is on duty.`,
+    );
   if (now.errors > 0)
     todo.push(`${many(now.errors, 'problem')} of Hawkeye itself in the log: \`hawkeye doctor\`.`);
   if (approvals.median !== null)

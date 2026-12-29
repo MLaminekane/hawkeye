@@ -10,6 +10,7 @@ import { scenarioCounts, seenAfter, verdictLine } from './intrusion/verdicts';
 import { readBlocks, readSpans } from './journal/blocks';
 import { decisionTable, diffLines, hunks, ruleFrom, withRule } from './policy/text';
 import { costText, scoreText, tokensText, totalsSource, usageSource } from './sessions/measures';
+import { ruleText } from './settings/rules';
 import { alertState, bytes, localState, readPart } from './settings/status';
 
 const NOW = Date.parse('2026-01-02T12:00:00Z');
@@ -196,10 +197,22 @@ describe('intrusion', () => {
   });
 });
 
+describe('a rule on one line', () => {
+  const rule = (type: string, config: Record<string, unknown>) =>
+    ruleText({ name: 'x', type, enabled: true, action: 'block', config });
+  it('names its numbers, and leaves out what is not set', () => {
+    expect(rule('cost_limit', { maxUsdPerSession: 5, maxUsdPerHour: 2 })).toBe(
+      '$5 per session, $2 per hour',
+    );
+    expect(rule('token_limit', { maxTokensPerSession: 20000 })).toBe('20,000 per session');
+    expect(rule('network_lock', { blockedHosts: ['a.test', 'b.test'] })).toBe('a.test, b.test');
+  });
+});
+
 describe('the report', () => {
   it('reads titles, lists and tables', () => {
     const text =
-      '# Week\n\n- one\n- two\n\n| Agent | Refused |\n| --- | ---: |\n| `a\\|b` | 3 |\n\nEnd\nhere\n';
+      '# Week\n\n- one\n- two\n\n| Agent | Refused |\n| --- | ---: |\n| `a\\|b` | 3 |\n\n---\n\nEnd\nhere\n';
     expect(readBlocks(text)).toEqual([
       { kind: 'title', level: 1, text: 'Week' },
       { kind: 'list', items: ['one', 'two'] },

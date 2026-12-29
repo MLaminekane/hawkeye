@@ -18,7 +18,7 @@ export function readBlocks(text: string): Block[] {
   for (const line of text.split('\n')) {
     const last = out.at(-1);
     const title = /^(#{1,4}) (.+)$/.exec(line);
-    if (line.trim() === '') out.push({ kind: 'text', text: '' });
+    if (line.trim() === '' || line === '---') out.push({ kind: 'text', text: '' });
     else if (title) out.push({ kind: 'title', level: title[1]!.length, text: title[2]! });
     else if (line.startsWith('- '))
       if (last?.kind === 'list') last.items.push(line.slice(2));

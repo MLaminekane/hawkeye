@@ -145,7 +145,7 @@ export function SessionsPage() {
                   </Link>
                   <span className="block truncate text-xs text-hawk-text2">
                     {[session.agent, session.developer, session.git_branch, ago(session.started_at)]
-                      .filter(Boolean)
+                      .filter((word) => word && word !== 'unknown')
                       .join(', ')}
                   </span>
                 </div>

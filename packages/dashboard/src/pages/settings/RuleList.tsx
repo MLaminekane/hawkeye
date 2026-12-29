@@ -11,7 +11,7 @@ import {
   Tag,
 } from '../../components/ui';
 import { count } from '../../protection';
-import { ACTIONS, fromLines, newRule, RULE_TYPES, toLines, type Rule } from './rules';
+import { ACTIONS, fromLines, newRule, RULE_TYPES, ruleText, toLines, type Rule } from './rules';
 
 export function Rules({
   rules,
@@ -75,14 +75,7 @@ export function Rules({
             <summary className="flex cursor-pointer flex-wrap items-center gap-3 px-4 py-2.5 hover:bg-hawk-surface2">
               <span className="w-36 text-sm font-medium text-hawk-text">{type.label}</span>
               <span className="min-w-0 flex-1 truncate font-mono text-xs text-hawk-text2">
-                {type.fields
-                  .map(({ key, kind }) =>
-                    kind === 'list'
-                      ? toLines(rule.config[key]).replaceAll('\n', ', ')
-                      : rule.config[key],
-                  )
-                  .filter(Boolean)
-                  .join(' / ')}
+                {ruleText(rule)}
               </span>
               <Tag tone={rule.enabled ? 'good' : 'neutral'}>
                 {rule.enabled
