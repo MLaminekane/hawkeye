@@ -29,7 +29,6 @@ import { accept, close, forget, known, pause } from '../watch/machine/incidents.
 import { machineReport } from '../watch/machine/index.js';
 import type { GuardStore } from '@mklamine/hawkeye-core/protection';
 import { listAccess, type Identity } from './access.js';
-import { readEvidence } from './evidence.js';
 import type { Reply } from './guard-api.js';
 
 const DAY = 24 * 60 * 60_000;
@@ -277,8 +276,6 @@ export class ProofApi {
     const get = (name: string): string | undefined => query.get(name) || undefined;
     try {
       switch (path) {
-        case '/api/evidence':
-          return ok(readEvidence());
         case '/api/journal/verify':
           // Not the remembered answer: the person asks now.
           return ok({ ...this.verifyNow(), time: new Date().toISOString() });

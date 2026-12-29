@@ -28,10 +28,7 @@ const MENU: { title: string; pages: Page[] }[] = [
   },
   {
     title: 'Checks',
-    pages: [
-      { to: '/sentinel', label: 'This machine', icon: 'machine' },
-      { to: '/intrusion', label: 'Intrusion tests', icon: 'intrusion' },
-    ],
+    pages: [{ to: '/sentinel', label: 'This machine', icon: 'machine' }],
   },
   {
     title: 'Analysis',

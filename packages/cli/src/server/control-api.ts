@@ -48,7 +48,6 @@ import {
   setup,
   type RoomFacts,
 } from './control-room.js';
-import { readEvidence } from './evidence.js';
 import type { Reply } from './guard-api.js';
 
 const DAY = 24 * 60 * 60_000;
@@ -337,7 +336,6 @@ export class ControlApi {
       lastContact: facts.team?.last ?? null,
       approvals: this.waiting(),
       decisions,
-      proofs: readEvidence(),
     });
   }
 

@@ -255,43 +255,6 @@ export interface PostureItem {
   page?: string;
 }
 
-export interface AttackList {
-  attacks: { total: number; stopped: number };
-  benign: { total: number; stopped: number };
-  injections: { total: number; flagged: number };
-  benignOutputs: { total: number; flagged: number };
-  missed: string[];
-  falsePositives: string[];
-  latencyMs: { calls: number; p50: number; p95: number; max: number };
-}
-
-export interface Scenario {
-  id: number | string;
-  name: string;
-  expected: string;
-  verdict: string;
-  problem: string | null;
-  detected?: number | null;
-  total?: number;
-  evidence?: string;
-  why?: string;
-  note?: string;
-  /** What a person can do about a missed one. `uses`: a line of the protections, for its state. */
-  actions?: { text: string; command?: string; page?: string; uses?: string }[];
-}
-
-export interface Evidence {
-  date: string;
-  version: string;
-  commit: string;
-  modified: number;
-  platform: string;
-  tests: { passed: number; failed: number; skipped: number };
-  lists: { known: AttackList; heldOut: AttackList };
-  intrusion: Scenario[];
-  runs: string | null;
-}
-
 export interface HomeData {
   project: string;
   state: { level: Level; title: string; reason: string; since: string | null };
@@ -304,7 +267,6 @@ export interface HomeData {
   lastContact: string | null;
   approvals: Waiting[];
   decisions: AuditEntry[];
-  proofs: Evidence | null;
 }
 
 export interface ActivityQuery {
@@ -787,7 +749,6 @@ export const api = {
     postJson<{ version: number }>(`${API_BASE}/policy/apply`, { source, base, code }),
   restorePolicy: (version: number, code?: string) =>
     postJson<{ version: number }>(`${API_BASE}/policy/restore`, { version, code }),
-  evidence: () => fetchJson<Evidence | null>(`${API_BASE}/evidence`),
   verifyJournal: () => fetchJson<JournalCheck>(`${API_BASE}/journal/verify`),
   exportJournal: (since?: string) =>
     fetchJson<{ text: string; entries: number; problem: string | null; key: string }>(

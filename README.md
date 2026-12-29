@@ -216,7 +216,6 @@ A project can make the rules stricter. It cannot weaken them, or send alerts som
 - **Policy**: see the changes and their effect on the last 30 days before applying a version. Go back to an older one
 - **Journal**: check that it is intact, signed export, report of the week
 - **This machine**: programs that look wrong, who starts your agents, what is connected outside. Each finding says why, when it is harmless and what to do
-- **Intrusion tests**: what still gets through
 - **Sessions**: replay, files, cost and drift. What nobody measured is written "Not measured", never 0
 - **Settings**: rules, approvals, alerts, local model, team, data
 

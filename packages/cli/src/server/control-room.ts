@@ -315,7 +315,7 @@ export function coverage(facts: RoomFacts): Coverage {
           ]
         : []),
       'What you type yourself, and agents that are not listed here, are not checked by the hooks.',
-      'An attack that looks like ordinary work can pass: see the missed ones in the intrusion tests.',
+      'An attack that looks like ordinary work can pass.',
     ],
   };
 }

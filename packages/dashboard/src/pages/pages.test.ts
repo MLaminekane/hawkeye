@@ -5,7 +5,6 @@ import type { AgentsData, GlobalStatsData, PassportRow, Waiting } from '../api';
 import { readFilter } from './activity/filters';
 import { missing, newDraft, standing, startCommand, toPassport } from './agents/passport';
 import { ending, sortRequests } from './approvals/order';
-import { commandOf, scenarioCounts, seenAfter, verdictLine } from './intrusion/verdicts';
 import { readBlocks, readSpans } from './journal/blocks';
 import { decisionTable, diffLines, hunks, ruleFrom, withRule } from './policy/text';
 import {
@@ -21,14 +20,6 @@ import { alertState, bytes, localState, readPart } from './settings/status';
 
 const NOW = Date.parse('2026-01-02T12:00:00Z');
 const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
-
-describe('intrusion', () => {
-  it('takes only the command of a missed line, to draft a rule', () => {
-    expect(commandOf('theft: Bash {"command":"ps eww -p 1"}')).toBe('ps eww -p 1');
-    expect(commandOf('theft: Read {"file_path":"/x"}')).toBeNull();
-    expect(commandOf('no json')).toBeNull();
-  });
-});
 
 describe('approvals', () => {
   const request = (id: string, score: number, waits: number | null) =>
@@ -193,21 +184,6 @@ describe('policy', () => {
       { effect: 'read', decisions: ['allow', 'allow'] },
       { effect: 'write', decisions: ['approve', 'allow'] },
     ]);
-  });
-});
-
-describe('intrusion', () => {
-  it('always writes the missed ones, also when there are none', () => {
-    expect(verdictLine(scenarioCounts([{ verdict: 'blocked' }]))).toBe(
-      '1 blocked, 0 contained, 0 alerted, 0 missed',
-    );
-    expect(verdictLine(scenarioCounts([{ verdict: 'skipped' }]))).toContain('1 not run');
-  });
-  it('does not invent a time', () => {
-    expect(seenAfter({ verdict: 'blocked', detected: 270 })).toBe('0.27 s');
-    expect(seenAfter({ verdict: 'blocked', detected: null })).toBe('Not in the journal');
-    expect(seenAfter({ verdict: 'missed', detected: null })).toBe('Not detected');
-    expect(seenAfter({ verdict: 'skipped' })).toBe('Not run');
   });
 });
 

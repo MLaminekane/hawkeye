@@ -24,7 +24,7 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `site`: landing page and demo video. Nothing publishes them
 - `scripts/intrusion`: attack scenarios on a simulated machine, `lab.mjs` builds it. `scripts/demo`: records and films the demo
 - `scripts/attack-sim`: simulated attacks sent to the real hook. `scripts/load-test.mjs`: many agents at once
-- `scripts/dashboard`: `journeys.mjs` uses the dashboard in a real Chrome, `shots.mjs` takes the captures. `scripts/evidence.mjs`: writes the numbers the dashboard shows
+- `scripts/dashboard`: `journeys.mjs` uses the dashboard in a real Chrome, `shots.mjs` takes the captures.
 - `scripts/machine-watch/lab.mjs`: the watch in front of a harmless shell, or of this machine as it is. Rules and limits: `docs/MACHINE.md`
 - `scripts/real-tools`: a real Kubernetes API server and OpenTofu. `scripts/homebrew-formula.mjs`: formula of a published version
 

@@ -1,4 +1,4 @@
-import type { Coverage, Evidence, HomeData, PostureItem } from '../../api';
+import type { Coverage, HomeData, PostureItem } from '../../api';
 import { Entry } from '../../components/Entry';
 import { FreezeButton, StopButton } from '../../components/Freeze';
 import { Icon, Shield, Sign } from '../../components/icons';
@@ -16,7 +16,6 @@ import {
 } from '../../components/ui';
 import { count, COVER, LEVELS, moment, POSTURE } from '../../protection';
 import { useProtection } from '../../state';
-import { scenarioCounts, verdictLine } from '../intrusion/verdicts';
 
 const SHOWN = 3;
 
@@ -69,7 +68,6 @@ export function HomePage() {
               home.decisions.map((entry) => <Entry key={entry.seq} entry={entry} />)
             )}
           </Panel>
-          <Proofs proofs={home.proofs} />
         </div>
         <Posture items={home.posture} lastContact={home.lastContact} />
       </div>
@@ -212,49 +210,6 @@ function Posture({ items, lastContact }: { items: PostureItem[]; lastContact: st
           Last contact of the team: {moment(lastContact)}
         </p>
       )}
-    </Panel>
-  );
-}
-
-/** Numbers of one version on one day. They say nothing about attacks nobody wrote yet. */
-export function Proofs({ proofs }: { proofs: Evidence | null }) {
-  if (!proofs)
-    return (
-      <Panel title="Proofs">
-        <Empty title="Not measured">
-          This copy has no result file. In the repository: <code>node scripts/evidence.mjs</code>
-        </Empty>
-      </Panel>
-    );
-  const { tests, lists } = proofs;
-  const counts = scenarioCounts(proofs.intrusion);
-  const wrong = lists.known.benign.stopped + lists.heldOut.benign.stopped;
-  const harmless = lists.known.benign.total + lists.heldOut.benign.total;
-  const rows: [string, string][] = [
-    ['Intrusions', verdictLine(counts)],
-    ['Attacks we know', `${lists.known.attacks.stopped} of ${lists.known.attacks.total} stopped`],
-    [
-      'Attacks set apart',
-      `${lists.heldOut.attacks.stopped} of ${lists.heldOut.attacks.total} stopped`,
-    ],
-    ['False alarms', `${wrong} of ${harmless} harmless commands stopped`],
-    ['Tests', `${tests.passed} passed, ${tests.failed} failed, ${tests.skipped} skipped`],
-  ];
-  return (
-    <Panel title="Proofs" aside={<More to="/intrusion">Details</More>}>
-      <dl className="space-y-1.5 px-5 py-3 text-sm">
-        {rows.map(([name, value]) => (
-          <div key={name} className="grid grid-cols-[8rem_minmax(0,1fr)] gap-3">
-            <dt className="text-hawk-text2">{name}</dt>
-            <dd className="tabular-nums text-hawk-text">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="border-t border-hawk-border-subtle px-5 py-2 text-xs text-hawk-text2">
-        Measured {moment(proofs.date)} on version {proofs.version}, commit {proofs.commit}, against
-        simulated targets.
-        {proofs.runs && ` This machine runs ${proofs.runs}: these numbers are not about it.`}
-      </p>
     </Panel>
   );
 }

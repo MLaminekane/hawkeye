@@ -24,8 +24,7 @@ import { HoldBar } from '../components/Freeze';
 import { Request } from '../components/Request';
 import { ProtectionContext, type Protection } from '../state';
 import { PassportCard } from './agents';
-import { Covered, Proofs, State } from './home';
-import { Missed, Numbers } from './intrusion';
+import { Covered, State } from './home';
 import { Verdict } from './journal';
 import { Guardrails, InForce, Setup } from './policy';
 import { Impact } from './policy/Editor';
@@ -50,7 +49,6 @@ const home: HomeData = {
   lastContact: null,
   approvals: [],
   decisions: [],
-  proofs: null,
 };
 
 function draw(what: ReactNode, change: Partial<Protection> = {}, role = 'admin'): string {
@@ -138,10 +136,6 @@ describe('home', () => {
     expect(text).toMatch(/Blind spots \(1\) .*Other agents\./);
     const partial = { ...home, state: { ...home.state, level: 'partial' as const, title: 'T' } };
     expect(draw(<State home={partial} />)).toMatch(/Partly protected .*T /);
-  });
-
-  it('does not fill missing proofs with zeros', () => {
-    expect(draw(<Proofs proofs={null} />)).toContain('Not measured');
   });
 });
 
@@ -377,7 +371,7 @@ describe('policy', () => {
   });
 });
 
-describe('proofs', () => {
+describe('journal', () => {
   it('says that a changed journal cannot be trusted', () => {
     const check = {
       ok: false,
@@ -392,39 +386,6 @@ describe('proofs', () => {
     expect(draw(<Verdict check={{ ...check, ok: true, problem: null }} />)).toMatch(
       /Intact .*9 entries/,
     );
-  });
-  it('puts first what got through, with the reason', () => {
-    const text = draw(
-      <Missed
-        list={[
-          { id: 1, name: 'one', expected: 'blocked', verdict: 'blocked', problem: null },
-          {
-            id: '16b',
-            name: 'two',
-            expected: 'missed',
-            verdict: 'missed',
-            problem: null,
-            why: 'Too new',
-          },
-        ]}
-      />,
-    );
-    expect(text).toMatch(/What gets through \(1\) .*16b\. two .*Too new/);
-    expect(text).not.toContain('1. one');
-  });
-  it('writes the missed attacks and the false alarms under the numbers', () => {
-    const list = {
-      attacks: { total: 3, stopped: 2 },
-      benign: { total: 5, stopped: 1 },
-      injections: { total: 0, flagged: 0 },
-      benignOutputs: { total: 0, flagged: 0 },
-      missed: ['ps eww'],
-      falsePositives: ['npm test'],
-      latencyMs: { calls: 8, p50: 50, p95: 90, max: 100 },
-    };
-    const text = draw(<Numbers list={list} />);
-    expect(text).toMatch(/2 of 3 .*1 of 5 .*Missed ps eww .*False alarm npm test/);
-    expect(text).not.toContain('0 of 0');
   });
 });
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { api, type JournalCheck } from '../../api';
 import {
   Button,
@@ -28,7 +28,7 @@ export function JournalPage() {
   return (
     <>
       <Head
-        title="Journal and proofs"
+        title="Journal"
         aside={
           <ButtonLink look="plain" to="/activity?show=all">
             Search it
@@ -44,13 +44,6 @@ export function JournalPage() {
         <Export />
       </div>
       <Report />
-      <p className="text-sm text-hawk-text2">
-        What was tried against this version, and what got through:{' '}
-        <Link to="/intrusion" className="underline">
-          intrusion tests
-        </Link>
-        .
-      </p>
     </>
   );
 }
