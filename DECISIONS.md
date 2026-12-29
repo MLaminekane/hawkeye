@@ -118,3 +118,10 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 75. **Une exception vise une chose exacte et prend fin après 90 jours.** Une exception large et sans fin est la façon la plus courante de perdre une protection sans le voir.
 76. **Les alertes de la machine ne vont jamais aux adresses d'un projet.** Un dépôt partagé recevrait sinon des chemins et des adresses de la machine d'une personne.
 77. **Sous macOS, `netstat` rend une liste vide quand Node le lance.** Les connexions viennent donc de `lsof`, limité à ce compte. La source l'écrit, et une réponse vide compte comme un échec.
+
+## Effacements prouvés (29 décembre)
+
+78. **La preuve liste ce qu'elle connaît, pas ce qu'elle craint.** Chercher les astuces (variable, encodage, `eval`) en laisserait toujours passer une. Ici, le premier mot inconnu suffit à refuser.
+79. **Cette question se pose dans Hawkeye, jamais dans l'agent.** La fenêtre de Claude Code propose de ne plus demander et n'a pas de délai documenté. L'agent doit donc réessayer après un oui : c'est le prix.
+80. **Le moteur ne lit toujours pas le disque.** Il annonce les chemins, `Guard` les compare aux vrais, puis demande une nouvelle décision. Sans cette vérification, c'est non.
+81. **Le trou des scripts sans chemin visible est écrit, pas corrigé.** Le boucher change la politique et créerait des refus à tort : il faut d'abord les compter.

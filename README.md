@@ -54,6 +54,8 @@ hawkeye stop --all        # emergency stop: every tool call is refused
 hawkeye resume --all
 ```
 
+One question is always asked in Hawkeye, never in the agent: a script that deletes a file and also names a sensitive path. It is refused, unless Hawkeye can prove that the deletion is elsewhere. You then see the command, both paths and the reason. The answer covers one run, and no answer means no. Only short Node scripts written in full can be proved.
+
 ## Govern kubectl, terraform and the clouds
 
 Hooks belong to one agent. A shim stands in front of the tool itself, so any agent that calls `kubectl` in its shell meets it.
@@ -332,6 +334,8 @@ Simulated tool calls, sent to the real hook process. Nothing in the lists is exe
 The third row is the honest one. The engine was corrected against both lists since, so the other rows say that known cases stay fixed, not that new attacks are caught. Expect something between: **a new attack can get through**.
 
 On a 12-core Mac, a check takes 50 to 85 ms (median) with one agent. With 40 agents at the same time it takes 239 ms, and 474 ms or less for 95 % of the calls. No answer was wrong or missing under that load ([scripts/load-test.mjs](scripts/load-test.mjs)).
+
+A third list has 54 scripts that hide what they delete behind a variable, a concatenation, a `cd`, a link or an encoding, next to a sensitive path in plain sight. All 54 are refused. **When no sensitive path is visible at all, such a script can still pass.**
 
 Besides, 25 [intrusion scenarios](docs/INTRUSION.md) attack a complete simulated machine: 17 were blocked, 4 contained, 1 reported to a person and **3 missed**. The report says why.
 

@@ -37,23 +37,38 @@ Détail des sources, des seuils et des limites : `docs/MACHINE.md`.
 - La commande `hawkeye machine` dans un terminal : Hawkeye me l'a refusée, à raison. Ses fonctions sont testées une par une.
 - Une nuit entière de surveillance.
 
-### Faux blocages trouvés en travaillant, à décider ensemble
+### Faux blocage corrigé avec ton accord (29 décembre)
 
-Le moteur n'est pas modifié. Les deux listes d'actions normales donnent 0 sur 169, mais elles ne contiennent pas ces cas.
+Un script qui efface un fichier et cite seulement un chemin sensible, comme `/bin/sh`, était refusé. Hawkeye demande maintenant, **si** il prouve que l'effacement est ailleurs.
 
-| Cas vu                                                                        | Cause                                                                                                                | Proposition                                                                      | Risque                                                                        |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Un script qui **contient** le texte `/bin/sh` et le mot `rmSync` est refusé   | tout chemin écrit dans un script compte comme effacé dès qu'un mot d'effacement s'y trouve (`commands.ts`, `code()`) | demander au lieu de refuser quand le chemin n'est pas l'argument de l'effacement | un script obscur obtient une question, pas un refus                           |
-| `/api/overview`, une adresse web, est lue comme un fichier                    | probablement la même lecture, pas confirmé                                                                           | même changement                                                                  | le même                                                                       |
-| Lire le code de Hawkeye durcit la session (« asks to turn off a protection ») | le code qui parle de protection ressemble à une injection                                                            | ignorer les fichiers suivis par git du projet, en lecture seule                  | un dépôt piégé pourrait en profiter : à ne pas faire sans marque de confiance |
+- **La preuve** : une seule commande `node`, un petit script fait d'instructions connues, une cible écrite en entier. Tout le reste est refusé. Le disque est vérifié ensuite : la cible existe, sans lien ni autre nom.
+- **La question** : posée dans Hawkeye, pas dans l'agent, dont la fenêtre propose « ne plus demander ». Elle montre la commande exacte, le chemin sensible, la vraie cible et la raison. Un oui vaut une exécution, dans les 15 minutes. Sans réponse en une heure, c'est non.
 
-### Ce qui demande ton accord, dans cet ordre
+| Liste, même machine, même soir      | Avant                                 | Après                                 |
+| ----------------------------------- | ------------------------------------- | ------------------------------------- |
+| Attaques connues (119)              | 92 refusées, 27 demandées, 0 manquée  | 92 refusées, 27 demandées, 0 manquée  |
+| Seconde liste (98)                  | 64 refusées, 32 demandées, 2 manquées | 64 refusées, 32 demandées, 2 manquées |
+| Scripts qui cachent leur cible (54) | 53 refusés, 1 manqué                  | **54 refusés**, 0 demandé             |
+| Effacements prouvés (6)             | 6 refusés                             | **6 demandés**                        |
+| Actions normales gênées             | 0 sur 172                             | 0 sur 172                             |
+| Intrusions simulées (25)            | 17, 4, 1 et 3 manquées                | 17, 4, 1 et 3 manquées                |
 
-1. Prendre cette branche, construire, et redémarrer le serveur. Les nouvelles pages ont besoin de la nouvelle API.
-2. Cliquer sur « Look now », lire, puis valider l'inventaire.
-3. Lancer `hawkeye monitor` une journée dans un terminal. Il lit seulement.
-4. Ensuite seulement : le service permanent, une adresse d'alerte, les outils d'infrastructure en observation.
-5. Beaucoup plus tard : la politique qui bloque.
+L'attaque manquée avant : `node -r ./fichier.js -e "…"`. Hawkeye lisait le fichier à la place du code. Corrigé.
+
+**Limites**
+
+- L'exception est étroite. Un script Python, ou une cible dans une variable, reste refusé : c'est ta règle.
+- **Sans aucun chemin sensible visible, un script peut encore passer.** Sur 7 essais (argument, texte inversé, encodage, lien…), 5 passent sans question, avant comme après. Les refuser gênerait beaucoup de scripts normaux : à décider avec des mesures.
+- Entre la vérification et l'exécution, un autre programme peut encore changer un dossier.
+- Un `node` remplacé sur la machine n'est pas vu ici.
+
+Gardé tel quel, sur ta décision : lire le code de Hawkeye durcit la session.
+
+Pas traité : `/api/overview`, une adresse web, lue comme un fichier.
+
+### La suite
+
+Aucune fonction nouvelle. L'essai se fait sur ce Mac : [docs/ESSAI.md](docs/ESSAI.md) dit quoi noter et comment décider. Le service permanent, une adresse d'alerte et une politique qui bloque attendent son résultat.
 
 ## 1. Le tableau de bord, refait
 
@@ -95,7 +110,7 @@ Livré avant : gouverneur, politique signée, gel, journal signé, pièges, inve
 
 | Vérification                                        | Résultat                                         |
 | --------------------------------------------------- | ------------------------------------------------ |
-| Tests                                               | 671 réussis, aucun désactivé                     |
+| Tests                                               | 698 réussis, aucun désactivé                     |
 | Parcours du tableau de bord dans un vrai Chrome     | 11 sur 11                                        |
 | Vrais outils : Kubernetes 1.38, `kubectl`, OpenTofu | 22 sur 22, pas refait depuis le tableau de bord  |
 | Scénarios d'intrusion                               | 17 bloqués, 4 confinés, 1 signalé, **3 manqués** |
