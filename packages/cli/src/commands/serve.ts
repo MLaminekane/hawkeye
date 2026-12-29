@@ -88,7 +88,7 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
   server: Server;
   close: () => void;
 } {
-  const guard = new GuardApi(store, project);
+  const guard = new GuardApi(store, project, storage);
   const control = new ControlApi(store, project, () => guard.verify());
   const proof = new ProofApi(store, project, () => guard.verify(true));
   const clients = new Map<WebSocket, IncomingMessage>();

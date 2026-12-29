@@ -14,7 +14,7 @@ const lea = { name: 'lea', role: 'operator' as const };
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'hawkeye-api-'));
   store = new GuardStore(home);
-  api = new GuardApi(store, home);
+  api = new GuardApi(store, home, { getSession: () => ({ ok: true, value: null }) });
 });
 afterEach(() => {
   store.close();

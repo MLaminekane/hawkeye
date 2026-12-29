@@ -371,6 +371,6 @@ describe('inactive sessions', () => {
       costUsd: 0,
     });
     expect(storage.closeInactive(new Date(Date.now() - 1_800_000))).toEqual(['quiet']);
-    expect(storage.sessionTotals('busy').actions).toBe(1);
+    expect(storage.sessionTotals('busy').counts.actions).toBe(1);
   });
 });

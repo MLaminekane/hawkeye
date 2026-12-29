@@ -70,7 +70,10 @@ export interface Recorder {
   onDriftAlert(handler: DriftAlertHandler): void;
   onGuardrailViolation(handler: GuardrailViolationHandler): void;
   getSession(id: string): Result<SessionRow | null>;
-  getEvents(sessionId: string, options?: { type?: EventType; limit?: number }): Result<EventRow[]>;
+  getEvents(
+    sessionId: string,
+    options?: { type?: EventType; limit?: number; last?: number },
+  ): Result<EventRow[]>;
   getSessions(options?: { limit?: number; status?: string }): Result<SessionRow[]>;
 }
 
@@ -442,7 +445,10 @@ export function createRecorder(options: RecorderOptions): Recorder {
       return storage.getSession(id);
     },
 
-    getEvents(sid: string, opts?: { type?: EventType; limit?: number }): Result<EventRow[]> {
+    getEvents(
+      sid: string,
+      opts?: { type?: EventType; limit?: number; last?: number },
+    ): Result<EventRow[]> {
       return storage.getEvents(sid, opts);
     },
 

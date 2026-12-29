@@ -5,6 +5,12 @@ import { SCHEMA } from './schema.js';
 import type { AgentSession, TraceEvent, EventType, DriftFlag, Result } from '../types.js';
 import type { GuardrailViolation } from '../guardrails/rules.js';
 import type { DriftCheckResult } from '../drift/engine.js';
+import {
+  DEFAULT_LLM_COST_REGISTRY,
+  loadLlmCostRegistry,
+  resolveModelPricing,
+  type LlmCostRegistry,
+} from '../llm/cost-registry.js';
 
 export interface SessionRow {
   id: string;
@@ -24,7 +30,25 @@ export interface SessionRow {
   final_drift_score: number | null;
   metadata: string | null;
   developer: string | null;
+  /** The session this one is a copy of. */
+  forked_from: string | null;
+  counts: SessionCounts;
   usage: SessionUsage;
+}
+
+/** How much was recorded. Every page and command reads these, so that a word has one meaning. */
+export interface SessionCounts {
+  /** Everything recorded: actions, answers of the model, notes and errors. */
+  events: number;
+  /** What the agent did or tried: see `ACTION_TYPES`. */
+  actions: number;
+  commands: number;
+  /** Times a file was written, deleted or renamed. */
+  writes: number;
+  /** Different files among those writes. */
+  files: number;
+  blocked: number;
+  errors: number;
 }
 
 /** What is known about the model responses of a session. `null` means not measured, never zero. */
@@ -40,6 +64,8 @@ export interface SessionUsage {
   left_out: number;
   /** An older version billed the same response twice. It is counted once here. */
   counted_twice: boolean;
+  /** Models without a known price. Their cost was counted at the price of another model. */
+  guessed_models: string[];
 }
 
 export interface EventRow {
@@ -84,12 +110,25 @@ export const ACTION_TYPES: readonly EventType[] = [
   'git_merge',
   'guardrail_block',
 ];
-const IS_ACTION_SQL = `type IN (${ACTION_TYPES.map((type) => `'${type}'`).join(', ')})`;
+const inSql = (types: readonly EventType[]): string =>
+  `type IN (${types.map((type) => `'${type}'`).join(', ')})`;
+const IS_ACTION_SQL = inSql(ACTION_TYPES);
+/** An event that changed a file. One definition for the list, the detail and the comparison. */
+const CHANGES_FILE: readonly EventType[] = ['file_write', 'file_delete', 'file_rename'];
+/** Older versions also wrote a warning, which let the action go on, as `guardrail_trigger`. */
+const IS_BLOCK_SQL = `(type = 'guardrail_block' OR (type = 'guardrail_trigger'
+  AND COALESCE(json_extract(data, '$.actionTaken'), json_extract(data, '$.severity'), 'block') IN ('block', 'blocked')))`;
 
 const TOKENS_SQL = `CASE WHEN type = 'llm_call' THEN json_extract(data, '$.totalTokens') END`;
 const COUNTED_SQL = `type = 'llm_call' AND COALESCE(json_extract(data, '$.totalTokens'), 0) <= ${MOST_TOKENS_AT_ONCE}`;
 const TOTALS_SQL = `
+  COUNT(*) AS events,
   COALESCE(SUM(${IS_ACTION_SQL}), 0) AS actions,
+  COALESCE(SUM(type = 'command'), 0) AS commands,
+  COALESCE(SUM(${inSql(CHANGES_FILE)}), 0) AS writes,
+  COUNT(DISTINCT CASE WHEN ${inSql(CHANGES_FILE)} THEN json_extract(data, '$.path') END) AS files,
+  COALESCE(SUM(${IS_BLOCK_SQL}), 0) AS blocked,
+  COALESCE(SUM(type = 'error'), 0) AS errors,
   COALESCE(SUM(${COUNTED_SQL}), 0) AS responses,
   SUM(CASE WHEN ${COUNTED_SQL} THEN ${TOKENS_SQL} END) AS tokens,
   COALESCE(SUM(CASE WHEN ${COUNTED_SQL} THEN json_extract(data, '$.cacheReadTokens') END), 0) AS cached,
@@ -99,8 +138,7 @@ const TOTALS_SQL = `
   COALESCE(SUM(type = 'llm_call' AND NOT (${COUNTED_SQL})), 0) AS leftOut,
   MAX(CASE WHEN type = 'llm_call' THEN timestamp END) AS lastAt`;
 
-interface TotalsRow {
-  actions: number;
+interface TotalsRow extends SessionCounts {
   responses: number;
   tokens: number | null;
   cached: number;
@@ -112,14 +150,15 @@ interface TotalsRow {
 }
 
 export interface SessionTotals {
-  actions: number;
+  counts: SessionCounts;
   usage: SessionUsage;
 }
 
 function readTotals(row: TotalsRow): SessionTotals {
   const cost = row.responseCost + (row.billed > 0 ? 0 : row.otherCost);
+  const { events, actions, commands, writes, files, blocked, errors } = row;
   return {
-    actions: row.actions,
+    counts: { events, actions, commands, writes, files, blocked, errors },
     usage: {
       responses: row.responses,
       tokens: row.tokens,
@@ -128,9 +167,34 @@ function readTotals(row: TotalsRow): SessionTotals {
       last_at: row.lastAt,
       left_out: row.leftOut,
       counted_twice: row.billed > 0 && row.otherCost > 0,
+      guessed_models: [],
     },
   };
 }
+
+let prices: LlmCostRegistry | undefined;
+/** Without a price of its own, a model was counted at the price of the default one. */
+function hasPrice(model: string): boolean {
+  if (!prices)
+    try {
+      prices = loadLlmCostRegistry();
+    } catch {
+      prices = DEFAULT_LLM_COST_REGISTRY;
+    }
+  return resolveModelPricing(model, prices) !== null;
+}
+
+function forkedFrom(metadata: string | null): string | null {
+  try {
+    const from = (JSON.parse(metadata ?? '{}') as { forkedFrom?: unknown }).forkedFrom;
+    return typeof from === 'string' ? from : null;
+  } catch {
+    return null;
+  }
+}
+/** The copies whose original is still here: what they hold is already counted there. */
+const COPIES_SQL = `SELECT id FROM sessions WHERE
+  CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.forkedFrom') END IN (SELECT id FROM sessions)`;
 
 /** The same corrections, on the events themselves: what is shown must add up. */
 function correctCosts(rows: EventRow[]): EventRow[] {
@@ -140,9 +204,17 @@ function correctCosts(rows: EventRow[]): EventRow[] {
     isResponse(row) &&
     Number((JSON.parse(row!.data) as { totalTokens?: number }).totalTokens ?? 0) >
       MOST_TOKENS_AT_ONCE;
-  if (!billed) return rows;
   return rows.map((row, i) => {
-    if (isResponse(row)) return tooBig(row) ? { ...row, cost_usd: 0 } : row;
+    // Marked, so that a page can show which lines the totals leave out.
+    if (tooBig(row)) {
+      const data = {
+        ...(JSON.parse(row.data) as object),
+        leftOut: true,
+        leftOutCost: row.cost_usd,
+      };
+      return { ...row, cost_usd: 0, data: JSON.stringify(data) };
+    }
+    if (!billed || isResponse(row)) return row;
     const fromBefore = tooBig(rows[i + 1]);
     if (row.cost_usd === 0 && !fromBefore) return row;
     const data = JSON.parse(row.data) as Record<string, unknown>;
@@ -266,7 +338,7 @@ export class Storage {
     gitCommitAfter?: string,
   ): Result<void> {
     try {
-      const { actions, usage } = this.sessionTotals(sessionId);
+      const { counts, usage } = this.sessionTotals(sessionId);
 
       this.db
         .prepare(
@@ -279,7 +351,7 @@ export class Storage {
           status,
           new Date().toISOString(),
           gitCommitAfter ?? null,
-          actions,
+          counts.actions,
           usage.cost_usd ?? 0,
           usage.tokens ?? 0,
           sessionId,
@@ -393,12 +465,18 @@ export class Storage {
 
   /** Totals come from the events: the ones stored at the end can predate a correction. */
   private withTotals(row: SessionRow): SessionRow {
-    const { actions, usage } = this.sessionTotals(row.id);
+    const { counts, usage } = this.sessionTotals(row.id);
+    const models = this.models(row.id);
+    usage.guessed_models = models.flatMap(({ model, cost }) =>
+      model && cost > 0 && !hasPrice(model) ? [model] : [],
+    );
     const totals = {
-      total_actions: actions,
+      forked_from: forkedFrom(row.metadata),
+      counts,
+      total_actions: counts.actions,
       total_cost_usd: usage.cost_usd ?? 0,
       total_tokens: usage.tokens ?? 0,
-      model: this.lastModel(row.id) ?? row.model,
+      model: models[0]?.model ?? row.model,
       usage,
     };
     if (row.status !== 'recording') return { ...row, ...totals };
@@ -414,15 +492,14 @@ export class Storage {
     };
   }
 
-  /** The model that really answered: the one given at the start can be a guess or change. */
-  private lastModel(sessionId: string): string | null {
-    const row = this.db
+  /** The models that really answered, the latest first: the one given at the start can change. */
+  private models(sessionId: string): { model: string | null; cost: number }[] {
+    return this.db
       .prepare(
-        `SELECT json_extract(data, '$.model') AS model FROM events
-         WHERE session_id = ? AND type = 'llm_call' ORDER BY sequence DESC LIMIT 1`,
+        `SELECT json_extract(data, '$.model') AS model, SUM(cost_usd) AS cost FROM events
+         WHERE session_id = ? AND type = 'llm_call' GROUP BY model ORDER BY MAX(sequence) DESC`,
       )
-      .get(sessionId) as { model: string | null } | undefined;
-    return row?.model ?? null;
+      .all(sessionId) as { model: string | null; cost: number }[];
   }
 
   listSessions(options?: { limit?: number; status?: string }): Result<SessionRow[]> {
@@ -449,7 +526,11 @@ export class Storage {
     }
   }
 
-  getEvents(sessionId: string, options?: { type?: EventType; limit?: number }): Result<EventRow[]> {
+  /** In order. `limit` keeps the first ones, `last` the latest ones. */
+  getEvents(
+    sessionId: string,
+    options?: { type?: EventType; limit?: number; last?: number },
+  ): Result<EventRow[]> {
     try {
       let query = 'SELECT * FROM events WHERE session_id = ?';
       const params: unknown[] = [sessionId];
@@ -459,14 +540,16 @@ export class Storage {
         params.push(options.type);
       }
 
-      query += ' ORDER BY sequence ASC';
+      query += options?.last ? ' ORDER BY sequence DESC' : ' ORDER BY sequence ASC';
 
-      if (options?.limit) {
+      const most = options?.last ?? options?.limit;
+      if (most) {
         query += ' LIMIT ?';
-        params.push(options.limit);
+        params.push(most);
       }
 
       const rows = this.db.prepare(query).all(...params) as EventRow[];
+      if (options?.last) rows.reverse();
       return { ok: true, value: correctCosts(rows) };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -660,7 +743,7 @@ export class Storage {
     if (!events.ok) return events;
     const files = new Map<string, { path: string; cost: number; edits: number }>();
     for (const row of events.value) {
-      if (!['file_write', 'file_delete', 'file_rename'].includes(row.type)) continue;
+      if (!CHANGES_FILE.includes(row.type as EventType)) continue;
       const data = JSON.parse(row.data) as Record<string, unknown>;
       if (typeof data.path !== 'string') continue;
       const file = files.get(data.path) ?? { path: data.path, cost: 0, edits: 0 };
@@ -703,7 +786,11 @@ export class Storage {
         )
         .get() as Pick<GlobalStats, 'avg_drift_score' | 'scored_sessions'>;
       const totals = (
-        this.db.prepare(`SELECT ${TOTALS_SQL} FROM events GROUP BY session_id`).all() as TotalsRow[]
+        this.db
+          .prepare(
+            `SELECT ${TOTALS_SQL} FROM events WHERE session_id NOT IN (${COPIES_SQL}) GROUP BY session_id`,
+          )
+          .all() as TotalsRow[]
       ).map(readTotals);
       const sum = (value: (t: SessionTotals) => number | null): number =>
         totals.reduce((total, t) => total + (value(t) ?? 0), 0);
@@ -712,7 +799,10 @@ export class Storage {
         value: {
           ...sessions,
           ...drift,
-          total_actions: sum((t) => t.actions),
+          copied_sessions: (
+            this.db.prepare(`SELECT COUNT(*) AS n FROM (${COPIES_SQL})`).get() as { n: number }
+          ).n,
+          total_actions: sum((t) => t.counts.actions),
           total_cost_usd: sum((t) => t.usage.cost_usd),
           total_tokens: sum((t) => t.usage.tokens),
           cached_tokens: sum((t) => t.usage.cached_tokens),
@@ -960,7 +1050,7 @@ export class Storage {
             `
           SELECT DISTINCT json_extract(data, '$.path') as path
           FROM events
-          WHERE session_id = ? AND type IN ('file_write', 'file_delete', 'file_rename')
+          WHERE session_id = ? AND ${inSql(CHANGES_FILE)}
           AND json_extract(data, '$.path') IS NOT NULL
         `,
           )
@@ -1003,10 +1093,10 @@ export class Storage {
       `,
         )
         .get(sessionId) as SessionStats;
-      const { actions, usage } = this.sessionTotals(sessionId);
+      const { counts, usage } = this.sessionTotals(sessionId);
       return {
         ok: true,
-        value: { ...row, action_count: actions, total_cost_usd: usage.cost_usd ?? 0 },
+        value: { ...row, action_count: counts.actions, total_cost_usd: usage.cost_usd ?? 0 },
       };
     } catch (e) {
       return { ok: false, error: e as Error };
@@ -1027,6 +1117,8 @@ export interface GlobalStats {
   measured_sessions: number;
   /** Sessions with counts of an older version that were left out or counted once. */
   corrected_sessions: number;
+  /** Copies made by a fork: their actions and costs are not counted a second time. */
+  copied_sessions: number;
   /** `null` when no session was scored. Never zero for "not measured". */
   avg_drift_score: number | null;
   scored_sessions: number;

@@ -4,6 +4,7 @@ import { answerProblem, approverNames } from '../governor/approvers.js';
 import { activePolicy } from '../governor/policy-store.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Storage } from '@mklamine/hawkeye-core';
 import type {
   ApprovalScope,
   AuditKind,
@@ -17,6 +18,7 @@ import { acceptTools } from '../mcp-proxy.js';
 import { INACTIVITY_MS, readSessions } from '../hook/sessions.js';
 import { monitorAlive } from '../monitor.js';
 import type { Identity } from './access.js';
+import { workingSession } from './working.js';
 
 export interface Reply {
   status: number;
@@ -35,6 +37,7 @@ export class GuardApi {
   constructor(
     private readonly store: GuardStore,
     private readonly project: string,
+    private readonly storage: Pick<Storage, 'getSession'>,
   ) {}
 
   /**
@@ -91,14 +94,10 @@ export class GuardApi {
       }),
       sessions: Object.entries(sessions)
         .filter(([, s]) => Date.now() - Date.parse(s.lastActivityAt) < INACTIVITY_MS)
-        .map(([id, s]) => ({
-          id,
-          hawkeyeId: s.hawkeyeSessionId,
-          objective: s.objective,
-          lastActivityAt: s.lastActivityAt,
-          costUsd: s.totalCostUsd,
-          drift: s.driftScores.at(-1) ?? null,
-        })),
+        .map(([id, s]) => {
+          const row = this.storage.getSession(s.hawkeyeSessionId);
+          return workingSession(id, s, row.ok ? row.value : null);
+        }),
     });
   }
 

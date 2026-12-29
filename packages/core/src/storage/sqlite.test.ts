@@ -227,6 +227,71 @@ describe('Storage', () => {
       });
     });
 
+    it('says how much was recorded, with one meaning for each word', () => {
+      add('command', { command: 'ls' });
+      add('file_write', { path: 'a.ts' });
+      add('file_write', { path: 'a.ts' });
+      add('file_rename', { path: 'b.ts', oldPath: 'c.ts' });
+      add('guardrail_block', { blockedAction: 'a refused command' });
+      add('guardrail_trigger', { severity: 'warn' });
+      add('error', { message: 'x' });
+      add('decision', { description: 'note' });
+      response(1000, 0.5);
+      const counts = {
+        events: 9,
+        actions: 5,
+        commands: 1,
+        writes: 3,
+        files: 2,
+        blocked: 1,
+        errors: 1,
+      };
+      expect(session()).toMatchObject({ total_actions: 5, counts });
+      storage.endSession('test-session-1', 'completed');
+      const compared = storage.compareSessions(['test-session-1']);
+      expect(compared.ok && compared.value[0]).toMatchObject({
+        session: { counts },
+        filesChanged: { length: 2 },
+      });
+    });
+
+    it('gives the latest events in order, not the first ones', () => {
+      for (let i = 1; i <= 30; i++) add('command', { command: `step ${i}` });
+      const commands = (options: { limit?: number; last?: number }) => {
+        const events = storage.getEvents('test-session-1', options);
+        if (!events.ok) throw events.error;
+        return events.value.map((e) => (JSON.parse(e.data) as { command: string }).command);
+      };
+      expect(commands({ last: 3 })).toEqual(['step 28', 'step 29', 'step 30']);
+      expect(commands({ limit: 2 })).toEqual(['step 1', 'step 2']);
+    });
+
+    it('does not count a copied recording a second time', () => {
+      add('command', { command: 'ls' });
+      response(1000, 0.5);
+      const copy = storage.forkSession('test-session-1', 1_000_000);
+      if (!copy.ok) throw copy.error;
+      expect(stats()).toMatchObject({
+        total_sessions: 2,
+        copied_sessions: 1,
+        measured_sessions: 1,
+        total_actions: 1,
+        total_cost_usd: 0.5,
+      });
+      const row = storage.getSession(copy.value);
+      expect(row.ok && row.value).toMatchObject({ forked_from: 'test-session-1' });
+      // Without its original, the copy is all that is left.
+      storage.deleteSession('test-session-1');
+      expect(stats()).toMatchObject({ copied_sessions: 0, total_cost_usd: 0.5 });
+    });
+
+    it('says when a model had no price of its own', () => {
+      response(1000, 0.5);
+      expect(session().usage.guessed_models).toEqual([]);
+      response(1000, 0.5, { model: 'some-future-model' });
+      expect(session().usage.guessed_models).toEqual(['some-future-model']);
+    });
+
     it('leaves out a transcript that is older than the recording', () => {
       add('file_write', { path: 'a.ts', attributedCostUsd: 77.22 });
       response(136_393_705, 77.22);
@@ -237,6 +302,12 @@ describe('Storage', () => {
         total_tokens: 1000,
         usage: { responses: 1, left_out: 1 },
       });
+      const events = storage.getEvents('test-session-1');
+      expect(events.ok && events.value.map((e) => e.data.includes('"leftOut":true'))).toEqual([
+        false,
+        true,
+        false,
+      ]);
       const files = storage.getCostByFile('test-session-1');
       expect(files.ok && files.value[0]!.cost).toBe(0);
       expect(stats()).toMatchObject({ total_cost_usd: 0.5, corrected_sessions: 1 });
