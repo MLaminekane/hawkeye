@@ -39,7 +39,7 @@ Travaille ensuite normalement. Un essai sans agent, sans build et sans navigateu
 
 ## Noter chaque jour
 
-Cinq minutes, le soir, avant d'arrêter le moniteur.
+Cinq minutes, le soir, avant d'arrêter le moniteur. Remplis `notes/essai.md`, une copie de ce fichier que git ignore : tes chiffres décrivent ton Mac, et ce dépôt est public.
 
 | À noter                                                       | Où le lire                                                             | Jour 1 | 2   | 3   | 4   | 5   | 6   | 7   |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------- | ------ | --- | --- | --- | --- | --- | --- |

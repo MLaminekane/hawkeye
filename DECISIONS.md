@@ -55,7 +55,7 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 31. **Les règles de fichiers couvrent tous les moyens de modifier.** En testant les exemples du README, j'ai vu que `rm -r infra` ou `git rm` passaient malgré une règle sur `infra/prod/**`. Corrigé, avec 24 cas testés.
 32. **Version 0.4.0**, et 0.3.0 pour `core`. Des commandes et des fonctions exportées ont disparu. La publication reste à faire.
 
-33. **`doctor` envoie une vraie commande destructrice au hook installé** et vérifie le refus. Avant, il lisait seulement le fichier : avec une ancienne version de `hawkeye` dans le PATH, comme sur ta machine, il disait que tout allait bien.
+33. **`doctor` envoie une vraie commande destructrice au hook installé** et vérifie le refus. Avant, il lisait seulement le fichier : avec une ancienne version de `hawkeye` dans le PATH, il disait que tout allait bien.
 
 ## Blocages rencontrés
 

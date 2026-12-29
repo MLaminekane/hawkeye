@@ -9,7 +9,7 @@
   - [x] Surveillance, service, alertes
   - [x] Proxy MCP, OSV, exports OCSF et OpenTelemetry, action GitHub
   - [x] Authentification, rôles et vue Sécurité du tableau de bord
-- [x] Phase 5 : attaques, charge, audit de sécurité, README, [REPORT.md](REPORT.md)
+- [x] Phase 5 : attaques, charge, audit de sécurité, README
 
 ## Gouverneur et boîte noire (28 décembre)
 
@@ -28,4 +28,4 @@
 - [x] Tableau de bord refait : accueil, approbations, activité, agents, politique, journal, preuves ([docs/DASHBOARD.md](docs/DASHBOARD.md))
 - [ ] Vrai compte cloud, vrai Slack, pilotes : [docs/PLAN.md](docs/PLAN.md)
 
-Non fait : voir la partie 4 de [REPORT.md](REPORT.md).
+Limites connues : voir « Limits » dans le [README](README.md#limits).

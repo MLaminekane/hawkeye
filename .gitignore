@@ -56,3 +56,7 @@ hawkeye.html
 
 # Captures of the dashboard
 /shots/
+
+# About one machine, not for a public repository
+/REPORT.md
+/notes/
