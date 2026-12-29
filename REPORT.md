@@ -38,9 +38,16 @@ Les trois manqués : un programme compilé qui parle seul au cluster, sauf avec 
 
 ## 4. À toi
 
-1. **Renouveler** l'URL du webhook Discord et la clé DeepSeek, lues en clair dans l'ancienne configuration. Aucune des deux n'apparaît dans l'historique public.
-2. **Publier 0.4.0** : la répétition à blanc passe pour les deux paquets. Il manque la connexion à npm, sur ce Mac ou avec le secret `NPM_TOKEN` du dépôt.
-3. **Mettre la page en ligne** seulement après.
+**Décision du 28 décembre : rien n'est fusionné dans `main`, publié ou mis en ligne tant que Hawkeye n'a pas prouvé son utilité.**
+
+À faire maintenant, car les deux étaient lisibles en clair dans l'ancienne configuration :
+
+1. **Discord** : Paramètres du serveur, Intégrations, Webhooks. Supprimer l'ancien, puis créer le nouveau.
+2. **DeepSeek** : platform.deepseek.com, page « API keys ». Supprimer l'ancienne clé, puis créer la nouvelle.
+
+Seulement si l'application se révèle utile :
+
+3. **npm** : `npm login` dans le terminal, puis fusion, publication de 0.4.0 et mise en ligne de la page.
 
 ## 5. Essayer en 5 minutes
 

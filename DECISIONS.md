@@ -94,3 +94,4 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 57. **`hawkeye explain` n'a aucun chemin vers une décision.** Il affiche les faits d'abord, le texte du modèle ensuite. Modèle local par défaut, `--cloud` pour accepter que les faits sortent.
 58. **Le rapport ne donne ni argent économisé ni attaque évitée.** Le cahier des charges le demandait. Aucun de ces chiffres ne peut être mesuré ici, donc ils seraient inventés.
 59. **Niveaux L2 à L5, finance, santé, robotique : pas commencés, volontairement.** Le cahier des charges interdit de sauter un niveau et demande un pilote avant d'élargir.
+60. **Pas de fusion sans preuve d'utilité** (décision de Lamine). `feat/governor` reste à part, sans publication npm ni page en ligne, jusqu'à un oui explicite.
