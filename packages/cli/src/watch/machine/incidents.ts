@@ -251,6 +251,7 @@ export async function pause(
     if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
     throw new Error(
       `It belongs to ${now.user}. In a terminal: sudo kill -${signal === 'SIGSTOP' ? 'STOP' : 'CONT'} ${target.pid}`,
+      { cause: error },
     );
   }
   const at = new Date().toISOString();
