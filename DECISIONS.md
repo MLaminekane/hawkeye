@@ -147,3 +147,4 @@ Décision de Lamine : garder le contrôle des agents, les approbations, le journ
     - `kubectl get` est refusé pendant un gel : seul le gouverneur savait prouver que c'était une lecture.
     - Les anciens shims, dans `~/.hawkeye/shims`, ne marchent plus. S'ils ont été installés, il faut effacer ce dossier et l'enlever du `PATH`.
 93. **Le code d'un approbateur sert maintenant à chaque oui**, dans le terminal. Avant, il ne protégeait que les demandes du gouverneur : un oui à l'agent n'en demandait pas. Refuser ou retirer un oui n'en demande jamais.
+94. **Plus de page d'accueil, de vidéo ni de plan.** `site/`, `scripts/demo`, `docs/PLAN.md` et `docs/PHASE-0.md` décrivaient le gouverneur, et rien ne les publiait.

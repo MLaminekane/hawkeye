@@ -19,8 +19,7 @@ Hawkeye does not launch agents. Arena, swarm, tasks, the infrastructure governor
 - `packages/core`: protection engine and state (`src/protection`), recorder, interceptors, drift, SQLite
 - `packages/cli`: commands, hook, MCP proxy and server, monitor, dashboard server
 - `packages/dashboard`: React and Vite, served by `hawkeye serve`
-- `site`: landing page and demo video. Nothing publishes them
-- `scripts/intrusion`: attack scenarios on a simulated machine, `lab.mjs` builds it. `scripts/demo`: records and films the demo
+- `scripts/intrusion`: attack scenarios on a simulated machine, `lab.mjs` builds it.
 - `scripts/attack-sim`: simulated attacks sent to the real hook. `scripts/load-test.mjs`: many agents at once
 - `scripts/dashboard`: `journeys.mjs` uses the dashboard in a real Chrome, `shots.mjs` takes the captures
 - `scripts/homebrew-formula.mjs`: formula of a published version

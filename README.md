@@ -277,8 +277,7 @@ node packages/cli/dist/index.js doctor
 | `packages/core`      | protection engine, audit log, journal, recorder, storage |
 | `packages/cli`       | commands, hooks, MCP proxy, monitor, dashboard server    |
 | `packages/dashboard` | React dashboard                                          |
-| `scripts`            | attack lists, intrusion scenarios, demo                  |
-| `site`               | landing page and demo video, not published               |
+| `scripts`            | attack lists, intrusion scenarios                        |
 
 ## License
 
