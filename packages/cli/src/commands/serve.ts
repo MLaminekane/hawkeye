@@ -90,7 +90,7 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
 } {
   const guard = new GuardApi(store, project);
   const control = new ControlApi(store, project, () => guard.verify());
-  const proof = new ProofApi(store, project);
+  const proof = new ProofApi(store, project, () => guard.verify(true));
   const clients = new Map<WebSocket, IncomingMessage>();
   const broadcast = (message: Record<string, unknown>): void => {
     const data = JSON.stringify(message);

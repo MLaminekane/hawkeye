@@ -158,6 +158,7 @@ export class ProofApi {
   constructor(
     private readonly store: GuardStore,
     private readonly project: string,
+    private readonly verifyNow: () => ReturnType<GuardStore['verify']>,
   ) {}
 
   private reference(report: AppReport): AppReport | null {
@@ -363,7 +364,7 @@ export class ProofApi {
           return ok(readEvidence());
         case '/api/journal/verify':
           // Not the remembered answer: the person asks now.
-          return ok({ ...store.verify(), time: new Date().toISOString() });
+          return ok({ ...this.verifyNow(), time: new Date().toISOString() });
         case '/api/journal/export': {
           const since = get('since');
           const until = get('until');

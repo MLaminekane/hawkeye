@@ -37,9 +37,12 @@ export class GuardApi {
     private readonly project: string,
   ) {}
 
-  /** Reading the whole log is slow when it is long: the page refreshes more often than needed. */
-  verify(): ReturnType<GuardStore['verify']> {
-    if (!this.verified || Date.now() - this.verified.at > VERIFY_EVERY)
+  /**
+   * Reading the whole log is slow when it is long: the page refreshes more often than needed.
+   * `now` is for a person who asks. Every page then gives that answer, not an older one.
+   */
+  verify(now = false): ReturnType<GuardStore['verify']> {
+    if (now || !this.verified || Date.now() - this.verified.at > VERIFY_EVERY)
       this.verified = { at: Date.now(), result: this.store.verify() };
     return this.verified.result;
   }

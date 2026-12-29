@@ -296,11 +296,13 @@ describe('proofs', () => {
     store.append({ kind: 'decision', actor: 'a', decision: 'deny' });
     // One token for both: creating another would add an entry, and write the position again.
     const headers = as('viewer');
-    const check = async (): Promise<Json> =>
-      (await fetch(`${base}/api/journal/verify`, { headers })).json();
-    expect((await check()).ok).toBe(true);
+    const read = async (path: string): Promise<Json> =>
+      (await fetch(`${base}${path}`, { headers })).json();
+    expect((await read('/api/journal/verify')).ok).toBe(true);
     writeFileSync(join(root, 'home', 'audit.head'), '{"seq":99,"hash":"x"}');
-    expect(await check()).toMatchObject({ ok: false });
+    expect(await read('/api/journal/verify')).toMatchObject({ ok: false });
+    // The home cannot say "protected" beside that answer.
+    expect((await read('/api/home')).state.level).toBe('degraded');
   });
 
   it('exports a file that anybody can check', async () => {
