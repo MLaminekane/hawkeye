@@ -15,9 +15,15 @@ let monitor: ChildProcess | null = null;
 beforeEach(() => {
   box = sandbox();
 });
-afterEach(() => {
-  monitor?.kill();
+afterEach(async () => {
+  // Removing the folder blocks this process, and with it the servers the monitor may still wait for.
+  const child = monitor;
   monitor = null;
+  if (child && child.exitCode === null && child.signalCode === null) {
+    const closed = new Promise((done) => child.once('close', done));
+    child.kill();
+    await closed;
+  }
   for (const server of open.splice(0)) server.close();
   box.remove();
 });

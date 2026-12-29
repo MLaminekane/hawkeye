@@ -63,8 +63,16 @@ beforeEach(async () => {
     /(https:\S+)/,
   );
 });
-afterEach(() => {
-  for (const child of running) child.kill();
+afterEach(async () => {
+  await Promise.all(
+    running
+      .filter((child) => child.exitCode === null && child.signalCode === null)
+      .map((child) => {
+        const closed = new Promise((done) => child.once('close', done));
+        child.kill();
+        return closed;
+      }),
+  );
   running = [];
   server.remove();
   member.remove();
