@@ -12,7 +12,7 @@ import {
 } from '../../components/ui';
 import { count, moment } from '../../protection';
 import { useProtection } from '../../state';
-import { DECISIONS, diffLines, hunks } from './text';
+import { DECISIONS, diffLines, hunks, wording } from './text';
 
 /** Write, see what changes, see what it would have done, then apply. In that order. */
 export function Editor({
@@ -166,6 +166,7 @@ export function Impact({ result }: { result: PolicyCheck }) {
       </div>
     );
   const { impact, days, warnings, needsSignature, signedBy } = result;
+  const words = wording(result.mode === 'enforce');
   return (
     <div role="status" className="space-y-3 text-sm text-hawk-text">
       <p className="flex flex-wrap items-center gap-2">
@@ -207,7 +208,7 @@ export function Impact({ result }: { result: PolicyCheck }) {
                 <span className="flex flex-wrap items-center gap-2 text-xs text-hawk-text2">
                   <Tag tone={DECISIONS[item.before].tone}>{DECISIONS[item.before].label}</Tag>
                   <span aria-label="becomes">→</span>
-                  <Tag tone={DECISIONS[item.after].tone}>{DECISIONS[item.after].label}</Tag>
+                  <Tag tone={words[item.after].tone}>{words[item.after].label}</Tag>
                   {item.environment}, {moment(item.time)}. {item.source}
                 </span>
               </li>

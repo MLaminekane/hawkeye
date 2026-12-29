@@ -1,11 +1,12 @@
 /** Turns the state of the protection into words. No React here. */
 
-import type { AuditEntry, Level, PostureItem } from './api';
+import type { AuditEntry, Cover, Level, PostureItem } from './api';
 import type { Tone } from './components/ui';
 
 /** How a level looks. The word is always written: the colour only helps. */
 export const LEVELS: Record<Level, { tone: Tone; label: string }> = {
   protected: { tone: 'good', label: 'Protected' },
+  partial: { tone: 'warn', label: 'Partly protected' },
   observing: { tone: 'warn', label: 'Observing' },
   frozen: { tone: 'warn', label: 'Frozen' },
   degraded: { tone: 'bad', label: 'Degraded' },
@@ -16,6 +17,12 @@ export const POSTURE: Record<PostureItem['state'], { tone: Tone; label: string }
   partial: { tone: 'warn', label: 'Partly' },
   off: { tone: 'neutral', label: 'Off' },
   problem: { tone: 'bad', label: 'Problem' },
+};
+
+export const COVER: Record<Cover, { tone: Tone; label: string }> = {
+  held: { tone: 'good', label: 'Stops' },
+  watched: { tone: 'warn', label: 'Only observes' },
+  none: { tone: 'neutral', label: 'Not covered' },
 };
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');

@@ -1,4 +1,4 @@
-import type { Evidence, HomeData, PostureItem } from '../../api';
+import type { Coverage, Evidence, HomeData, PostureItem } from '../../api';
 import { Entry } from '../../components/Entry';
 import { FreezeButton, StopButton } from '../../components/Freeze';
 import { Icon, Shield, Sign } from '../../components/icons';
@@ -14,7 +14,7 @@ import {
   Panel,
   Tag,
 } from '../../components/ui';
-import { count, LEVELS, moment, POSTURE } from '../../protection';
+import { count, COVER, LEVELS, moment, POSTURE } from '../../protection';
 import { useProtection } from '../../state';
 import { scenarioCounts, verdictLine } from '../intrusion/verdicts';
 
@@ -35,13 +35,16 @@ export function HomePage() {
       <State home={home} />
       {/* The requests are just below: a button that leads to them would say it twice. */}
       {!(home.next.page === '/approvals' && home.approvals.length > 0) && <Next step={home.next} />}
+      <Covered coverage={home.coverage} />
       <Panel
         title={`Waiting for a person (${home.approvals.length})`}
         aside={<More to="/approvals">All approvals</More>}
       >
         {home.approvals.length === 0 ? (
           <p className="px-5 py-3 text-sm text-hawk-text2">
-            Nothing to approve. Risky actions appear here before they run.
+            Nothing to approve. What the hooks refuse until a person agrees appears here.
+            {home.coverage.covers.some((c) => c.id === 'infrastructure' && c.state !== 'held') &&
+              ' Infrastructure commands never wait today.'}
           </p>
         ) : (
           home.approvals
@@ -110,6 +113,41 @@ export function State({ home }: { home: HomeData }) {
   );
 }
 
+/** What is held today and what is not: installed and holding are two different things. */
+export function Covered({ coverage }: { coverage: Coverage }) {
+  return (
+    <Panel title="What is covered now" aside={<More to="/policy">Path to blocking</More>}>
+      <p className="border-b border-hawk-border-subtle px-5 py-3 text-sm text-hawk-text">
+        {coverage.mode}
+      </p>
+      <ul>
+        {coverage.covers.map(({ id, label, state, detail }) => (
+          <li key={id} className="row flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-3">
+            <span className="w-32 shrink-0">
+              <Tag tone={COVER[state].tone}>{COVER[state].label}</Tag>
+            </span>
+            <span className="min-w-0 flex-1 basis-72 text-sm">
+              <span className="block font-medium text-hawk-text">{label}</span>
+              <span className="block text-hawk-text2">{detail}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <details className="border-t border-hawk-border-subtle">
+        <summary className="flex cursor-pointer items-center justify-between gap-3 px-5 py-3 text-sm font-medium text-hawk-text hover:bg-hawk-text/4 focus-visible:-outline-offset-3">
+          Blind spots ({coverage.blind.length})
+          <Icon name="chevron" className="chevron h-5 w-5" />
+        </summary>
+        <ul className="list-disc space-y-1.5 pb-4 pl-10 pr-5 text-sm text-hawk-text">
+          {coverage.blind.map((sentence) => (
+            <li key={sentence}>{sentence}</li>
+          ))}
+        </ul>
+      </details>
+    </Panel>
+  );
+}
+
 function Next({ step }: { step: HomeData['next'] }) {
   return (
     <section
@@ -133,7 +171,7 @@ function Posture({ items, lastContact }: { items: PostureItem[]; lastContact: st
   const holes = items.filter((i) => i.state !== 'on').length;
   return (
     <Panel
-      title="What protects, and what does not"
+      title="Protections, one by one"
       aside={
         <span className="text-xs text-hawk-text2">
           {items.length - holes} of {items.length} on

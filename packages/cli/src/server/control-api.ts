@@ -37,7 +37,15 @@ import { machines } from '../team/server.js';
 import { honeytokens } from '../watch/honeytokens.js';
 import { acceptedInventory } from '../watch/inventory.js';
 import type { Identity } from './access.js';
-import { autonomy, nextStep, posture, roomState, type RoomFacts } from './control-room.js';
+import {
+  autonomy,
+  coverage,
+  nextStep,
+  posture,
+  roomState,
+  setup,
+  type RoomFacts,
+} from './control-room.js';
 import { readEvidence } from './evidence.js';
 import type { Reply } from './guard-api.js';
 
@@ -310,6 +318,7 @@ export class ControlApi {
       stopped: facts.stopped,
       next: nextStep(facts),
       posture: posture(facts),
+      coverage: coverage(facts),
       lastContact: facts.team?.last ?? null,
       approvals: this.waiting(),
       decisions,
@@ -462,6 +471,7 @@ export class ControlApi {
     const own = loadConfig(project).guardrails;
     const shared = loadPolicy(project)?.rules ?? [];
     return ok({
+      setup: setup(await this.facts()),
       active: version && {
         number: version.number,
         time: version.time,

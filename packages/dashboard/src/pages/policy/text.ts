@@ -115,6 +115,17 @@ export const DECISIONS: Record<GovernorDecision, { tone: Tone; label: string }> 
   deny: { tone: 'bad', label: 'Refused' },
 };
 
+/**
+ * The same decision while nobody enforces it. "A person decides" would be false: the command runs.
+ */
+const OBSERVED: typeof DECISIONS = {
+  allow: { tone: 'neutral', label: 'Runs' },
+  approve: { tone: 'neutral', label: 'Runs. Would ask a person' },
+  deny: { tone: 'neutral', label: 'Runs. Would be refused' },
+};
+
+export const wording = (enforced: boolean): typeof DECISIONS => (enforced ? DECISIONS : OBSERVED);
+
 /** One decision for each environment, also when the policy writes a single one. */
 export function decisionTable({
   defaults,

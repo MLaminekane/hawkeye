@@ -244,7 +244,25 @@ export interface ApprovalsData {
   from: 'anywhere' | 'team';
 }
 
-export type Level = 'protected' | 'observing' | 'frozen' | 'degraded';
+export type Level = 'protected' | 'partial' | 'observing' | 'frozen' | 'degraded';
+
+/** `held`: blocked or asked about. `watched`: written down, never stopped. */
+export type Cover = 'held' | 'watched' | 'none';
+
+export interface Coverage {
+  mode: string;
+  covers: { id: string; label: string; state: Cover; detail: string }[];
+  blind: string[];
+}
+
+export interface SetupStep {
+  id: string;
+  title: string;
+  why: string;
+  state: 'done' | 'next' | 'later';
+  command?: string;
+  page?: string;
+}
 
 export interface PostureItem {
   id: string;
@@ -298,6 +316,7 @@ export interface HomeData {
   stopped: StopOrder | null;
   next: { title: string; why: string; command?: string; page?: string };
   posture: PostureItem[];
+  coverage: Coverage;
   /** Last talk with the team server, or with a machine that follows this one. */
   lastContact: string | null;
   approvals: Waiting[];
@@ -404,6 +423,8 @@ export interface PolicyVersion {
 }
 
 export interface GovernorData {
+  /** The way to a policy that blocks. The last step is never done by Hawkeye. */
+  setup: SetupStep[];
   active: (PolicyVersion & { source: string }) | null;
   altered: string | null;
   mode: 'observe' | 'enforce';

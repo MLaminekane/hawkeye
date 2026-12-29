@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, type GovernorData } from '../../api';
-import { Button, Code, Facts, Failure, Head, Loading, Panel, Tag } from '../../components/ui';
+import { api, type GovernorData, type SetupStep } from '../../api';
+import {
+  Button,
+  ButtonLink,
+  Code,
+  Command,
+  Facts,
+  Failure,
+  Head,
+  Loading,
+  Panel,
+  Tag,
+} from '../../components/ui';
 import { moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
 import { Editor } from './Editor';
-import { decisionTable, DECISIONS, ruleFrom, withRule } from './text';
+import { decisionTable, ruleFrom, withRule, wording } from './text';
 import { Versions } from './Versions';
 
 export function PolicyPage() {
@@ -67,6 +78,7 @@ export function PolicyPage() {
           {draft !== null && (
             <Editor data={data} source={draft} onChange={setDraft} onClose={() => setDraft(null)} />
           )}
+          {draft === null && <Setup steps={data.setup} />}
           <InForce data={data} />
           <Guardrails data={data} />
           <Versions data={data} />
@@ -76,18 +88,72 @@ export function PolicyPage() {
   );
 }
 
+/** Watch first, then decide. Shown until the policy blocks. */
+export function Setup({ steps }: { steps: SetupStep[] }) {
+  const done = steps.filter(({ state }) => state === 'done').length;
+  if (done === steps.length) return null;
+  return (
+    <Panel
+      title="Path to a policy that blocks"
+      aside={
+        <span className="text-sm tabular-nums text-hawk-text2">
+          {done} of {steps.length} done
+        </span>
+      }
+    >
+      <ol>
+        {steps.map(({ id, title, why, state, command, page }, i) => (
+          <li
+            key={id}
+            aria-current={state === 'next' ? 'step' : undefined}
+            className="row flex flex-wrap items-baseline gap-x-4 gap-y-2 px-5 py-3"
+          >
+            <span className="w-20 shrink-0">
+              <Tag tone={state === 'done' ? 'good' : state === 'next' ? 'warn' : 'neutral'}>
+                {state === 'done' ? 'Done' : state === 'next' ? 'Next' : 'Later'}
+              </Tag>
+            </span>
+            <span className="min-w-0 flex-1 basis-72 text-sm">
+              <span className="block font-medium text-hawk-text">
+                {i + 1}. {title}
+              </span>
+              {state !== 'done' && <span className="block text-hawk-text2">{why}</span>}
+            </span>
+            {state === 'next' &&
+              (command ? (
+                <Command>{command}</Command>
+              ) : (
+                page &&
+                page !== '/policy' && (
+                  <ButtonLink to={page} look="plain">
+                    Open
+                  </ButtonLink>
+                )
+              ))}
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  );
+}
+
 export function InForce({ data }: { data: GovernorData }) {
   const { active, mode } = data;
+  // A policy that no tool asks decides about nothing, whatever its mode.
+  const enforced = mode === 'enforce' && data.shims.length > 0;
+  const words = wording(enforced);
   const places = Object.keys(data.environments);
   return (
     <Panel
       title="In force for infrastructure"
       aside={
-        <Tag tone={data.altered ? 'bad' : mode === 'enforce' ? 'good' : 'warn'}>
+        <Tag tone={data.altered ? 'bad' : enforced ? 'good' : 'warn'}>
           {data.altered
             ? 'Changed behind our back'
             : mode === 'enforce'
-              ? 'Blocks'
+              ? enforced
+                ? 'Blocks'
+                : 'Nothing to block'
               : 'Only observes'}
         </Tag>
       }
@@ -143,14 +209,21 @@ export function InForce({ data }: { data: GovernorData }) {
                 ? `For dangerous commands in ${data.approvals.twoPeople.join(', ')}, once two approvers are registered`
                 : 'Never',
             ],
-            ['Without answer', `Refused after ${data.approvals.waitSeconds} seconds`],
+            [
+              'Without answer',
+              enforced
+                ? `Refused after ${data.approvals.waitSeconds} seconds`
+                : `Nothing waits today. Once enforced: refused after ${data.approvals.waitSeconds} seconds`,
+            ],
           ]}
         />
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[36rem] text-left text-sm">
           <caption className="px-5 py-2 text-left text-xs text-hawk-text2">
-            When no rule matches
+            {enforced
+              ? 'What happens when no rule matches'
+              : 'Nothing is held today. What happens now, and what it would do once enforced on governed tools, when no rule matches'}
           </caption>
           <thead className="text-xs text-hawk-text2">
             <tr>
@@ -172,7 +245,7 @@ export function InForce({ data }: { data: GovernorData }) {
                 </th>
                 {decisions.map((decision, i) => (
                   <td key={places[i]} className="px-5 py-2">
-                    <Tag tone={DECISIONS[decision].tone}>{DECISIONS[decision].label}</Tag>
+                    <Tag tone={words[decision].tone}>{words[decision].label}</Tag>
                   </td>
                 ))}
               </tr>
@@ -195,7 +268,7 @@ export function InForce({ data }: { data: GovernorData }) {
             className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hawk-border-subtle px-5 py-2 text-sm first:border-t-0"
           >
             <span className="font-medium text-hawk-text">{rule.name}</span>
-            <Tag tone={DECISIONS[rule.decision].tone}>{DECISIONS[rule.decision].label}</Tag>
+            <Tag tone={words[rule.decision].tone}>{words[rule.decision].label}</Tag>
             <span className="min-w-0 break-words text-hawk-text2">
               {(['tools', 'effects', 'environments', 'agents', 'resources', 'verbs'] as const)
                 .filter((key) => rule[key]?.length)

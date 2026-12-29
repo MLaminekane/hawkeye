@@ -12,7 +12,8 @@ import {
 } from '@mklamine/hawkeye-core/governor';
 import type { StopOrder } from '@mklamine/hawkeye-core/protection';
 
-export type Level = 'protected' | 'observing' | 'frozen' | 'degraded';
+/** `partial`: something protects, and a whole part of what agents can do is not covered. */
+export type Level = 'protected' | 'partial' | 'observing' | 'frozen' | 'degraded';
 
 export interface RoomState {
   level: Level;
@@ -172,15 +173,187 @@ export function roomState(facts: RoomFacts): RoomState {
       reason: `${list(agents)}: dangerous actions are blocked by the hooks. ${list(facts.shims.map((s) => s.tool))}: recorded, never blocked.`,
       since,
     };
+  if (facts.shims.length === 0)
+    return {
+      level: 'partial',
+      title: `Only the hooks protect: ${list(agents)}`,
+      reason:
+        'They block dangerous actions in this project. Infrastructure tools are not governed: kubectl, terraform, aws and the others run without preview or approval, whatever the policy says.',
+      since,
+    };
   return {
     level: 'protected',
     title: `Protected: ${list(agents)}`,
-    reason:
-      facts.shims.length > 0
-        ? 'Dangerous actions are blocked or wait for a person.'
-        : 'The hooks block dangerous actions. Infrastructure tools are not governed.',
+    reason: 'Dangerous actions are blocked or wait for a person. See below what is not covered.',
     since,
   };
+}
+
+/** `held`: blocked or asked about. `watched`: written down, never stopped. `none`: not even seen. */
+export type Cover = 'held' | 'watched' | 'none';
+
+export interface Coverage {
+  /** What the policy does today, in one sentence. */
+  mode: string;
+  covers: { id: string; label: string; state: Cover; detail: string }[];
+  /** What Hawkeye does not see or cannot stop on this machine, as it is set up now. */
+  blind: string[];
+}
+
+/** What is really held today. An option that is installed but only watches does not count as held. */
+export function coverage(facts: RoomFacts): Coverage {
+  const { policy, shims, contained, admission } = facts;
+  const agents = guarded(facts);
+  const enforced = policy.mode === 'enforce' && !policy.altered;
+  const governed = shims.filter((s) => s.found).map((s) => s.tool);
+  const others = [
+    ...new Set(
+      facts.hooks.map((h) => agentName(h.target)).filter((name) => !agents.includes(name)),
+    ),
+  ];
+  const open = facts.hooks.filter((h) => h.guards && !h.problem && !h.failsClosed);
+  const infrastructure: Cover = governed.length === 0 ? 'none' : enforced ? 'held' : 'watched';
+  return {
+    mode:
+      shims.length === 0
+        ? 'The policy decides about nothing: no infrastructure tool goes through Hawkeye.'
+        : enforced
+          ? 'The policy is enforced: it asks and refuses for real.'
+          : policy.altered
+            ? 'The stored policy was changed: strict defaults apply.'
+            : 'The policy only observes: it writes what it would have held, and holds nothing.',
+    covers: [
+      {
+        id: 'actions',
+        label: 'Actions of the agents',
+        state: agents.length > 0 ? 'held' : 'none',
+        detail:
+          agents.length > 0
+            ? `${list(agents)}: commands, files and tools are checked before they run. What is dangerous is refused or asked about.`
+            : 'No agent asks Hawkeye before it acts in this project.',
+      },
+      {
+        id: 'infrastructure',
+        label: 'Infrastructure commands',
+        state: policy.altered && governed.length > 0 ? 'held' : infrastructure,
+        detail:
+          governed.length === 0
+            ? shims.length === 0
+              ? 'No tool is governed.'
+              : 'The governed tools are not on this machine.'
+            : enforced || policy.altered
+              ? `${list(governed)}: shown, asked about or refused before they run.`
+              : `${list(governed)}: written down, never stopped. ${plural(facts.wouldHold, 'command')} in 7 days would have been held.`,
+      },
+      {
+        id: 'programs',
+        label: 'Programs started by an agent',
+        state: contained.count > 0 ? 'held' : 'none',
+        detail:
+          contained.count > 0
+            ? `Only in contained sessions: ${contained.count} in 7 days. In the others, nothing limits a program once it runs.`
+            : 'No contained session in 7 days: nothing limits a program once it runs.',
+      },
+      {
+        id: 'cluster',
+        label: 'Changes sent to a cluster',
+        state: admission.count > 0 ? (enforced ? 'held' : 'watched') : 'none',
+        detail:
+          admission.count > 0
+            ? `${plural(admission.count, 'change')} checked by admission control in 7 days.`
+            : 'No cluster asked in 7 days.',
+      },
+    ],
+    blind: [
+      ...(others.length > 0 ? [`${list(others)}: no working hook, so nothing is checked.`] : []),
+      ...(open.length > 0
+        ? [
+            `If the hook itself fails, ${list([...new Set(open.map((h) => agentName(h.target)))])} runs the action anyway.`,
+          ]
+        : []),
+      ...(facts.failMode === 'open'
+        ? ['failMode is open: when Hawkeye cannot answer, the action runs.']
+        : []),
+      ...(shims.length > 0
+        ? [
+            'A tool called by its full path, or its API called directly, does not meet the governor.',
+          ]
+        : []),
+      'What you type yourself, and agents that are not listed here, are not checked by the hooks.',
+      'An attack that looks like ordinary work can pass: see the missed ones in the intrusion tests.',
+    ],
+  };
+}
+
+export interface SetupStep {
+  id: string;
+  title: string;
+  why: string;
+  state: 'done' | 'next' | 'later';
+  command?: string;
+  page?: string;
+}
+
+/**
+ * From nothing to a policy that blocks, in the order that surprises nobody: watch first, look at
+ * what it would have held, know who answers, then enforce. The last step is always a person's.
+ */
+export function setup(facts: RoomFacts): SetupStep[] {
+  const { policy, shims, approvers, wouldHold } = facts;
+  const enforced = policy.mode === 'enforce' && !policy.altered;
+  const applied = policy.version !== null && !policy.altered;
+  const steps: (Omit<SetupStep, 'state'> & { done: boolean })[] = [
+    {
+      id: 'hooks',
+      title: 'Check the agents',
+      why: 'Each action of an agent is checked before it runs.',
+      done: guarded(facts).length > 0,
+      command: 'hawkeye hooks install',
+    },
+    {
+      id: 'shims',
+      title: 'Put Hawkeye in front of the infrastructure tools',
+      why: 'kubectl, terraform, aws and the others then go through Hawkeye. It starts by observing: nothing is blocked.',
+      done: shims.length > 0,
+      command: 'hawkeye governor shims install',
+    },
+    {
+      id: 'policy',
+      title: 'Name your environments in a first policy',
+      why: 'Production is then recognised. Keep mode: observe.',
+      done: applied,
+      page: '/policy',
+    },
+    {
+      id: 'approvers',
+      title: 'Give a code to each person who approves',
+      why: 'Without a code, an answer proves an account, not a person.',
+      done: approvers.length > 0,
+      command: 'hawkeye approvers add <name>',
+    },
+    {
+      id: 'simulate',
+      title: 'Look at what it would have held',
+      why:
+        wouldHold > 0
+          ? `${plural(wouldHold, 'command')} in 7 days. In the editor, “Check and simulate” replays the journal against your text.`
+          : 'Nothing in 7 days. That can mean a quiet week, or a policy that sees nothing: let the agents work first.',
+      done: enforced,
+      page: '/activity?show=all&decision=allow',
+    },
+    {
+      id: 'enforce',
+      title: 'Decide to enforce',
+      why: 'Write mode: enforce, check the effect, then apply. Hawkeye never does it by itself.',
+      done: enforced,
+      page: '/policy',
+    },
+  ];
+  const next = steps.findIndex((step) => !step.done);
+  return steps.map(({ done, ...step }, i) => ({
+    ...step,
+    state: done ? 'done' : i === next ? 'next' : 'later',
+  }));
 }
 
 export function posture(facts: RoomFacts): PostureItem[] {
@@ -411,17 +584,17 @@ export function nextStep(facts: RoomFacts): NextStep {
       why: 'Name your environments, so that production is recognised.',
       page: '/policy',
     };
-  if (policy.mode === 'observe')
-    return {
-      title: 'Decide if the policy can now block',
-      why: `In 7 days it would have held ${plural(facts.wouldHold, 'command')}. Look at them, then set mode: enforce.`,
-      page: '/policy',
-    };
   if (facts.approvers.length === 0)
     return {
       title: 'Give yourself an approval code',
       why: 'Any program of this account can answer today. A code is what an agent does not have.',
       command: 'hawkeye approvers add <name>',
+    };
+  if (policy.mode === 'observe')
+    return {
+      title: 'Decide if the policy can now block',
+      why: `In 7 days it would have held ${plural(facts.wouldHold, 'command')}. Look at them, then set mode: enforce.`,
+      page: '/policy',
     };
   if (!facts.monitor)
     return {

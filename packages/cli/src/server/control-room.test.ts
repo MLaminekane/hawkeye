@@ -1,6 +1,14 @@
 import { DEFAULT_GOVERNOR_POLICY, type GovernorPolicy } from '@mklamine/hawkeye-core/governor';
 import { describe, expect, it } from 'vitest';
-import { autonomy, nextStep, posture, roomState, type RoomFacts } from './control-room.js';
+import {
+  autonomy,
+  coverage,
+  nextStep,
+  posture,
+  roomState,
+  setup,
+  type RoomFacts,
+} from './control-room.js';
 
 const facts = (changes: Partial<RoomFacts> = {}): RoomFacts => ({
   frozen: null,
@@ -49,10 +57,13 @@ describe('roomState', () => {
 
   it('never says protected when infrastructure is only watched', () => {
     expect(roomState(facts({ policy: observing })).level).toBe('observing');
-    // Without shims there is nothing to observe, and the text says it.
-    const hooksOnly = roomState(facts({ policy: observing, shims: [] }));
-    expect(hooksOnly.level).toBe('protected');
-    expect(hooksOnly.reason).toMatch(/not governed/);
+    // Without shims the mode does not matter: nothing asks the policy.
+    for (const policy of [observing, facts().policy]) {
+      const hooksOnly = roomState(facts({ policy, shims: [] }));
+      expect(hooksOnly.level).toBe('partial');
+      expect(hooksOnly.title).toContain('Only the hooks');
+      expect(hooksOnly.reason).toMatch(/not governed/);
+    }
   });
 
   it('says frozen, by whom and since when', () => {
@@ -76,6 +87,68 @@ describe('roomState', () => {
     expect(
       roomState(facts({ frozen: order, audit: { ok: false, entries: 0, problem: null } })).level,
     ).toBe('degraded');
+  });
+});
+
+describe('coverage', () => {
+  const state = (changes: Partial<RoomFacts>, id: string) =>
+    coverage(facts(changes)).covers.find((c) => c.id === id)!.state;
+
+  it('only calls held what can really be stopped', () => {
+    expect(state({}, 'infrastructure')).toBe('held');
+    expect(state({ policy: observing }, 'infrastructure')).toBe('watched');
+    expect(state({ shims: [] }, 'infrastructure')).toBe('none');
+    expect(state({ shims: [{ tool: 'kubectl', found: false }] }, 'infrastructure')).toBe('none');
+    expect(state({ hooks: [] }, 'actions')).toBe('none');
+    expect(state({}, 'programs')).toBe('none');
+    const admission = { count: 3, last: null };
+    expect(state({ admission }, 'cluster')).toBe('held');
+    expect(state({ admission, policy: observing }, 'cluster')).toBe('watched');
+  });
+
+  it('says what the policy does today', () => {
+    expect(coverage(facts()).mode).toContain('for real');
+    expect(coverage(facts({ policy: observing })).mode).toContain('holds nothing');
+    expect(coverage(facts({ shims: [] })).mode).toContain('decides about nothing');
+  });
+
+  it('always names blind spots, also when everything is on', () => {
+    expect(coverage(facts()).blind.length).toBeGreaterThan(1);
+    const codex = { target: 'codex', guards: true, failsClosed: false, problem: null };
+    const claude = { target: 'claude', guards: false, failsClosed: false, problem: null };
+    const blind = coverage(facts({ hooks: [codex, claude], failMode: 'open' })).blind.join('\n');
+    expect(blind).toMatch(/Claude Code: no working hook/);
+    expect(blind).toMatch(/Codex runs the action anyway/);
+    expect(blind).toMatch(/failMode is open/);
+  });
+});
+
+describe('setup', () => {
+  const states = (changes: Partial<RoomFacts>) =>
+    setup(facts(changes)).map(({ id, state }) => `${id}:${state}`);
+
+  it('watches first, knows who answers, and leaves the last step to a person', () => {
+    const first = { ...observing, version: null };
+    expect(states({ hooks: [], shims: [], policy: first, approvers: [] })).toEqual([
+      'hooks:next',
+      'shims:later',
+      'policy:later',
+      'approvers:later',
+      'simulate:later',
+      'enforce:later',
+    ]);
+    expect(states({ shims: [], policy: observing })[1]).toBe('shims:next');
+    expect(states({ policy: observing, approvers: [] })[3]).toBe('approvers:next');
+    expect(states({ policy: observing }).slice(3)).toEqual([
+      'approvers:done',
+      'simulate:next',
+      'enforce:later',
+    ]);
+    expect(states({}).every((step) => step.endsWith(':done'))).toBe(true);
+  });
+
+  it('does not call an altered policy applied', () => {
+    expect(states({ policy: { ...facts().policy, altered: 'removed' } })).toContain('policy:next');
   });
 });
 
@@ -108,6 +181,8 @@ describe('nextStep', () => {
     expect(step({ pending: 2, frozen: order }).title).toBe('Answer 2 requests');
     expect(step({ policy: observing, wouldHold: 4 }).why).toContain('4 commands');
     expect(step({ approvers: [] }).command).toContain('approvers add');
+    // Who answers comes before a policy that asks.
+    expect(step({ approvers: [], policy: observing }).command).toContain('approvers add');
     expect(step({}).title).toBe('Nothing to do');
   });
 });

@@ -23,10 +23,10 @@ import { Request } from '../components/Request';
 import { ProtectionContext, type Protection } from '../state';
 import { PassportCard } from './agents';
 import { AppCard } from './apps';
-import { Proofs, State } from './home';
+import { Covered, Proofs, State } from './home';
 import { Missed, Numbers } from './intrusion';
 import { Verdict } from './journal';
-import { Guardrails, InForce } from './policy';
+import { Guardrails, InForce, Setup } from './policy';
 import { Impact } from './policy/Editor';
 import { Inventory } from './sentinel';
 import { Totals } from './sessions';
@@ -44,6 +44,7 @@ const home: HomeData = {
   stopped: null,
   next: { title: '', why: '' },
   posture: [],
+  coverage: { mode: '', covers: [], blind: [] },
   lastContact: null,
   approvals: [],
   decisions: [],
@@ -116,6 +117,23 @@ describe('home', () => {
     const held = draw(<HoldBar />, { home: { ...home, frozen } });
     expect(held).toMatch(/Every change is frozen by lea: release\. Agents can still read/);
     expect(held).toContain('Allow changes again');
+  });
+
+  it('does not call covered what is only observed', () => {
+    const coverage = {
+      mode: 'The policy only observes.',
+      covers: [
+        { id: 'a', label: 'Actions', state: 'held' as const, detail: '' },
+        { id: 'b', label: 'Infrastructure', state: 'watched' as const, detail: '' },
+        { id: 'c', label: 'Programs', state: 'none' as const, detail: '' },
+      ],
+      blind: ['Other agents.'],
+    };
+    const text = draw(<Covered coverage={coverage} />);
+    expect(text).toMatch(/Stops .*Actions .*Only observes .*Infrastructure .*Not covered/);
+    expect(text).toMatch(/Blind spots \(1\) .*Other agents\./);
+    const partial = { ...home, state: { ...home.state, level: 'partial' as const, title: 'T' } };
+    expect(draw(<State home={partial} />)).toMatch(/Partly protected .*T /);
   });
 
   it('does not fill missing proofs with zeros', () => {
@@ -271,6 +289,25 @@ describe('policy', () => {
     const text = draw(<InForce data={data} />);
     expect(text).toMatch(/Only observes .*Nothing is held today.*mode: enforce/);
     expect(text).toContain('this policy decides about nothing yet');
+  });
+  it('says that a person decides only when somebody really does', () => {
+    const asks = { ...data, defaults: { destructive: 'approve' as const } };
+    expect(draw(<InForce data={asks} />)).toContain('Runs. Would ask a person');
+    // Enforced, but no tool goes through it: still nothing is held.
+    const alone = draw(<InForce data={{ ...asks, mode: 'enforce' }} />);
+    expect(alone).toContain('Nothing to block');
+    expect(alone).not.toContain('A person decides');
+    const real = draw(<InForce data={{ ...asks, mode: 'enforce', shims: ['kubectl'] }} />);
+    expect(real).toMatch(/Blocks .*A person decides/);
+  });
+  it('shows the way to a blocking policy until it blocks', () => {
+    const step = { id: 'a', title: 'Check the agents', why: 'Because.' };
+    const steps = [
+      { ...step, state: 'done' as const },
+      { ...step, id: 'b', title: 'Decide to enforce', state: 'next' as const },
+    ];
+    expect(draw(<Setup steps={steps} />)).toMatch(/1 of 2 done .*Done .*Next .*Decide to enforce/);
+    expect(draw(<Setup steps={[steps[0]!]} />)).toBe('');
   });
   it('warns when nobody wrote a rule, with what still protects', () => {
     expect(draw(<Guardrails data={data} />)).toMatch(
