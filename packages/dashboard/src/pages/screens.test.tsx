@@ -31,7 +31,7 @@ import { Verdict } from './journal';
 import { Guardrails, InForce, Setup } from './policy';
 import { Impact } from './policy/Editor';
 import { Inventory } from './sentinel';
-import { Agents, IncidentCard, Programs, Summary } from './sentinel/Safety';
+import { Agents, IncidentCard, Programs, Summary, Trackers } from './sentinel/Safety';
 import { Totals } from './sessions';
 import { LocalModel } from './settings/Model';
 import { AlertState } from './settings/Notifications';
@@ -481,6 +481,7 @@ describe('safety of the machine', () => {
     watch: { running: false, first: null, last: null, watched: null, since: null, holes: [] },
     sources: null,
     callers: null,
+    apps: null,
     findings: null,
     incidents: [],
   };
@@ -539,6 +540,28 @@ describe('safety of the machine', () => {
     expect(draw(card, {}, 'viewer')).not.toMatch(/Pause|dealt with/);
     const paused = { ...incident, paused: { by: 'lea', at: at(0) } };
     expect(draw(<IncidentCard item={paused} onDone={nothing} />)).toMatch(/Paused.*Let it go on/);
+  });
+
+  it('shows a hidden tracker, and never calls the unknown clean', () => {
+    const show = (apps: MachineData['apps']) => draw(<Trackers machine={{ ...machine, apps }} />);
+    expect(show(null)).toMatch(/Not read yet/);
+    expect(show([{ app: 'Notes', hosts: 3, trackers: [] }])).toMatch(
+      /No known tracker found .*not in our list is not seen/,
+    );
+    const tracker = {
+      host: 's-cdn.example.com',
+      company: 'Sift',
+      purpose: 'fraud' as const,
+      target: 'b-0.hexagon-cdn.com',
+      requests: 0,
+      values: 0,
+      sent: [],
+    };
+    const app = (change: object) => [
+      { app: 'Chat', hosts: 9, trackers: [{ ...tracker, ...change }] },
+    ];
+    expect(show(app({}))).toMatch(/Sift .*Hidden name .*What was sent is not known/);
+    expect(show(app({ requests: 2, sent: ['title'] }))).toMatch(/Personal .*Received the title/);
   });
 
   it('says what a signature proves, and who started an agent', () => {

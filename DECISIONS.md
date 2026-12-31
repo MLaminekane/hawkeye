@@ -126,3 +126,10 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 80. **Le moteur ne lit toujours pas le disque.** Il annonce les chemins, `Guard` les compare aux vrais, puis demande une nouvelle décision. Sans cette vérification, c'est non.
 81. **Le trou des scripts sans chemin visible est écrit, pas corrigé.** Le boucher change la politique et créerait des refus à tort : il faut d'abord les compter.
 82. **Plus d'alertes par webhook** (décision de Lamine, 29 décembre). Slack, Discord et les adresses libres sont retirés : tout se lit dans le tableau de bord, et chaque adresse était un secret de plus à garder. Restent l'e-mail et la copie du journal, éteints par défaut. Le moteur masque toujours ces adresses quand il en voit une : c'est une protection, pas un envoi.
+
+## Traceurs cachés dans les applications (31 décembre)
+
+83. **Un alias DNS seul n'est pas une alerte.** Sur une vraie machine, une vingtaine de noms menaient à un tiers, presque tous des réseaux de diffusion ordinaires. Seule une cible dans la liste des traceurs compte. Le prix : un traceur absent de la liste n'est pas vu.
+84. **Hawkeye dit « traceur », jamais « logiciel espion ».** Il montre qui reçoit et ce que le cache prouve. Savoir si c'est légal ou déclaré demande une personne.
+85. **Seul le type de donnée est gardé, jamais la valeur.** Un titre de conversation recopié dans le journal serait une deuxième fuite.
+86. **`*.exemple.com` ne couvre plus un traceur caché dans une session confinée.** La politique par défaut le laissait passer. Si le DNS ne répond pas, c'est non ; un nom écrit en entier passe.

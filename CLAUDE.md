@@ -48,7 +48,8 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/cli/src/team/`: `protocol.ts` reads what a machine says, `server.ts` believes none of it, `member.ts` obeys the pinned server
 - `packages/cli/src/commands/explain.ts`: text of a model, for a person only
 - `packages/core/src/governor/journal.ts`: signed export. `scripts/verify-journal.mjs` checks it without our code: change both
-- `packages/cli/src/watch/machine/`: the machine itself. `sources.ts` reads and says when it cannot, `signals.ts`, `web.ts` and `programs.ts` judge, `incidents.ts` keeps what a person answers, `index.ts` repeats and writes the holes
+- `packages/cli/src/watch/machine/`: the machine itself. `sources.ts` reads and says when it cannot, `signals.ts`, `web.ts` and `programs.ts` judge, `apps.ts` finds who applications talk to and never keeps a value, `incidents.ts` keeps what a person answers, `index.ts` repeats and writes the holes
+- `packages/cli/src/trackers.ts`: known trackers and the names they hide behind, for the watch and the gateway
 - `packages/cli/src/monitor.ts`, `alerts.ts`: background work
 - `packages/cli/src/config.ts`: project settings
 - `packages/cli/src/interactive.ts`: terminal interface

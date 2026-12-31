@@ -238,6 +238,8 @@ try {
     await page.sees('Something to look at');
     await page.sees('It sits in a hidden folder.');
     await page.sees('When it is harmless.');
+    await page.sees('Hidden name');
+    await page.sees('Received the title of a page or conversation');
     await page.click('Pause', 'article');
     await page.click('Yes', 'article');
     await page.sees('Let it go on');

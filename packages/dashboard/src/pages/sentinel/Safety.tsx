@@ -14,7 +14,17 @@ import {
 } from '../../components/ui';
 import { ago, count, moment } from '../../protection';
 import { useProtection } from '../../state';
-import { SEVERITY, SOURCE, SOURCE_NAMES, startedBy, summary, VERDICT, watchLine } from './words';
+import {
+  PURPOSE,
+  sentLine,
+  SEVERITY,
+  SOURCE,
+  SOURCE_NAMES,
+  startedBy,
+  summary,
+  VERDICT,
+  watchLine,
+} from './words';
 
 type Done = () => Promise<void>;
 
@@ -29,6 +39,7 @@ export function Safety({ data, onDone }: { data: SentinelData; onDone: Done }) {
         <Agents machine={machine} />
         <Callers machine={machine} />
       </div>
+      <Trackers machine={machine} />
       <Seen machine={machine} />
       <KnownList list={data.known} onDone={onDone} />
     </>
@@ -316,6 +327,50 @@ export function Callers({ machine: { callers } }: { machine: MachineData }) {
   );
 }
 
+export function Trackers({ machine: { apps } }: { machine: MachineData }) {
+  const list = (apps ?? []).filter((a) => a.trackers.length > 0);
+  return (
+    <Panel title="Who your applications talk to">
+      {list.length === 0 ? (
+        <Empty title={apps ? 'No known tracker found' : 'Not read yet'}>
+          {apps
+            ? `${count(apps.length, 'application')} read. A company that is not in our list is not seen.`
+            : 'Companies that receive data from inside your applications, also behind another name.'}
+        </Empty>
+      ) : (
+        <ul>
+          {list.map(({ app, trackers }) => (
+            <li key={app} className="row px-5 py-3 text-sm text-hawk-text">
+              <h3 className="font-medium">{app}</h3>
+              <ul className="mt-2 space-y-3">
+                {trackers.map((t) => (
+                  <li key={t.host}>
+                    <span className="flex flex-wrap items-center gap-2">
+                      {t.company}
+                      <span className="text-hawk-text2">{PURPOSE[t.purpose]}</span>
+                      {t.target && <Tag tone="warn">Hidden name</Tag>}
+                      {t.sent.length > 0 && <Tag tone={t.target ? 'bad' : 'warn'}>Personal</Tag>}
+                    </span>
+                    <span className="block text-hawk-text2">{sentLine(t)}</span>
+                    <span className="block break-all font-mono text-xs text-hawk-text2">
+                      {t.host}
+                      {t.target && ` → ${t.target}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="row px-5 py-3 text-xs leading-5 text-hawk-text2">
+        Read from what applications keep on the disk. An extension or a page opened in the
+        application counts too. Hawkeye reports it and does not block it.
+      </p>
+    </Panel>
+  );
+}
+
 const NOT_SEEN: [string, string][] = [
   [
     'Malware that hides in the system',
@@ -332,6 +387,10 @@ const NOT_SEEN: [string, string][] = [
   [
     'What a normal program does with your files',
     'Hawkeye does not see which files a program reads. Only contained sessions limit it.',
+  ],
+  [
+    'What an application sends',
+    'Only addresses still in a cache are read, for applications built with web technology. A company can also pass your data on from its own servers.',
   ],
   ['Files that do not run', 'A bad file that nobody opened yet is not looked for.'],
 ];

@@ -48,6 +48,8 @@ export const RULES: Record<string, string> = {
   'web-guess': 'One address is refused again and again',
   program: 'A program with several signs of malicious software',
   'agent-launch': 'An agent was started in an unusual way',
+  'hidden-tracker': 'An application hides who receives its data',
+  'tracker-data': 'An application sent something personal to a tracker',
 };
 
 export const SHELLS = new Set([

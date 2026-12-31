@@ -186,6 +186,23 @@ export async function createStage({ approver = true } = {}) {
         { name: 'Browser', path: '/Applications/Browser.app', hosts: 12, ports: [443] },
         { name: 'helper', path, hosts: 1, ports: [8443] },
       ]);
+      write('apps', [
+        {
+          app: 'Chat',
+          hosts: 14,
+          trackers: [
+            {
+              host: 's-cdn.chat.example',
+              company: 'Sift',
+              purpose: 'fraud',
+              target: 'b-0.hexagon-cdn.com',
+              requests: 3,
+              values: 75,
+              sent: ['title', 'address'],
+            },
+          ],
+        },
+      ]);
       write('findings', {
         time,
         rights: false,

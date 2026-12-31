@@ -1,6 +1,6 @@
 /** Puts the state of the machine into words that need no security training. No React here. */
 
-import type { MachineData, Severity, Verdict } from '../../api';
+import type { AppTraffic, MachineData, Severity, Verdict } from '../../api';
 import type { Tone } from '../../components/ui';
 import { count, moment } from '../../protection';
 
@@ -31,7 +31,32 @@ export const SOURCE_NAMES: Record<string, string> = {
   startup: 'What starts by itself',
   logins: 'Logins from outside',
   web: 'Visitors of your website',
+  apps: 'What applications contact',
 };
+
+type Contact = AppTraffic['trackers'][number];
+
+export const PURPOSE: Record<Contact['purpose'], string> = {
+  fraud: 'Fraud detection',
+  analytics: 'Statistics',
+  replay: 'Screen recording',
+  ads: 'Advertising',
+  errors: 'Crash reports',
+};
+
+export const SENT: Record<Contact['sent'][number], string> = {
+  title: 'the title of a page or conversation',
+  address: 'the address of a conversation',
+  email: 'an e-mail address',
+};
+
+/** What is known about the data. An empty cache is not a proof that nothing was sent. */
+export const sentLine = ({ sent, requests }: Contact): string =>
+  sent.length > 0
+    ? `Received ${sent.map((kind) => SENT[kind]).join(' and ')}`
+    : requests > 0
+      ? `Nothing personal recognised in ${count(requests, 'kept request')}`
+      : 'What was sent is not known';
 
 /** One sentence for somebody who only wants to know if there is something to do. */
 export function summary(machine: MachineData): { tone: Tone; label: string; text: string } {

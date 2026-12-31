@@ -7,7 +7,9 @@ import { loadMachineConfig } from '../guard.js';
 import { queueAll } from '../monitor.js';
 import { accept, close, forget, incidents, known, pause } from '../watch/machine/incidents.js';
 import { machineReport, Watcher } from '../watch/machine/index.js';
+import { SENT } from '../watch/machine/apps.js';
 import type { Severity } from '../watch/machine/signals.js';
+import { PURPOSES } from '../trackers.js';
 import { person, printable, refuseInsideAgent } from './control.js';
 import { withGuardStore } from './governor.js';
 
@@ -25,9 +27,13 @@ const DOTS = {
 };
 
 function show(store: GuardStore): void {
-  const { watch, sources, findings, callers, incidents: list } = machineReport(store);
+  const { watch, sources, findings, callers, apps, incidents: list } = machineReport(store);
   const line = (text: string): void => console.log(`  ${text}`);
+  const open = list.filter(({ status }) => status === 'open');
   console.log('');
+  // First, so that a green line about the programs does not hide the rest.
+  if (open.length > 0)
+    line(chalk.yellow(`${open.length} ${open.length === 1 ? 'thing' : 'things'} to check, below`));
   if (findings) {
     const { programs, agents } = findings;
     const all = [...programs, ...agents];
@@ -36,13 +42,20 @@ function show(store: GuardStore): void {
     line(
       strange > 0
         ? chalk.red(`${strange} suspicious among ${total}`)
-        : chalk.green(`Nothing suspicious in ${total}`),
+        : (open.length > 0 ? String : chalk.green)(`No sign of malicious software in ${total}`),
     );
     for (const p of all.filter(({ verdict }) => verdict === 'suspicious' || verdict === 'look'))
       line(`  ${printable(p.name)}: ${printable(p.reasons.join(' '))}`);
   }
   if (callers) line(`${callers.length} programs are connected to other machines`);
-  for (const i of list.filter(({ status }) => status === 'open')) {
+  for (const { app, trackers } of apps ?? [])
+    for (const t of trackers)
+      line(
+        chalk.dim(
+          `${printable(app)} → ${t.company} (${PURPOSES[t.purpose]})${t.target ? `, hidden behind ${printable(t.host)}` : ''}${t.sent.length > 0 ? `, received ${t.sent.map((s) => SENT[s]).join(' and ')}` : ''}`,
+        ),
+      );
+  for (const i of open) {
     line(`${COLORS[i.severity](i.severity.padEnd(8))} ${i.id}  ${printable(i.title)}`);
     line(chalk.dim(`${' '.repeat(19)}${printable(i.why)}`));
   }

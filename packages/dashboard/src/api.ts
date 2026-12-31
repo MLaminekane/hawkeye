@@ -580,6 +580,21 @@ export interface AgentUse {
   reasons: string[];
 }
 
+export interface AppTraffic {
+  app: string;
+  hosts: number;
+  trackers: {
+    host: string;
+    company: string;
+    purpose: 'fraud' | 'analytics' | 'replay' | 'ads' | 'errors';
+    /** Real name of the server, when the host hides whose it is. */
+    target: string | null;
+    requests: number;
+    values: number;
+    sent: ('title' | 'address' | 'email')[];
+  }[];
+}
+
 export interface MachineData {
   watch: {
     running: boolean;
@@ -592,6 +607,8 @@ export interface MachineData {
   };
   sources: { id: string; state: 'ok' | 'limited' | 'off' | 'failed'; detail: string }[] | null;
   callers: { name: string; path: string; hosts: number; ports: number[] }[] | null;
+  /** `null`: not read. */
+  apps: AppTraffic[] | null;
   findings: {
     time: string;
     programs: Program[];

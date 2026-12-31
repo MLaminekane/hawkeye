@@ -12,6 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { globMatch } from '@mklamine/hawkeye-core/governor';
 import { fingerprint } from '@mklamine/hawkeye-core/protection';
 import type { Guard } from '../guard.js';
+import { hiddenTracker, PURPOSES, type AskAlias } from '../trackers.js';
 import { activePolicy } from '../governor/policy-store.js';
 
 export interface EgressSession {
@@ -41,6 +42,8 @@ export class Egress {
   constructor(
     private readonly guard: Guard,
     private readonly who: EgressSession,
+    /** Only a test changes it. */
+    private readonly ask?: AskAlias,
   ) {
     this.server = createServer();
     this.server.on('connection', (socket) => this.track(socket));
@@ -159,17 +162,37 @@ export class Egress {
     }
   }
 
+  /**
+   * `*.example.com` trusts example.com, not a company that hides behind one of its names. A host
+   * written in full was chosen by a person, so it passes.
+   */
+  private async behind(host: string, hosts: string[]): Promise<string | null> {
+    if (isIP(host) || hosts.some((h) => h.toLowerCase().replace(/:\d+$/, '') === host)) return null;
+    try {
+      const found = await hiddenTracker(host, this.ask);
+      return (
+        found && `another name of ${found.target}, of ${found.company} (${PURPOSES[found.purpose]})`
+      );
+    } catch {
+      return 'a name whose owner could not be checked';
+    }
+  }
+
   private async decide(host: string, port: number): Promise<string | null> {
     const { store } = this.guard;
     const { policy } = activePolicy(store);
     const { contain, mode, approvals } = policy;
     const name = port === 443 ? host : `${host}:${port}`;
     if (!/^[a-z0-9._:-]+$/.test(host)) return 'this is not a host';
+    let why = isIP(host) ? 'an address without a name' : 'not in the hosts of the policy';
     if (listed(contain.hosts, host, port)) {
-      this.record('allow', 'Host of the policy', name);
-      return null;
+      const problem = await this.behind(host, [...contain.hosts, ...contain.unmetered]);
+      if (!problem) {
+        this.record('allow', 'Host of the policy', name);
+        return null;
+      }
+      why = problem;
     }
-    const why = isIP(host) ? 'an address without a name' : 'not in the hosts of the policy';
     const reason = `${name} is ${why}`;
     if (mode === 'observe') {
       this.record('allow', `Observed only, would refuse: ${reason}`, name, {

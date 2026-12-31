@@ -108,7 +108,7 @@ hawkeye run --contain -- claude
 
 The kernel then refuses what the policy does not list, whatever program the agent starts: reading `~/.ssh`, cloud and cluster credentials, writing outside the project, reaching another host. `kubectl` and `aws` still work, because they run outside with their credentials, behind the shim. The network goes through a gateway that knows hosts and counts what leaves for each one.
 
-- `contain` in `hawkeye.yaml` lists the hosts, the folders and the upload limit.
+- `contain` in `hawkeye.yaml` lists the hosts, the folders and the upload limit. `*.example.com` does not cover a known tracker that hides behind one of its names.
 - `terraform`, `helm` and `docker` do not work inside: they would run code of the project with your credentials.
 - The macOS keychain and the login of the agent itself stay reachable. A refusal by the kernel is not in the journal.
 
@@ -238,7 +238,7 @@ Run `hawkeye` without a command for the same things in the terminal.
 
 The hooks protect without any background process. The monitor adds what a hook cannot do: retry alerts, copy the log to another machine, notice that the hooks were removed, verify the log and apply retention.
 
-It also watches the machine itself: suspicious programs, connections, startup files, SSH logins, and the visitors of your website if you give it the log. It reports and never stops anything by itself. It is not an antivirus: see [what it reads, what it finds and what it misses](docs/MACHINE.md).
+It also watches the machine itself: suspicious programs, connections, startup files, SSH logins, and the visitors of your website if you give it the log. It also reads which companies your desktop applications talk to, and says when a known tracker hides behind a name of the maker. It reports and never stops anything by itself. It is not an antivirus: see [what it reads, what it finds and what it misses](docs/MACHINE.md).
 
 ```bash
 hawkeye machine             # one look, now
@@ -363,6 +363,7 @@ Not there yet, if you plan a company-wide use: SSO and user provisioning, contai
 - **Alerts and logs**, to the addresses you set. With `hawkeye governor slack`, the commands to approve go to Slack.
 - **Requests, journal and approvals**, to your team server, once a person typed `hawkeye team join`.
 - **Session content**, to a model provider, only if you set one for drift or analysis. A model on your machine works too. `hawkeye explain` uses a model elsewhere only with `--cloud`.
+- **Names of servers that your applications already use**, to the DNS server of your machine, to find whose they are. `"watchMachine": false` stops it in the monitor.
 - **A check for a new version**, to the npm registry.
 
 ## Development

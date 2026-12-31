@@ -7,6 +7,7 @@ import { GuardStore } from '@mklamine/hawkeye-core/protection';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { loadMachineConfig } from '../../guard.js';
 import { hookStates } from '../../hook-config.js';
+import { Apps, appSignals, type AppTraffic } from './apps.js';
 import { incidents, raise, sweepIncidents } from './incidents.js';
 import {
   AGENTS,
@@ -42,6 +43,7 @@ const HOLE = MINUTE;
 const STARTUP_EVERY = MINUTE;
 const PROGRAMS_EVERY = 5 * MINUTE;
 const LOGINS_EVERY = 2 * MINUTE;
+const APPS_EVERY = 15 * MINUTE;
 const LOGIN_WINDOW = 10;
 
 export interface Hole {
@@ -167,17 +169,21 @@ export interface WatcherOptions {
   webLogs?: string[];
   /** Only a test changes it, to use this machine as if it were another one. */
   isLocal?: (host: string) => boolean;
+  apps?: Apps;
 }
 
 /** One reading after the other, with what must be remembered between two of them. */
 export class Watcher {
   private readonly web = new WebLogs();
-  private readonly due = { startup: 0, programs: 0, logins: 0 };
+  private readonly due = { startup: 0, programs: 0, logins: 0, apps: 0 };
   private readonly sources = new Map<string, Source>();
   private recent: Login[] = [];
   private readonly met = new Set<string>();
+  private readonly apps: Apps;
 
-  constructor(private readonly options: WatcherOptions = {}) {}
+  constructor(private readonly options: WatcherOptions = {}) {
+    this.apps = options.apps ?? new Apps();
+  }
 
   async look(
     seen: Seen,
@@ -188,6 +194,8 @@ export class Watcher {
     sources: Source[];
     callers: Caller[] | null;
     findings: Findings | null;
+    /** `undefined`: it was not the time to read them. */
+    apps: AppTraffic[] | null | undefined;
   }> {
     const now = Date.now();
     const isLocal = this.options.isLocal ?? localHosts();
@@ -202,7 +210,8 @@ export class Watcher {
     const doors = isDue('logins', LOGINS_EVERY) ? await logins(LOGIN_WINDOW) : null;
     if (doors?.data) this.recent = doors.data;
     const site = this.web.read(webLogs);
-    for (const reading of [running, net, files, doors, site])
+    const traffic = isDue('apps', APPS_EVERY) ? await this.apps.read(now) : null;
+    for (const reading of [running, net, files, doors, site, traffic])
       if (reading) this.sources.set(reading.source.id, reading.source);
 
     const snapshot = {
@@ -226,11 +235,17 @@ export class Watcher {
         ? await findPrograms(running.data, new Set((outside ?? []).map((c) => c.path)))
         : null;
     return {
-      signals: [...found.signals, ...this.web.window.signals(now), ...(checked?.signals ?? [])],
+      signals: [
+        ...found.signals,
+        ...this.web.window.signals(now),
+        ...(checked?.signals ?? []),
+        ...appSignals(traffic?.data ?? []),
+      ],
       seen: found.seen,
       sources: [...this.sources.values()],
       callers: outside,
       findings: checked?.findings ?? null,
+      apps: traffic ? traffic.data : undefined,
     };
   }
 
@@ -246,6 +261,7 @@ export class Watcher {
     store.set('machine:sources', JSON.stringify(result.sources));
     store.set('machine:callers', JSON.stringify(result.callers));
     if (result.findings) store.set('machine:findings', JSON.stringify(result.findings));
+    if (result.apps !== undefined) store.set('machine:apps', JSON.stringify(result.apps));
     // Only the watch remembers what is usual.
     if (watching) store.set('machine:seen', JSON.stringify(result.seen));
   }
@@ -264,6 +280,7 @@ export function machineReport(store: GuardStore) {
     sources: read<Source[]>(store, 'machine:sources'),
     callers: read<Caller[]>(store, 'machine:callers'),
     findings: read<Findings>(store, 'machine:findings'),
+    apps: read<AppTraffic[]>(store, 'machine:apps'),
     incidents: incidents(store),
   };
 }
