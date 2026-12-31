@@ -435,7 +435,7 @@ export function readGovernorPolicy(raw: unknown): PolicyReading {
   }
   if (top.contain !== undefined && top.contain !== null) {
     const c = fields(top.contain, 'contain', Object.keys(policy.contain));
-    const words = (name: 'hosts' | 'unmetered' | 'write' | 'secrets'): string[] =>
+    const words = (name: 'hosts' | 'unmetered' | 'codeOnlyTo' | 'write' | 'secrets'): string[] =>
       Array.isArray(c[name]) && c[name].length === 0
         ? []
         : (strings(c[name], `contain.${name}`) ?? policy.contain[name]);
@@ -446,6 +446,7 @@ export function readGovernorPolicy(raw: unknown): PolicyReading {
       unlisted: c.unlisted === 'approve' ? 'approve' : 'deny',
       uploadMB: number(c.uploadMB, 'contain.uploadMB', policy.contain.uploadMB, 1_000_000),
       unmetered: words('unmetered'),
+      codeOnlyTo: words('codeOnlyTo'),
       write: words('write'),
       secrets: words('secrets'),
     };
@@ -455,6 +456,13 @@ export function readGovernorPolicy(raw: unknown): PolicyReading {
           errors.push(
             `contain.${name}: "${host}" is not a host. Use example.com, *.example.com or example.com:8080`,
           );
+    for (const address of policy.contain.codeOnlyTo)
+      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?\/[\w./~-]*[\w~-]$/i.test(address))
+        errors.push(
+          `contain.codeOnlyTo: "${address}" must be a host and the path of the model, without *: api.example.com/v1/messages`,
+        );
+      else if (/\/\.{0,2}(\/|$)/.test(address))
+        errors.push(`contain.codeOnlyTo: "${address}" is not a plain path`);
     for (const name of ['write', 'secrets'] as const)
       for (const path of policy.contain[name])
         if (!/^(~\/|\/)[^"\\\n]+$/.test(path))

@@ -67,6 +67,7 @@ approvals:
 #   unlisted: approve # or deny
 #   uploadMB: 20 # to one host, during one run
 #   unmetered: [api.anthropic.com]
+#   codeOnlyTo: [api.anthropic.com/v1/messages] # the model: code goes nowhere else on this host
 #   write: ['~/go'] # besides the project and the caches
 #   secrets: ['~/work/keys'] # besides ~/.ssh, ~/.aws, ~/.kube and the like
 

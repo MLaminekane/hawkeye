@@ -35,7 +35,7 @@ const start = async (hosts: string[], mode: 'enforce' | 'observe' = 'enforce'): 
       contain: { ...DEFAULT_GOVERNOR_POLICY.contain, hosts },
     },
   } as Parameters<typeof activate>[1]);
-  egress = new Egress(guard, { agent: 'claude-code', session: 's1' }, ask);
+  egress = new Egress(guard, { agent: 'claude-code', session: 's1' }, { ask });
   port = await egress.listen();
 };
 const tunnel = (host: string): Promise<string> =>

@@ -59,6 +59,7 @@ Watch:
   honeytokens       fake credentials that stop whoever reads them
   inventory         what changed on this machine
   inspect-app       what an application contains, and what an update adds
+  leak-test         give a program fake secrets and see what leaves
   service           keep the monitor running in the background
 
 Sessions:

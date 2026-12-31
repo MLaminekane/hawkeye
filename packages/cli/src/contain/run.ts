@@ -1,15 +1,16 @@
 /** `hawkeye run --contain`: starts an agent that the system itself keeps in its project. */
 
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { rootCertificates } from 'node:tls';
 import { perform } from '../governor/exec.js';
 import { activePolicy } from '../governor/policy-store.js';
 import { governedPath, shimDirectory } from '../governor/shims.js';
 import { findProject, Guard } from '../guard.js';
 import { Broker } from './broker.js';
-import { Egress } from './egress.js';
+import { Egress, type EgressOptions } from './egress.js';
 import {
   agentProfile,
   checkSandbox,
@@ -28,6 +29,43 @@ export interface ContainOptions {
   agent: string;
   intent?: string;
   say: (text: string) => void;
+  /** `leak-test`. */
+  look?: EgressOptions['look'];
+}
+
+/** The settings that programs read to find who they trust. Those of the person are kept. */
+function trust(certificate: string, folder: string): NodeJS.ProcessEnv {
+  const read = (path: string | undefined): string => {
+    try {
+      return path ? `${readFileSync(path, 'utf8').trim()}\n` : '';
+    } catch {
+      return '';
+    }
+  };
+  const write = (name: string, text: string): string => {
+    const path = join(folder, name);
+    writeFileSync(path, text);
+    return path;
+  };
+  const { env } = process;
+  const own = [
+    ...new Set([
+      env.CODEX_CA_CERTIFICATE,
+      env.SSL_CERT_FILE,
+      env.CURL_CA_BUNDLE,
+      env.REQUESTS_CA_BUNDLE,
+      env.NODE_EXTRA_CA_CERTS,
+    ]),
+  ].map(read);
+  const all = write('all.pem', [...own, ...rootCertificates, certificate].join('\n'));
+  return {
+    CODEX_CA_CERTIFICATE: all,
+    SSL_CERT_FILE: all,
+    CURL_CA_BUNDLE: all,
+    REQUESTS_CA_BUNDLE: all,
+    // Node adds these to the ones it knows.
+    NODE_EXTRA_CA_CERTS: write('extra.pem', read(env.NODE_EXTRA_CA_CERTS) + certificate),
+  };
 }
 
 export async function runContained(words: string[], options: ContainOptions): Promise<number> {
@@ -71,7 +109,7 @@ export async function runContained(words: string[], options: ContainOptions): Pr
       writable: writableRoots(input),
     });
     await broker.listen();
-    egress = new Egress(guard, { agent, session });
+    egress = new Egress(guard, { agent, session }, options.look ? { look: options.look } : {});
     const proxy = `http://127.0.0.1:${await egress.listen()}`;
 
     const env: NodeJS.ProcessEnv = {};
@@ -94,6 +132,8 @@ export async function runContained(words: string[], options: ContainOptions): Pr
       no_proxy: 'localhost,127.0.0.1,::1',
       // Node only follows the variables above when it is told to.
       NODE_USE_ENV_PROXY: '1',
+      // `own` can be read from inside, not written. It holds no key.
+      ...(egress.window ? trust(egress.window.authority.certificate, own) : {}),
     });
     guard.store.append({
       kind: 'policy',
@@ -109,6 +149,9 @@ export async function runContained(words: string[], options: ContainOptions): Pr
     say(`Contained in ${project}. Shims: ${realPath(shimDirectory())}`);
     if (policy.mode === 'observe')
       say('The policy only observes: other hosts are recorded, not blocked. Files are protected.');
+    const { codeOnlyTo } = policy.contain;
+    if (codeOnlyTo.length > 0 && !options.look)
+      say(`Hawkeye reads what goes to the hosts of: ${codeOnlyTo.join(', ')}`);
     if (left.length > 0) say(`Still visible to the agent: ${left.join(', ')}`);
 
     return await perform(SANDBOX, ['-p', profile, ...words], undefined, env);

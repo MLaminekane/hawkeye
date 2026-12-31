@@ -25,6 +25,7 @@ import {
   unfreezeCommand,
 } from './commands/governor.js';
 import { keyCommand } from './commands/key.js';
+import { leakTestCommand } from './commands/leak-test.js';
 import { machineCommand } from './commands/machine.js';
 import { workCommand } from './commands/work.js';
 import { honeytokensCommand, inspectAppCommand, inventoryCommand } from './commands/watch.js';
@@ -91,6 +92,7 @@ program
   inspectCommand,
   inventoryCommand,
   keyCommand,
+  leakTestCommand,
   machineCommand,
   journalCommand,
   mcpCommand,

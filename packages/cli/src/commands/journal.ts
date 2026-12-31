@@ -14,6 +14,7 @@ import {
   type PeriodSummary,
 } from '@mklamine/hawkeye-core/governor';
 import type { AuditEntry, GuardStore } from '@mklamine/hawkeye-core/protection';
+import { size } from '../contain/egress.js';
 import { machineKey } from '../governor/machine-key.js';
 import { activePolicy } from '../governor/policy-store.js';
 import { printable } from './control.js';
@@ -99,6 +100,60 @@ export function signedJournal(
   };
 }
 
+export interface SentLine {
+  address: string;
+  decision: 'allow' | 'deny';
+  model: boolean;
+  /** Hawkeye read it. If not, only the size is known. */
+  read: boolean;
+  requests: number;
+  bytes: number;
+  found: string[];
+  /** Numbers in the journal, for the proof. */
+  entries: number[];
+}
+
+/** Adds up the entries that the gateway wrote. A refusal is written when it happens, then counted. */
+export function sentTo(entries: AuditEntry[]): SentLine[] {
+  const lines = new Map<string, SentLine>();
+  const counted = new Set(
+    entries
+      .filter((e) => e.tool === 'network' && e.decision === 'deny' && isList(e, 'sent'))
+      .map((e) => `${e.session} ${field(e, 'address')}`),
+  );
+  const opened = new Set(
+    entries
+      .filter((e) => e.tool === 'network' && isList(e, 'sent'))
+      .map((e) => `${e.session} ${field(e, 'address').split(/[:/]/)[0]}`),
+  );
+  for (const entry of entries) {
+    if (entry.tool !== 'network' || entry.kind !== 'decision') continue;
+    const detail = entry.detail as Detail | null;
+    const bytes = Number(detail?.bytes ?? NaN);
+    const read = field(entry, 'address') !== '';
+    if (Number.isNaN(bytes) || (entry.decision !== 'allow' && entry.decision !== 'deny')) continue;
+    const address = read ? field(entry, 'address') : (entry.action ?? '').replace(/^connect /, '');
+    // The total of a host that was read is already in its addresses.
+    if (!read && (entry.decision === 'deny' || opened.has(`${entry.session} ${address}`))) continue;
+    if (read && !isList(entry, 'sent'))
+      if (entry.decision === 'allow' || counted.has(`${entry.session} ${address}`)) continue;
+    const key = `${entry.decision} ${address}`;
+    const line = lines.get(key) ?? {
+      ...{ address, decision: entry.decision, model: detail?.model === true, read },
+      ...{ requests: 0, bytes: 0, found: [], entries: [] },
+    };
+    line.requests += Number(detail?.requests ?? 1);
+    line.bytes += bytes;
+    const found = isList(entry, 'found') ? (detail!.found as string[]) : [];
+    line.found = [...new Set([...line.found, ...found])];
+    line.entries.push(entry.seq);
+    lines.set(key, line);
+  }
+  return [...lines.values()].sort((a, b) => b.bytes - a.bytes);
+}
+const isList = (entry: AuditEntry, name: string): boolean =>
+  Array.isArray((entry.detail as Detail | null)?.[name]);
+
 type Detail = Record<string, unknown>;
 export const field = (entry: AuditEntry, name: string): string => {
   const value = (entry.detail as Detail | null)?.[name];
@@ -167,6 +222,31 @@ export const journalCommand = new Command('journal')
       }),
     ),
     { isDefault: true },
+  )
+  .addCommand(
+    period(
+      new Command('sent')
+        .description('what contained sessions sent, by address')
+        .option('--json', 'print JSON'),
+    ).action((options: Filter & { json?: boolean }) =>
+      withGuardStore((store) => {
+        const lines = sentTo(select(store, options));
+        if (options.json) console.log(JSON.stringify(lines, null, 2));
+        else if (lines.length === 0)
+          console.log(
+            '  Nothing. Only `hawkeye run --contain` counts what leaves, and only the hosts of contain.codeOnlyTo are read.',
+          );
+        else
+          for (const l of lines) {
+            const mark = l.decision === 'deny' ? chalk.red('refused') : chalk.green('sent   ');
+            const what =
+              l.found.length > 0 ? l.found.join(', ') : l.read ? 'no code, no key' : 'not read';
+            console.log(
+              `  ${mark}  ${printable(l.address)}  ${size(l.bytes)}  ${chalk.dim(`${l.model ? 'the model' : what}  #${l.entries.join(' #')}`)}`,
+            );
+          }
+      }),
+    ),
   )
   .addCommand(
     new Command('incident')

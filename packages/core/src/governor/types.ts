@@ -107,6 +107,11 @@ export interface GovernorPolicy {
     uploadMB: number;
     /** Hosts without that limit: the model receives the whole conversation at each turn. */
     unmetered: string[];
+    /**
+     * `host/path` of the model. Hawkeye then reads what goes to these hosts, and code of the project
+     * or a key may only go to these addresses. Empty: nothing is read.
+     */
+    codeOnlyTo: string[];
     /** Folders the agent may change, besides the project and the caches. */
     write: string[];
     /** Files and folders it may not read, besides the usual credentials. */
@@ -185,6 +190,7 @@ export const DEFAULT_GOVERNOR_POLICY: GovernorPolicy = {
     unlisted: 'deny',
     uploadMB: 20,
     unmetered: ['api.anthropic.com', 'api.openai.com', 'chatgpt.com'],
+    codeOnlyTo: [],
     write: [],
     secrets: [],
   },
