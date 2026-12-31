@@ -31,6 +31,8 @@ Protect:
   hooks             install, check or remove the agent hooks
   doctor            check that the protection works here
   approve           decide on the actions waiting for you
+  work              a time without questions in one project, with a report
+  key               let an agent use an API key without seeing it
   stop, resume      emergency stop, for one session or everything
   policy            test, trust and edit the rules
   mcp-proxy         put Hawkeye between an agent and an MCP server

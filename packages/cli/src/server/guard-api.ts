@@ -13,6 +13,7 @@ import type {
 } from '@mklamine/hawkeye-core/protection';
 import { diagnose, findSessionId } from '../commands/control.js';
 import { loadGuardConfig } from '../guard.js';
+import { acceptOffer } from '../grants.js';
 import { hookStates } from '../hook-config.js';
 import { acceptTools } from '../mcp-proxy.js';
 import { INACTIVITY_MS, readSessions } from '../hook/sessions.js';
@@ -173,6 +174,10 @@ export class GuardApi {
     if (approval) {
       const scope = body.scope ?? 'once';
       if (typeof body.approve !== 'boolean') return bad('approve must be true or false');
+      if (scope === 'project' && body.approve)
+        return acceptOffer(store, approval[1]!, who.name)
+          ? ok({ ok: true })
+          : bad('This request has no cause to settle, or it is closed', 404);
       if (scope !== 'once' && scope !== 'session' && scope !== 'always')
         return bad('Unknown scope');
       const { detail } = store.approval(approval[1]!) ?? {};

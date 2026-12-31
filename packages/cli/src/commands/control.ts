@@ -16,6 +16,7 @@ import {
 } from '@mklamine/hawkeye-core/protection';
 import { findProject, Guard, loadGuardConfig, version } from '../guard.js';
 import { answerProblem, approverNames } from '../governor/approvers.js';
+import { acceptOffer, GRANT_DAYS, grants, offerOf, takeBack } from '../grants.js';
 import { identify, question, type PersonOptions } from '../governor/person.js';
 import { activePolicy } from '../governor/policy-store.js';
 import { installedShims, realBinary } from '../governor/shims.js';
@@ -63,6 +64,8 @@ export const approveCommand = new Command('approve')
   .argument('[id]', 'request to decide')
   .option('--session', 'allow this exact action until the end of the session')
   .option('--always', 'allow this exact action in this project from now on')
+  .option('--project', 'settle its cause in this project, for a time: see what the list offers')
+  .option('--days <n>', 'with --project, how long', String(GRANT_DAYS))
   .option('--deny', 'refuse it')
   .option('--revoke', 'take back an approval')
   .option('--granted', 'list the approvals still in force')
@@ -73,16 +76,33 @@ export const approveCommand = new Command('approve')
   .action(
     async (
       id: string | undefined,
-      options: Record<'session' | 'always' | 'deny' | 'revoke' | 'granted' | 'json', boolean> &
-        PersonOptions & { confirm?: string },
+      options: Record<
+        'session' | 'always' | 'project' | 'deny' | 'revoke' | 'granted' | 'json',
+        boolean
+      > &
+        PersonOptions & { confirm?: string; days: string },
     ) => {
       if (!id) {
-        const list = withStore((store) =>
-          options.granted
+        const { list, causes } = withStore((store) => ({
+          list: (options.granted
             ? store.approvals('approved').filter((a) => a.scope !== 'once')
-            : store.approvals('pending'),
-        );
-        if (options.json) return console.log(JSON.stringify(list, null, 2));
+            : store.approvals('pending')
+          ).map((item) => ({ ...item, offers: offerOf(store, item.id) })),
+          causes: options.granted ? grants(store) : [],
+        }));
+        if (options.json)
+          return console.log(
+            JSON.stringify(options.granted ? [...list, ...causes] : list, null, 2),
+          );
+        for (const g of causes) {
+          console.log('');
+          console.log(
+            `  ${chalk.bold(g.id)}  ${g.kind === 'text' ? 'harmless text' : 'may send to'}  ${chalk.dim(`${g.by}, until ${g.until.slice(0, 10)}`)}`,
+          );
+          console.log(`    ${printable(g.label)}`);
+          console.log(`    ${chalk.dim(g.project)}`);
+        }
+        if (list.length === 0 && causes.length > 0) return;
         if (list.length === 0)
           return console.log(
             options.granted ? '  No approval in force.' : '  Nothing waits for your approval.',
@@ -95,23 +115,67 @@ export const approveCommand = new Command('approve')
           console.log(`    ${printable(item.action).slice(0, 500)}`);
           console.log(`    ${chalk.yellow(printable(item.reason))}`);
           console.log(`    ${chalk.dim(item.project)}`);
+          if (item.offers.length > 0) {
+            const texts = item.offers.filter((o) => o.kind === 'text');
+            const hosts = item.offers.filter((o) => o.kind === 'host');
+            if (texts.length > 0) console.log('    Is this text harmless in this project?');
+            for (const o of texts) console.log(chalk.cyan(`      ${printable(o.label)}`));
+            if (hosts.length > 0)
+              console.log(`    May this project send to ${hosts.map((o) => o.label).join(', ')}?`);
+            console.log(
+              chalk.dim(`    If yes, for ${GRANT_DAYS} days: hawkeye approve ${item.id} --project`),
+            );
+          }
           if (item.votes.length > 0)
             console.log(`    ${item.votes.map((v) => v.by).join(', ')} agreed, one more is needed`);
         }
         console.log('');
         if (!options.granted)
           console.log(
-            chalk.dim('  hawkeye approve <id> [--session | --always], or --deny to refuse'),
+            chalk.dim(
+              '  hawkeye approve <id> [--session | --always | --project], or --deny to refuse',
+            ),
           );
         return;
       }
       refuseInsideAgent();
       const scope: ApprovalScope = options.always ? 'always' : options.session ? 'session' : 'once';
+      if (options.project && !options.deny && !options.revoke) {
+        // The person who only copied the command of the agent has to see what they accept.
+        if (process.stdin.isTTY) {
+          for (const o of withStore((store) => offerOf(store, id)))
+            console.log(
+              `  ${o.kind === 'text' ? 'Harmless text' : 'May send to'}: ${chalk.cyan(printable(o.label))}`,
+            );
+          if (!/^(y|yes|o|oui)$/i.test((await question('  Accept this here? [y/N] ')).trim()))
+            return console.log('  Nothing was changed.');
+        }
+        const given = withStore((store) =>
+          acceptOffer(store, id, person(), Number(options.days) || GRANT_DAYS),
+        );
+        if (!given) {
+          console.error(
+            chalk.red(
+              '  This request has no cause to settle, or it is closed. Read the list first.',
+            ),
+          );
+          process.exitCode = 1;
+          return;
+        }
+        for (const g of given)
+          console.log(
+            `  ${chalk.green('✓')} ${g.kind === 'text' ? 'Harmless here' : 'May send to'}: ${printable(g.label)}`,
+          );
+        console.log(
+          `  Until ${given[0]!.until.slice(0, 10)}. Tell the agent to try again. To take it back: hawkeye approve ${given[0]!.id} --revoke`,
+        );
+        return;
+      }
       const governed = withStore((store) => store.approval(id));
       if (governed?.detail && !options.revoke) return answerGovernor(governed, options, scope);
       const done = withStore((store) =>
         options.revoke
-          ? store.revoke(id, person())
+          ? store.revoke(id, person()) || takeBack(store, id, person())
           : store.decide(id, !options.deny, scope, person()),
       );
       if (!done) {

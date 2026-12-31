@@ -17,6 +17,7 @@ import {
   type ProjectGuardConfig,
 } from './guard.js';
 import { hookStates } from './hook-config.js';
+import { serveKeys } from './key-door.js';
 import { watchMachine } from './watch/machine/index.js';
 
 const MINUTE = 60_000;
@@ -185,6 +186,7 @@ export async function runMonitor(options: MonitorOptions): Promise<void> {
   await Promise.all([
     watch(options),
     followTeam(options),
+    serveKeys(options),
     watchMachine({
       signal: options.signal,
       ...(options.log ? { log: options.log } : {}),

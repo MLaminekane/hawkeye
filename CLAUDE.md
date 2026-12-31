@@ -49,6 +49,7 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/cli/src/commands/explain.ts`: text of a model, for a person only
 - `packages/core/src/governor/journal.ts`: signed export. `scripts/verify-journal.mjs` checks it without our code: change both
 - `packages/cli/src/watch/machine/`: the machine itself. `sources.ts` reads and says when it cannot, `signals.ts`, `web.ts` and `programs.ts` judge, `apps.ts` finds who applications talk to and never keeps a value, `incidents.ts` keeps what a person answers, `index.ts` repeats and writes the holes
+- `packages/cli/src/grants.ts`: what a person allows beyond one exact action: a harmless text, a host, a work session. `key-door.ts`: an API key used and never seen
 - `packages/cli/src/trackers.ts`: known trackers and the names they hide behind, for the watch and the gateway
 - `packages/cli/src/monitor.ts`, `alerts.ts`: background work
 - `packages/cli/src/config.ts`: project settings
@@ -78,6 +79,7 @@ Two databases, two purposes: `.hawkeye/traces.db` belongs to the project, `~/.ha
 - Text of a language model never reaches a decision, a policy or an approval.
 - An entry of another machine is stored with the kind `team`, never as one of ours.
 - The machine watch only reads. It never pauses, ends or changes anything without a person, and an empty answer of a source is a failure, not a clean result.
+- A lasting yes covers one cause, shown whole to the person, in one project, with an end. It never covers what comes next to it.
 - Redact secrets before storing or sending text.
 - Say what is only detected. Never write that Hawkeye blocks everything.
 

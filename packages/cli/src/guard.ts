@@ -30,7 +30,17 @@ import {
   type RuleSource,
   type SessionState,
   type Signal,
+  type SignalId,
 } from '@mklamine/hawkeye-core/protection';
+import {
+  allowed,
+  grants,
+  openWork,
+  setOffer,
+  type Allowed,
+  type Offer,
+  type Work,
+} from './grants.js';
 import { question, safeOnDisk } from './named-deletion.js';
 import { lookupPackages } from './osv.js';
 import { honeytokens, touchesHoneytoken } from './watch/honeytokens.js';
@@ -45,6 +55,19 @@ export const version = (
 const MINUTE = 60_000;
 const DENIAL_WINDOW = 10 * MINUTE;
 const INJECTION_WINDOW = 30 * MINUTE;
+
+/**
+ * Still asked during a work session: rules that a person wrote to be asked, and what nobody could
+ * know when they opened it, such as a text that gives orders to the agent.
+ */
+const ASKED_ANYWAY = new Set<SignalId>([
+  'delete_named',
+  'policy_review',
+  'policy_block',
+  'cost_limit',
+  'after_injection',
+  'repeated_denials',
+]);
 
 // ── Project and policy ──
 
@@ -379,7 +402,11 @@ export class Guard {
   }
 
   /** Decides without recording anything, for tests and previews. */
-  async preview(request: GuardRequest, state: SessionState = {}): Promise<Evaluation> {
+  async preview(
+    request: GuardRequest,
+    state: SessionState = {},
+    given: Allowed = allowed(grants(this.store, this.config.project)),
+  ): Promise<Evaluation> {
     const { project } = this.config;
     const now = Date.now();
     const context = {
@@ -393,15 +420,17 @@ export class Guard {
         untrusted: state.untrusted ?? false,
         sensitive: state.sensitive ?? false,
         recentDenials: (state.denials ?? []).filter((t) => now - t < DENIAL_WINDOW).length,
-        ...(state.injection && now - (state.injectionAt ?? 0) < INJECTION_WINDOW
-          ? { injection: state.injection }
-          : {}),
+        ...(injected(state, given, now) ? { injection: state.injection! } : {}),
         ...this.overBudget(state),
       },
       extra: secretsInPush(request, project),
+      destinations: given.host,
       governed: await this.governed(state),
+      localTools: new Set<string>(),
     };
     let first = evaluate(request, context);
+    context.localTools = localTools(first, request.cwd, project);
+    if (context.localTools.size > 0) first = evaluate(request, context);
     const claim = first.facts.namedDeletion;
     if (claim && safeOnDisk(claim, text(request.input.command)))
       first = evaluate(request, { ...context, proofOnDisk: true });
@@ -412,6 +441,45 @@ export class Guard {
       ...context,
       badPackages: new Set([...context.badPackages, ...malicious]),
     });
+  }
+
+  /** The causes that a person can settle so that this action, and the next ones, need no answer. */
+  private async offers(
+    request: GuardRequest,
+    state: SessionState,
+    { signals, facts }: Evaluation,
+  ): Promise<Offer[]> {
+    const has = (id: SignalId): boolean => signals.some((s) => s.id === id);
+    const text = has('after_injection')
+      ? (state.injectionLines ?? []).map((l): Offer => ({
+          kind: 'text',
+          value: l.hash,
+          label: l.text,
+        }))
+      : [];
+    const host = has('trifecta')
+      ? (facts.sendsTo ?? []).map((h): Offer => ({ kind: 'host', value: h, label: h }))
+      : [];
+    const already = grants(this.store, this.config.project);
+    for (const offers of [text, host, [...text, ...host]]) {
+      if (offers.length === 0) continue;
+      const after = await this.preview(request, state, allowed([...already, ...offers]));
+      if (after.decision === 'allow') return offers;
+    }
+    return [];
+  }
+
+  /** The open work session, when it covers this action. */
+  private work({ decision, signals }: Evaluation): Work | null {
+    const { overrides } = this.config.policy;
+    if (decision !== 'ask') return null;
+    const kept = signals.some(
+      (s) =>
+        ASKED_ANYWAY.has(s.id) ||
+        s.category === 'guard_tampering' ||
+        (overrides[s.id] ?? overrides[s.category]) === 'ask',
+    );
+    return kept ? null : openWork(this.store, this.config.project);
   }
 
   private overBudget(state: SessionState): { overBudget?: string } {
@@ -487,6 +555,8 @@ export class Guard {
     let { decision, reason } = evaluation;
     let approvalId: string | null = null;
     let note = '';
+    let work: Work | null = null;
+    let offers: Offer[] = [];
 
     if (decision !== 'allow') {
       // Asked in Hawkeye and never in the agent, whose prompt can offer to stop asking.
@@ -506,6 +576,9 @@ export class Guard {
       if (scope) {
         decision = 'allow';
         note = `Approved by a person (${scope}). `;
+      } else if ((work = this.work(evaluation))) {
+        decision = 'allow';
+        note = `Let through by the work session of ${work.by}. `;
       } else if (asked) {
         decision = 'deny';
         note = 'Refused until a person allows it. ';
@@ -515,7 +588,9 @@ export class Guard {
         note = 'Needs a person, and none can answer here. ';
       }
       // Changing the guard itself is never delegated: people do that in their own terminal.
-      if (decision === 'deny' && !tampering) {
+      if (decision !== 'allow' && !tampering && !asked)
+        offers = await this.offers(request, state, evaluation);
+      if ((decision === 'deny' || offers.length > 0) && !tampering) {
         approvalId = store.requestApproval({
           fingerprint: key,
           project,
@@ -527,6 +602,7 @@ export class Guard {
           score: evaluation.score,
           ...(asked ? { detail: asked.detail } : {}),
         });
+        if (offers.length > 0) setOffer(store, approvalId, offers);
       }
     }
 
@@ -542,6 +618,7 @@ export class Guard {
         score: evaluation.score,
         reason: note + reason,
         signals: evaluation.signals,
+        ...(work ? { detail: { work: work.id } } : {}),
       });
     }
     if (decision === 'deny') {
@@ -554,8 +631,10 @@ export class Guard {
       });
     }
 
+    // The flagged text itself is never repeated to the agent.
+    const settle = offers.length > 0 ? cause(offers, approvalId!) : '';
     const next = approvalId
-      ? ` Do not look for another way to do the same thing: tell the user. They can allow this exact action with \`hawkeye approve ${approvalId}\`.`
+      ? ` Do not look for another way to do the same thing: tell the user. They can allow this exact action with \`hawkeye approve ${approvalId}\`.${settle}`
       : decision === 'deny'
         ? ' This protects Hawkeye itself. A person can do it in their own terminal.'
         : '';
@@ -687,12 +766,17 @@ export class Guard {
     if (external && !state.untrusted) change.untrusted = true;
     if (!state.sensitive && findCredentials(output).length > 0) change.sensitive = true;
 
-    const scan = scanForInjection(output);
+    const harmless = allowed(grants(this.store, this.config.project)).text;
+    const scan = scanForInjection(output, harmless);
     const injection = scan.suspicious ? scan.reasons.slice(0, 3).join(', ') : null;
     if (injection) {
       change.untrusted = true;
       change.injection = injection;
       change.injectionAt = Date.now();
+      // Several results can be flagged one after the other: a person has to judge all of them.
+      const before = injected(state, allowed([]), Date.now()) ? (state.injectionLines ?? null) : [];
+      const lines = new Map([...(before ?? []), ...(scan.lines ?? [])].map((l) => [l.hash, l]));
+      change.injectionLines = before && scan.lines && lines.size <= 20 ? [...lines.values()] : null;
       const entry = {
         kind: 'injection' as const,
         actor: request.agent,
@@ -755,6 +839,37 @@ export class Guard {
       this.store.enqueue(target.id, { event, time: new Date().toISOString(), ...detail });
     startDelivery(this.store);
   }
+}
+
+/** Something suspicious was read lately, and nobody said that it is harmless here. */
+function injected(state: SessionState, given: Allowed, now: number): boolean {
+  if (!state.injection || now - (state.injectionAt ?? 0) >= INJECTION_WINDOW) return false;
+  const lines = state.injectionLines ?? [];
+  return lines.length === 0 || !lines.every((l) => given.text.has(l.hash));
+}
+
+/** `npx tsc` starts the one of the project when it is there, and downloads nothing. */
+function localTools({ facts }: Evaluation, cwd: string, project: string): Set<string> {
+  const wanted = facts.packages.filter((p) => p.runs && !p.version);
+  const found = new Set<string>();
+  for (const { name } of wanted)
+    for (let dir = real(cwd); ; dir = dirname(dir)) {
+      if (!name.includes('/') && existsSync(join(dir, 'node_modules', '.bin', name))) {
+        found.add(name);
+        break;
+      }
+      if (dir === project || dirname(dir) === dir) break;
+    }
+  return found;
+}
+
+function cause(offers: Offer[], id: string): string {
+  const hosts = offers.filter((o) => o.kind === 'host').map((o) => o.value);
+  const what = [
+    ...(offers.some((o) => o.kind === 'text') ? ['the text that looked like an attack'] : []),
+    ...(hosts.length > 0 ? [`sending data to ${hosts.join(', ')}`] : []),
+  ].join(' and ');
+  return ` To settle it once for this project (${what}), they can read it with \`hawkeye approve\` and answer \`hawkeye approve ${id} --project\`.`;
 }
 
 /** 0 under the limit, then one more step each time the cost doubles. */

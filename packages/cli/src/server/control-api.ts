@@ -29,6 +29,7 @@ import { installedShims, realBinary } from '../governor/shims.js';
 import { openBundle, parsePolicy, signerNames, type Bundle } from '../governor/signed.js';
 import { governedRuns, simulate } from '../governor/simulate.js';
 import { POLICY_TEMPLATE } from '../governor/template.js';
+import { offerOf, openWork, type Offer } from '../grants.js';
 import { hookStates } from '../hook-config.js';
 import { monitorAlive } from '../monitor.js';
 import { loadPolicy } from '../policy.js';
@@ -78,10 +79,16 @@ export interface Waiting extends ApprovalRequest {
   waitsUntil: string | null;
   /** After that the request is forgotten, and the action stays refused. */
   closesAt: string;
+  /** Causes that one answer settles for the whole project. */
+  offers: Offer[];
 }
 
 /** Commands the governor holds, and hosts of a contained session, wait. A hook answers at once. */
-export function withDeadline(request: ApprovalRequest, policy: GovernorPolicy): Waiting {
+export function withDeadline(
+  request: ApprovalRequest,
+  policy: GovernorPolicy,
+  offers: Offer[] = [],
+): Waiting {
   const created = Date.parse(request.created);
   const waits =
     (request.detail !== null && !request.detail.retry && !request.session.startsWith('cluster:')) ||
@@ -92,6 +99,7 @@ export function withDeadline(request: ApprovalRequest, policy: GovernorPolicy): 
       ? new Date(created + policy.approvals.waitSeconds * 1000).toISOString()
       : null,
     closesAt: new Date(created + PENDING_LIFETIME).toISOString(),
+    offers,
   };
 }
 
@@ -273,6 +281,7 @@ export class ControlApi {
       },
       approvers: approverNames(store, policy),
       pending: store.approvals('pending').length,
+      work: openWork(store, project),
       contained: week.contained,
       admission: week.admission,
       team:
@@ -314,7 +323,7 @@ export class ControlApi {
     const { policy } = activePolicy(this.store);
     return this.store
       .approvals('pending')
-      .map((request) => withDeadline(request, policy))
+      .map((request) => withDeadline(request, policy, offerOf(this.store, request.id)))
       .sort((a, b) => urgency(a) - urgency(b) || b.score - a.score);
   }
 

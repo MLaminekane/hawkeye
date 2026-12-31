@@ -10,11 +10,18 @@
  */
 
 import type Database from 'better-sqlite3';
-import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  randomUUID,
+} from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { redact, redactDeep } from './content.js';
+import { redact, redactDeep, type FlaggedLine } from './content.js';
 import type { Decision, Signal } from './signals.js';
 import type { SessionTaint } from './engine.js';
 import { openDatabase } from '../storage/open.js';
@@ -129,6 +136,8 @@ export interface SessionState extends SessionTaint {
   denials?: number[];
   /** Time of the last flagged tool result. */
   injectionAt?: number;
+  /** What was flagged, when a person can judge it. `null`: they cannot. */
+  injectionLines?: FlaggedLine[] | null;
   cost?: number;
   /** Last multiple of the budget a human accepted. */
   budgetSteps?: number;
@@ -939,6 +948,35 @@ export class GuardStore {
     return stored.value;
   }
 
+  /** Stores a secret so that a copy of the database alone does not show it. */
+  lock(key: string, value: string): void {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.lockKey(), iv).setAAD(Buffer.from(key));
+    const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+    this.set(key, Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64'));
+  }
+
+  /** `null` when it was never stored. Throws when it was changed. */
+  unlock(key: string): string | null {
+    const raw = this.get(key);
+    if (raw === null) return null;
+    try {
+      const all = Buffer.from(raw, 'base64');
+      const open = createDecipheriv('aes-256-gcm', this.lockKey(), all.subarray(0, 12), {
+        authTagLength: 16,
+      })
+        .setAAD(Buffer.from(key))
+        .setAuthTag(all.subarray(12, 28));
+      return Buffer.concat([open.update(all.subarray(28)), open.final()]).toString('utf8');
+    } catch {
+      throw new Error(`${key} was changed outside Hawkeye`);
+    }
+  }
+
+  private lockKey(): Buffer {
+    return createHmac('sha256', this.key()).update('hawkeye locked values').digest();
+  }
+
   private sealOf(key: string, value: string): string {
     return createHmac('sha256', this.key())
       .update(JSON.stringify([key, value]))
@@ -972,6 +1010,9 @@ export class GuardStore {
     this.db
       .prepare(`DELETE FROM kv WHERE key LIKE 'osv:%' AND json_extract(value, '$.at') < ?`)
       .run(old - 29 * 24 * 60 * 60_000);
+    this.db
+      .prepare(`DELETE FROM kv WHERE key LIKE 'offer:%' AND json_extract(value, '$.at') < ?`)
+      .run(old);
   }
 
   set(key: string, value: string): void {

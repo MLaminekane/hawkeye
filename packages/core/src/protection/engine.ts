@@ -100,6 +100,10 @@ export interface EvaluationContext {
    * Without it the action stays refused.
    */
   proofOnDisk?: boolean;
+  /** Hosts that a person lets this project send to. */
+  destinations?: ReadonlySet<string>;
+  /** Tools of the project, already on the disk: `npx tsc` downloads nothing. */
+  localTools?: ReadonlySet<string>;
 }
 
 export interface Evaluation {
@@ -113,6 +117,8 @@ export interface Evaluation {
     /** Can change something: files, processes, remote state. */
     acts: boolean;
     sendsOut: boolean;
+    /** Every host that receives something, or null when the action does not say exactly. */
+    sendsTo: string[] | null;
     readsRemote: boolean;
     readsSensitive: boolean;
     hosts: string[];
@@ -167,6 +173,8 @@ interface Draft {
   hosts: Set<string>;
   packages: CommandFacts['packages'];
   sendsOut: boolean;
+  sendsTo: Set<string>;
+  sendsElsewhere: boolean;
   readsRemote: boolean;
   readsSensitive: boolean;
   namedDeletion: NamedDeletion | null;
@@ -188,6 +196,8 @@ export function evaluate(call: ToolCall, given: EvaluationContext): Evaluation {
     hosts: new Set(),
     packages: [],
     sendsOut: false,
+    sendsTo: new Set(),
+    sendsElsewhere: false,
     readsRemote: false,
     readsSensitive: false,
     namedDeletion: null,
@@ -233,10 +243,14 @@ function shell(
   draft.signals.push(...facts.signals);
   draft.paths.push(...facts.paths);
   draft.commands.push(...facts.commands);
-  draft.packages.push(...facts.packages);
+  draft.packages.push(
+    ...facts.packages.filter((p) => !(p.runs && !p.version && ctx.localTools?.has(p.name))),
+  );
   for (const host of facts.hosts) draft.hosts.add(host);
   draft.namedDeletion ??= facts.namedDeletion;
   draft.sendsOut ||= facts.sendsOut;
+  draft.sendsElsewhere ||= facts.sendsElsewhere;
+  for (const host of facts.sendsTo) draft.sendsTo.add(host);
   draft.readsRemote ||= facts.readsRemote;
 }
 
@@ -401,7 +415,7 @@ function mcpTool(call: ToolCall, ctx: EvaluationContext, draft: Draft): void {
   walk(call.input, '', 0);
 
   if (deletes) draft.signals.push(signal('mcp_destructive', label));
-  if (sends && !sawPath) draft.sendsOut = true;
+  if (sends && !sawPath) draft.sendsOut = draft.sendsElsewhere = true;
   if (!writes && !sawPath) draft.readsRemote = true;
   if (
     /(mail|drive|slack|calendar|notion|database|postgres|mysql|mongo|salesforce|crm|jira|confluence)/i.test(
@@ -538,7 +552,9 @@ function sessionRules(call: ToolCall, ctx: EvaluationContext, draft: Draft): voi
   const risky = draft.sendsOut || draft.signals.some((s) => s.score >= 0.25);
   if (taint.injection && (risky || (acts && draft.packages.length > 0)))
     draft.signals.push(signal('after_injection', taint.injection));
-  if (taint.untrusted && taint.sensitive && draft.sendsOut)
+  const allowed =
+    !draft.sendsElsewhere && [...draft.sendsTo].every((host) => ctx.destinations?.has(host));
+  if (taint.untrusted && taint.sensitive && draft.sendsOut && !allowed)
     draft.signals.push(signal('trifecta', [...draft.hosts][0] ?? call.tool));
   if ((taint.recentDenials ?? 0) >= 5 && risky)
     draft.signals.push(signal('repeated_denials', `${taint.recentDenials} in 10 minutes`));
@@ -594,6 +610,7 @@ function conclude(call: ToolCall, ctx: EvaluationContext, draft: Draft): Evaluat
     facts: {
       acts: isCriticalTool(call.tool),
       sendsOut: draft.sendsOut,
+      sendsTo: draft.sendsElsewhere ? null : [...draft.sendsTo],
       readsRemote: draft.readsRemote,
       readsSensitive:
         draft.readsSensitive ||

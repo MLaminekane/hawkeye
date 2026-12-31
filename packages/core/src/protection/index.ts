@@ -20,6 +20,7 @@ export {
   redact,
   redactDeep,
   scanForInjection,
+  type FlaggedLine,
   type InjectionResult,
 } from './content.js';
 export { toOcsf, toOtlpLogs, type ExportFormat } from './export.js';

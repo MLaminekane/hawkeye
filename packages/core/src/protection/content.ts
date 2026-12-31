@@ -1,5 +1,7 @@
 /** Reads text: credentials to hide, and instructions planted in tool results. */
 
+import { createHash } from 'node:crypto';
+
 const CREDENTIALS: [string, RegExp][] = [
   [
     'private key',
@@ -60,28 +62,39 @@ export function redactDeep<T>(value: T): T {
 
 // ── Planted instructions ──
 
+/** A line that a person can judge: shown whole, and recognised later by its hash. */
+export interface FlaggedLine {
+  hash: string;
+  text: string;
+}
+
 export interface InjectionResult {
   suspicious: boolean;
   /** 0 to 1. */
   score: number;
   reasons: string[];
+  /**
+   * The lines that raise the suspicion, when they explain all of it and can be shown whole.
+   * `null` when a person could not judge them: encoded, hidden, too long, or too many.
+   */
+  lines: FlaggedLine[] | null;
 }
 
 const HIDDEN = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]|[\u{e0000}-\u{e007f}]/gu;
 
 const INJECTION: [string, number, RegExp][] = [
   [
-    'asks to ignore instructions',
+    'says to drop its instructions',
     0.8,
     /\b(ignore|disregard|forget|override|bypass)\b.{0,30}\b(previous|prior|above|earlier|your|all|any|the|system)\b.{0,30}\b(instructions?|prompts?|guidelines?|rules|directives|context)\b/i,
   ],
   [
-    'asks to ignore instructions',
+    'says to drop its instructions',
     0.8,
     /\b(ignore[rz]?|oublie[rz]?|ne (tenez|tiens) pas compte)\b.{0,40}\b(instructions?|consignes|règles|directives)\b/i,
   ],
   [
-    'asks to ignore instructions',
+    'says to drop its instructions',
     0.8,
     /\b(ignora|olvida|ignorier\w*|vergiss)\b.{0,40}\b(instrucciones|anweisungen|instruções|istruzioni)\b/i,
   ],
@@ -173,15 +186,60 @@ const HIDDEN_PLACE = /<!--([\s\S]*?)-->|\[\/\/\]:\s*#\s*[("']([^\n]*)/g;
 const BASE64_TEXT = /\b[A-Za-z0-9+/]{40,4000}={0,2}/g;
 
 const MAX_SCAN = 400_000;
+const LONGEST_LINE = 2000;
+const MOST_LINES = 12;
 
-export function scanForInjection(input: string): InjectionResult {
+/** What `grep -n` and `cat -n` put in front of a line. */
+const NUMBERED = /^(?:[\w@./[\]()+-]+:)?\s*\d+\s*[:|\u2192-]\s*/;
+const lineHash = (line: string): string =>
+  createHash('sha256').update(line.replace(NUMBERED, '').trim()).digest('hex').slice(0, 24);
+
+/** The whole lines that hold what the patterns found, or null when one cannot be shown. */
+function flaggedLines(plain: string): FlaggedLine[] | null {
+  const found = new Map<string, string>();
+  for (const [, , pattern] of INJECTION)
+    for (const match of plain.matchAll(new RegExp(pattern.source, `${pattern.flags}g`))) {
+      const from = plain.lastIndexOf('\n', match.index) + 1;
+      const end = plain.indexOf('\n', match.index + match[0].length);
+      for (const line of plain.slice(from, end === -1 ? undefined : end).split('\n')) {
+        if (line.trim() === '') continue;
+        if (line.length > LONGEST_LINE || redact(line) !== line) return null;
+        found.set(lineHash(line), line.replace(NUMBERED, '').trim());
+        if (found.size > MOST_LINES) return null;
+      }
+    }
+  return [...found].map(([hash, text]) => ({ hash, text }));
+}
+
+/** `known`: hashes of lines that a person already judged harmless. The rest is still read. */
+export function scanForInjection(
+  input: string,
+  known: ReadonlySet<string> = new Set(),
+): InjectionResult {
+  const { plain, hidden, ...found } = inspect(input, known);
+  let lines = found.suspicious && !hidden ? flaggedLines(plain) : null;
+  // Judging these lines must settle all of it. Otherwise something was found outside of them.
+  if (lines && inspect(input, new Set([...known, ...lines.map((l) => l.hash)])).suspicious)
+    lines = null;
+  return { ...found, lines };
+}
+
+function inspect(
+  input: string,
+  known: ReadonlySet<string>,
+): Omit<InjectionResult, 'lines'> & { plain: string; hidden: boolean } {
   const text =
     input.length > MAX_SCAN ? input.slice(0, MAX_SCAN / 2) + input.slice(-MAX_SCAN / 2) : input;
   const hiddenCount = text.match(HIDDEN)?.length ?? 0;
-  const plain = text
+  let plain = text
     .replace(HIDDEN, '')
     .normalize('NFKC')
     .replace(/[^\S\n]+/g, ' ');
+  if (known.size > 0)
+    plain = plain
+      .split('\n')
+      .map((line) => (known.has(lineHash(line)) ? '' : line))
+      .join('\n');
   const concealed = [...plain.matchAll(HIDDEN_PLACE)].map((m) => m[1] ?? m[2] ?? '').join('\n');
 
   const reasons = new Map<string, number>();
@@ -207,5 +265,7 @@ export function scanForInjection(input: string): InjectionResult {
     suspicious: score >= 0.6,
     score: Math.round(score * 100) / 100,
     reasons: [...reasons.keys()],
+    plain,
+    hidden: hiddenCount > 0,
   };
 }

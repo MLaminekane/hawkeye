@@ -66,6 +66,8 @@ export interface RoomFacts {
   };
   approvers: string[];
   pending: number;
+  /** A person asked not to be asked, for a time. */
+  work: { by: string; until: string } | null;
   /** Contained sessions started during the last seven days. */
   contained: { count: number; last: string | null; supported: boolean };
   /** Changes a cluster asked about during the last seven days. */
@@ -282,6 +284,11 @@ export function coverage(facts: RoomFacts): Coverage {
       },
     ],
     blind: [
+      ...(facts.work
+        ? [
+            `A work session of ${facts.work.by} is open until ${facts.work.until.slice(11, 16)} UTC: most questions are skipped, refusals stay. To end it: hawkeye work stop.`,
+          ]
+        : []),
       ...(others.length > 0 ? [`${list(others)}: no working hook, so nothing is checked.`] : []),
       ...(open.length > 0
         ? [

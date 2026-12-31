@@ -133,3 +133,12 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 84. **Hawkeye dit « traceur », jamais « logiciel espion ».** Il montre qui reçoit et ce que le cache prouve. Savoir si c'est légal ou déclaré demande une personne.
 85. **Seul le type de donnée est gardé, jamais la valeur.** Un titre de conversation recopié dans le journal serait une deuxième fuite.
 86. **`*.exemple.com` ne couvre plus un traceur caché dans une session confinée.** La politique par défaut le laissait passer. Si le DNS ne répond pas, c'est non ; un nom écrit en entier passe.
+
+## Ne plus devoir retirer Hawkeye pour travailler (31 décembre)
+
+87. **On règle la cause, pas chaque commande.** Une intégration ordinaire a poussé une personne à désinstaller Hawkeye. Le journal ne montrait ni réseau, ni package, ni clé : une ligne du projet, écrite contre les injections, avait été prise pour une injection, et chaque commande différente redemandait un accord pendant 30 minutes.
+88. **La personne voit la ligne entière, l'agent ne la revoit jamais.** Une ligne cachée, encodée, trop longue ou qui contient un secret ne peut pas être acceptée : personne ne pourrait la juger.
+89. **Accepter une cause ne laisse aucun accord en réserve.** Le test d'acceptation l'a montré : un accord unique non utilisé aurait servi après une vraie attaque.
+90. **Le mode chantier saute les questions, jamais les refus**, 8 heures au plus. Il ne couvre pas un texte qui donne des ordres à l'agent : personne ne pouvait le prévoir en l'ouvrant.
+91. **La clé passe par une porte locale, pas par l'environnement de l'agent.** Une variable injectée serait lisible par `printenv`. Le prix : un processus doit tourner, et l'outil doit accepter une autre adresse.
+92. **`npx tsc` n'est pas une installation** quand `tsc` est déjà dans le projet.

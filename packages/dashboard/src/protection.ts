@@ -1,6 +1,6 @@
 /** Turns the state of the protection into words. No React here. */
 
-import type { AuditEntry, Cover, Level, PostureItem } from './api';
+import type { AuditEntry, Cover, Level, PostureItem, Waiting } from './api';
 import type { Tone } from './components/ui';
 
 /** How a level looks. The word is always written: the colour only helps. */
@@ -180,3 +180,12 @@ export const moment = (time: string): string =>
 /** The server marks code with backticks. In a sentence they only add noise. */
 export const plain = (sentence: string | null | undefined): string =>
   (sentence ?? '').replace(/`([^`]+)`/g, '$1');
+
+/** What a person is asked when one answer can settle the cause of a refusal. */
+export function offerQuestion(offers: Waiting['offers']): string {
+  const texts = offers.filter((o) => o.kind === 'text').length;
+  const hosts = offers.length - texts;
+  const text = texts === 1 ? 'Is this text harmless?' : 'Are these texts harmless?';
+  const host = `May this project send data to ${hosts === 1 ? 'this host' : 'these hosts'}?`;
+  return [...(texts > 0 ? [text] : []), ...(hosts > 0 ? [host] : [])].join(' ');
+}

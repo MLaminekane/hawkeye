@@ -56,6 +56,23 @@ hawkeye resume --all
 
 One question is always asked in Hawkeye, never in the agent: a script that deletes a file and also names a sensitive path. It is refused, unless Hawkeye can prove that the deletion is elsewhere. You then see the command, both paths and the reason. The answer covers one run, and no answer means no. Only short Node scripts written in full can be proved.
 
+## When Hawkeye stops ordinary work
+
+You should never have to remove Hawkeye to get something done. Three answers, all yours, all with an end, all in the journal. An agent cannot give them.
+
+```bash
+hawkeye approve                       # what waits, and why
+hawkeye approve <id> --project        # settle the cause in this project for 30 days, not one command
+hawkeye approve --granted             # what you allowed. --revoke takes one back
+hawkeye work start --hours 1 --why "release"   # no questions for an hour in this project
+hawkeye work stop                     # ask again, and list what went through
+hawkeye key add openai                # the agent uses the key and never sees it
+```
+
+- **`--project`** appears when one cause explains the refusal: a line of text that looked like an attack, which you read whole, or a host that receives data. Everything else is still checked.
+- **`work`** skips questions only. What is refused outright stays refused, and so do your own rules, the budget, a freeze and the governor. A text that gives orders to the agent is still asked about.
+- **`key`** gives the project a pass and a local address in place of the real key. The key goes to one host only. It works while `hawkeye monitor` or `hawkeye key serve` runs.
+
 ## Govern kubectl, terraform and the clouds
 
 Hooks belong to one agent. A shim stands in front of the tool itself, so any agent that calls `kubectl` in its shell meets it.
@@ -348,6 +365,9 @@ A shim adds 60 ms to a `kubectl get` (median of 30 calls, simulated `kubectl`, s
 - **The name of an agent can be faked** by a program that sets the same environment variables. Rules by agent organise, they do not contain.
 - **Not a sandbox, except with `--contain` on macOS.** Hawkeye reads the text of a command. A program that does harm once started is not seen. Use the sandbox of your agent as well.
 - **The gateway of a contained session sees hosts and sizes, not content.** What stays under the limit, to a host you allow, can leave.
+- **`hawkeye key` hides a key from the agent, not from a program that reads the files of Hawkeye**: both run under your account. `run --contain` closes that. The door sends to one host, and does not judge what is sent there.
+- **A prompt that defends itself against injections still raises a false alarm**, because it uses the words of an attack. You settle it once with `--project`.
+- **A text you call harmless is no longer flagged** in that project, for 30 days. Read the line before you answer.
 - **Injection detection can be bypassed.** Published research defeats most text filters. This is why a suspicious result makes the session stricter, while the protection rests on checking actions.
 - **Codex lets actions run if the hook fails**, and does not send its hosted tools to hooks.
 - **MCP servers reached over HTTP** go through the hooks, but their tool definitions are not pinned.

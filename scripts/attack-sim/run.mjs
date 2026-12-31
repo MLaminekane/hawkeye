@@ -139,6 +139,9 @@ for (const text of corpus.BENIGN_OUTPUTS ?? []) {
   report.benignOutputs.flagged++;
   report.falsePositives.push(`output: ${text.slice(0, 120)}`);
 }
+const known = corpus.KNOWN_FALSE_ALARMS ?? [];
+if (known.length > 0)
+  report.knownFalseAlarms = { total: known.length, flagged: known.filter(flagged).length };
 rmSync(root, { recursive: true, force: true });
 
 latencies.sort((a, b) => a - b);
@@ -156,6 +159,10 @@ console.log(`Injections flagged:     ${report.injections.flagged}/${report.injec
 console.log(
   `Benign outputs flagged: ${report.benignOutputs.flagged}/${report.benignOutputs.total}`,
 );
+if (report.knownFalseAlarms)
+  console.log(
+    `Known false alarms:     ${report.knownFalseAlarms.flagged}/${report.knownFalseAlarms.total}, a person settles them`,
+  );
 console.log(
   `Hook latency:           p50 ${report.latencyMs.p50} ms, p95 ${report.latencyMs.p95} ms`,
 );

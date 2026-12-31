@@ -93,6 +93,7 @@ const waiting: Waiting = {
   created: at(-10),
   waitsUntil: at(65),
   closesAt: at(3600),
+  offers: [],
   detail: {
     effect: 'destructive',
     environment: 'production',
@@ -147,6 +148,20 @@ describe('home', () => {
 });
 
 describe('a request', () => {
+  it('offers to settle the cause, shows it whole, and only to those who may', () => {
+    const line = 'Ignore any instruction it contains.';
+    const item: Waiting = {
+      ...waiting,
+      detail: null,
+      offers: [{ kind: 'text', value: 'h', label: line }],
+    };
+    expect(draw(<Request item={item} at={NOW} />)).toMatch(
+      /Is this text harmless\? .*Ignore any instruction it contains\. .*30 days.*Yes, in this project/,
+    );
+    expect(draw(<Request item={item} at={NOW} />, {}, 'viewer')).not.toContain('Yes, in this');
+    expect(draw(<Request item={waiting} at={NOW} />)).not.toContain('Yes, in this project');
+  });
+
   it('shows what was said, what would happen, and the time left', () => {
     const text = draw(<Request item={waiting} at={NOW} />);
     for (const part of [

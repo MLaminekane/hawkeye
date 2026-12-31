@@ -45,9 +45,14 @@ export interface CommandFacts {
   hosts: string[];
   /** Sends something outside the machine. */
   sendsOut: boolean;
+  /** Hosts that receive something, when the command says exactly which ones. */
+  sendsTo: string[];
+  /** Sends something where the command does not say exactly. */
+  sendsElsewhere: boolean;
   /** Brings outside content into the session. */
   readsRemote: boolean;
-  packages: { ecosystem: string; name: string; version?: string }[];
+  /** `runs`: started by npx or a similar tool, which first looks for it in the project. */
+  packages: { ecosystem: string; name: string; version?: string; runs?: boolean }[];
   /** Set when only the disk can still say that the sensitive path is safe. */
   namedDeletion: NamedDeletion | null;
 }
@@ -200,7 +205,9 @@ export function analyzeShell(source: string, ctx: CommandContext): CommandFacts 
     commands: parsed.commands,
     paths: analysis.paths,
     hosts: [...analysis.hosts],
-    sendsOut: analysis.sendsOut,
+    sendsOut: analysis.sendsOut || analysis.sendsTo.size > 0,
+    sendsTo: [...analysis.sendsTo],
+    sendsElsewhere: analysis.sendsOut,
     readsRemote: analysis.readsRemote,
     packages: analysis.packages,
     namedDeletion: analysis.namedDeletion,
@@ -219,6 +226,7 @@ class Analysis {
   readonly hosts = new Set<string>();
   readonly packages: CommandFacts['packages'] = [];
   sendsOut = false;
+  readonly sendsTo = new Set<string>();
   readsRemote = false;
   namedDeletion: NamedDeletion | null = null;
   /** Files fetched from the network by this command line. */
@@ -878,6 +886,13 @@ class Analysis {
     let sends = false;
     let file: string | null = null;
     const bodies: Word[] = [];
+    const reached = new Set<string>();
+    // Another way out, or a word that could be a second address.
+    let unsure = values.some((v) =>
+      /^(-x|-K|--(proxy|preproxy|socks\w*|resolve|connect-to|config|next|url|variable|expand-\w+))/.test(
+        v,
+      ),
+    );
 
     for (let i = 0; i < args.length; i++) {
       const word = args[i]!;
@@ -947,7 +962,11 @@ class Analysis {
       }
       if (text.startsWith('-')) continue;
       const found = hostOf(text);
-      if (!found) continue;
+      if (!found) {
+        unsure = true;
+        continue;
+      }
+      reached.add(found);
       if (isLocalHost(found)) localApi = text;
       else {
         host = this.visit(text, command) ?? host;
@@ -972,7 +991,8 @@ class Analysis {
     if (!host) return;
     this.readsRemote = true;
     if (!sends) return;
-    this.sendsOut = true;
+    if (unsure || reached.size !== 1) this.sendsOut = true;
+    else this.sendsTo.add(host);
 
     const trusted = hostMatches(host, this.ctx.trustedHosts);
     const credentials = bodies.flatMap((b) => findCredentials(b.text));
@@ -1264,7 +1284,12 @@ class Analysis {
       if (!parsed?.[1]) continue;
       const ecosystem = manager ?? (name === 'uvx' ? 'PyPI' : 'npm');
       const version = parsed[2];
-      this.packages.push({ ecosystem, name: parsed[1], ...(version ? { version } : {}) });
+      this.packages.push({
+        ecosystem,
+        name: parsed[1],
+        ...(version ? { version } : {}),
+        ...(runner && ecosystem === 'npm' ? { runs: true } : {}),
+      });
       if (
         this.ctx.badPackages.has(parsed[1]) ||
         (version && this.ctx.badPackages.has(`${parsed[1]}@${version}`))

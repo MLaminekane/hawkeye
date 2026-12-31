@@ -227,6 +227,8 @@ export interface Waiting extends Approval {
   waitsUntil: string | null;
   /** After that the request is forgotten, and the action stays refused. */
   closesAt: string;
+  /** Causes that one answer settles for the whole project. */
+  offers: { kind: 'text' | 'host'; value: string; label: string }[];
 }
 
 export interface ClosedApproval extends Approval {
@@ -898,7 +900,7 @@ export const api = {
   decide: (
     id: string,
     approve: boolean,
-    scope: 'once' | 'session' | 'always' = 'once',
+    scope: 'once' | 'session' | 'always' | 'project' = 'once',
     more: { confirm?: string; note?: string } = {},
   ) => postJson<{ ok: boolean }>(`${API_BASE}/approvals/${id}`, { approve, scope, ...more }),
   freeze: (reason: string) => postJson<{ ok: boolean }>(`${API_BASE}/freeze`, { reason }),

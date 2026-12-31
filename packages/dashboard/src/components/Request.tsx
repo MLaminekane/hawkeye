@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type Waiting } from '../api';
-import { ago, blast, left, plain, risk, toolName } from '../protection';
+import { ago, blast, left, offerQuestion, plain, risk, toolName } from '../protection';
 import { useProtection } from '../state';
 import { Icon } from './icons';
 import { Button, Facts, Folder, INPUT, Labelled, Tag } from './ui';
@@ -44,7 +44,7 @@ export function Request({ item, at, open = true }: { item: Waiting; at?: number;
   const confirmed = !detail?.confirm || word.trim() === detail.confirm;
   const waits = left(item.waitsUntil, at ?? Date.now()) !== null;
 
-  const decide = async (approve: boolean, scope?: 'once' | 'session' | 'always') => {
+  const decide = async (approve: boolean, scope?: 'once' | 'session' | 'always' | 'project') => {
     setBusy(true);
     await run(() =>
       api.decide(item.id, approve, scope, {
@@ -110,6 +110,29 @@ export function Request({ item, at, open = true }: { item: Waiting; at?: number;
                 {detail.preview ||
                   'No dry run: this tool or this command cannot show its effect first.'}
               </pre>
+            </div>
+          )}
+          {item.offers.length > 0 && (
+            <div className="rounded-xl border border-hawk-border px-4 py-3 text-sm text-hawk-text">
+              <p className="font-medium">{offerQuestion(item.offers)}</p>
+              <ul className="mt-2 max-h-60 space-y-1 overflow-auto">
+                {item.offers.map((o) => (
+                  <li key={o.value} className="break-words font-mono text-xs leading-5">
+                    {o.label}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-[0.8125rem] text-hawk-text2">
+                If yes, Hawkeye stops asking about it in this project for 30 days. Anything else is
+                still checked.
+              </p>
+              {can('operator') && (
+                <div className="mt-3">
+                  <Button disabled={busy} onClick={() => void decide(true, 'project')}>
+                    Yes, in this project
+                  </Button>
+                </div>
+              )}
             </div>
           )}
           {can('operator') ? (

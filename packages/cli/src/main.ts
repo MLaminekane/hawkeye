@@ -24,7 +24,9 @@ import {
   runCommand,
   unfreezeCommand,
 } from './commands/governor.js';
+import { keyCommand } from './commands/key.js';
 import { machineCommand } from './commands/machine.js';
+import { workCommand } from './commands/work.js';
 import { honeytokensCommand, inspectAppCommand, inventoryCommand } from './commands/watch.js';
 import { journalCommand } from './commands/journal.js';
 import { passportCommand } from './commands/passport.js';
@@ -88,6 +90,7 @@ program
   inspectAppCommand,
   inspectCommand,
   inventoryCommand,
+  keyCommand,
   machineCommand,
   journalCommand,
   mcpCommand,
@@ -112,6 +115,7 @@ program
   stopCommand,
   teamCommand,
   unfreezeCommand,
+  workCommand,
 ]
   .sort(compareCommands)
   .forEach((command) => program.addCommand(command));
