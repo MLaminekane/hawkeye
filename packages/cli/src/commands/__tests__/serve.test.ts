@@ -341,6 +341,22 @@ describe('listen', () => {
       other.close();
     }
   });
+
+  it('does not share a port with a program that localhost reaches first', async () => {
+    // What an older Hawkeye does: it listens on every address, IPv6 included.
+    const other = createServer((_, res) => res.end('other'));
+    await new Promise<void>((done) => other.listen(0, done));
+    const { port } = other.address() as AddressInfo;
+    const mine = createServer((_, res) => res.end('mine'));
+    try {
+      const got = await listen(mine, port, '127.0.0.1');
+      expect(got).toBeGreaterThan(port);
+      expect(await (await fetch(`http://localhost:${got}`)).text()).toBe('mine');
+    } finally {
+      mine.close();
+      other.close();
+    }
+  });
 });
 
 describe('inactive sessions', () => {

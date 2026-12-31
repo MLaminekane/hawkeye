@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
+import { connect } from 'node:net';
 import type { TLSSocket } from 'node:tls';
 import { extname, join, resolve, sep } from 'node:path';
 import chalk from 'chalk';
@@ -245,9 +246,36 @@ function serveStatic(url: string, folder: string, res: ServerResponse): void {
   res.end(readFileSync(file));
 }
 
+/**
+ * True when `localhost` already leads to another program. The system lets two of them share a port,
+ * one for IPv4 and one for IPv6, and the browser then opens the wrong one.
+ */
+async function answersOnLocalhost(port: number): Promise<boolean> {
+  const answers = await Promise.all(
+    ['127.0.0.1', '::1'].map(
+      (host) =>
+        new Promise<boolean>((done) => {
+          const socket = connect({ port, host, timeout: 500 });
+          const end = (answer: boolean): void => {
+            socket.destroy();
+            done(answer);
+          };
+          socket
+            .once('connect', () => end(true))
+            .once('timeout', () => end(false))
+            .once('error', () => end(false));
+        }),
+    ),
+  );
+  return answers.includes(true);
+}
+
 /** Tries the next ports when one is taken. It never stops the program that holds it. */
 export async function listen(server: Server, port: number, host: string): Promise<number> {
+  const local = isLoopback(host) || host === '0.0.0.0' || host === '::';
   for (let candidate = port; ; candidate++) {
+    if (local && candidate !== 0 && candidate - port < 10 && (await answersOnLocalhost(candidate)))
+      continue;
     try {
       await new Promise<void>((done, fail) => {
         server.once('error', fail);
@@ -322,7 +350,11 @@ export const serveCommand = new Command('serve')
     console.log('');
     console.log(`  ${chalk.green('Hawkeye')} ${chalk.dim(project)}`);
     if (port !== Number(options.port))
-      console.log(chalk.yellow(`  Port ${options.port} is taken, using ${port}.`));
+      console.log(
+        chalk.yellow(
+          `  Port ${options.port} is taken, maybe by an older Hawkeye. This one uses ${port}.`,
+        ),
+      );
     console.log(`  ${chalk.cyan(base)}`);
     // Not in a log file, where another program could use it.
     if (terminal) console.log(`  Sign in, once, within 10 minutes: ${chalk.cyan(link)}`);
