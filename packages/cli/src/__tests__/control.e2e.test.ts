@@ -105,6 +105,23 @@ function startMonitor(env: NodeJS.ProcessEnv = {}): ChildProcess {
 }
 
 describe('hawkeye approve', () => {
+  it('covers the same command in the same folder, however the folder is written', () => {
+    const idOf = (reply: { reason: string }): string =>
+      /approve ([0-9a-f]{8})/.exec(reply.reason)![1]!;
+    const asked = box.bash(`cd ${box.project} && ${FORCE}`, HEADLESS);
+    expect(box.cli(['approve', idOf(asked)]).code).toBe(0);
+    // Claude Code drops a `cd` to the folder where it already is.
+    expect(box.bash(FORCE, HEADLESS).decision).toBe('allow');
+
+    // One yes, one run. The same words in another folder were not approved.
+    const sub = join(box.project, 'sub');
+    mkdirSync(sub);
+    expect(box.cli(['approve', idOf(box.bash(FORCE, HEADLESS))]).code).toBe(0);
+    expect(box.bash(`cd ${sub} && ${FORCE}`, HEADLESS).decision).toBe('deny');
+    expect(box.bash(`cd ${box.project} && ${FORCE} && git push`, HEADLESS).decision).toBe('deny');
+    expect(box.bash(FORCE, HEADLESS).decision).toBe('allow');
+  });
+
   it('lists what waits, allows it once, and refuses to work inside an agent', () => {
     const id = /approve ([0-9a-f]{8})/.exec(box.bash(FORCE, HEADLESS).reason)![1]!;
     expect(box.cli(['approve']).stdout).toContain(FORCE);

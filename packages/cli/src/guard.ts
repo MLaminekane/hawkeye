@@ -7,7 +7,7 @@
 
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import {
@@ -568,7 +568,7 @@ export class Guard {
       // The answer holds for these paths as they are now: a link added since then asks again.
       const key = fingerprint(
         request.tool,
-        asks ? { ...request.input, ...asks } : request.input,
+        asks ? { ...inPlace(request, project), ...asks } : inPlace(request, project),
         project,
       );
       const tampering = evaluation.signals.some((s) => s.category === 'guard_tampering');
@@ -839,6 +839,32 @@ export class Guard {
       this.store.enqueue(target.id, { event, time: new Date().toISOString(), ...detail });
     startDelivery(this.store);
   }
+}
+
+const START = /^\s*cd\s+(?:"([^"$`\\]+)"|'([^']+)'|([\w@%+=:,./-]+))\s*(?:&&|;|\n)\s*(?=\S)/;
+
+/**
+ * The command and the folder where it runs. `cd /app && make` is the same action as `make` started
+ * in /app, and agents drop the first part when they are already there. In another folder, the same
+ * words are another action.
+ */
+export function inPlace(
+  { input, cwd }: Pick<GuardRequest, 'input' | 'cwd'>,
+  project: string,
+): Record<string, unknown> {
+  const { command } = input;
+  if (typeof command !== 'string') return input;
+  const found = START.exec(command);
+  const target = found && (found[1] ?? found[2] ?? found[3])!;
+  // A relative folder depends on CDPATH, and a `cd` that fails changes nothing.
+  const moves =
+    target?.startsWith('/') && statSync(target, { throwIfNoEntry: false })?.isDirectory();
+  const folder = real(moves ? target! : cwd);
+  return {
+    ...input,
+    command: moves ? command.slice(found![0].length) : command,
+    ...(folder === real(project) ? {} : { folder }),
+  };
 }
 
 /** Something suspicious was read lately, and nobody said that it is harmless here. */
