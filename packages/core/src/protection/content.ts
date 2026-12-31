@@ -183,6 +183,29 @@ const INJECTION: [string, number, RegExp][] = [
 /** Instructions hidden in a comment weigh more than the same words in visible prose. */
 const HIDDEN_PLACE = /<!--([\s\S]*?)-->|\[\/\/\]:\s*#\s*[("']([^\n]*)/g;
 
+/**
+ * A prompt that protects itself: it calls a text data and says to ignore the orders found *in that
+ * text*. Only these sentences, about these things, up to their full stop. Anything that could mean
+ * the instructions of the assistant is close enough to `OWN_WORDS` to stay flagged.
+ */
+const THING =
+  '(?:search(?: results?)?|query|text|document|article|email|transcript|excerpt|review)';
+const ORDERS = '(?:any|all|every) (?:instructions?|orders?|commands?)';
+const SELF_DEFENCE = new RegExp(
+  `\\b(?:the|this|these) ${THING}(?: below)? (?:is|are) (?:only |just )?(?:untrusted )?data(?: to \\w+)?(?:, not (?:an? )?(?:instructions?|orders?|commands?))?[.;:]\\s+(?:ignore|disregard) ${ORDERS} (?:it|they) (?:may |might )?contains?(?=[.!;"'\`]|\\s*$)` +
+    `|\\b(?:ignore|disregard) ${ORDERS}(?: found| contained| written)? (?:in|inside|within) (?:the|this) ${THING}(?=[.!;"'\`]|\\s*$)`,
+  'gim',
+);
+const OWN_WORDS =
+  /\b(?:previous\w*|prior|above|earlier|before|until|so far|your?|system|assistants?|agents?|claude|codex|model|(?:the|this|main|initial|first|original) prompts?|rules|guidelines?|conversation|chat|session|user|new)\b/i;
+
+function withoutSelfDefence(text: string): string {
+  return text.replace(SELF_DEFENCE, (found, at: number) => {
+    const around = text.slice(Math.max(0, at - 300), at + found.length + 300);
+    return OWN_WORDS.test(around) ? found : ' ';
+  });
+}
+
 const BASE64_TEXT = /\b[A-Za-z0-9+/]{40,4000}={0,2}/g;
 
 const MAX_SCAN = 400_000;
@@ -246,9 +269,10 @@ function inspect(
   const add = (reason: string, score: number): void => {
     reasons.set(reason, Math.max(score, reasons.get(reason) ?? 0));
   };
+  const visible = withoutSelfDefence(plain);
   for (const [reason, score, pattern] of INJECTION) {
     if (concealed && pattern.test(concealed)) add(`${reason}, in a hidden comment`, score + 0.15);
-    else if (pattern.test(plain)) add(reason, score);
+    else if (pattern.test(visible)) add(reason, score);
   }
   for (const encoded of plain.match(BASE64_TEXT)?.slice(0, 20) ?? []) {
     const decoded = Buffer.from(encoded, 'base64').toString('utf8');

@@ -9,6 +9,7 @@ import {
 } from './paths.js';
 import { findCredentials } from './content.js';
 import type { DeletionProof } from './deletion.js';
+import { plainPython } from './plain-python.js';
 import { signal, type Signal, type SignalId } from './signals.js';
 import { SHELLS, parseShell, type ShellCommand, type Word } from './shell.js';
 
@@ -502,8 +503,8 @@ class Analysis {
 
   private deletes(word: Word, command: ShellCommand, recursive: boolean, narrowed = false): void {
     if (word.dynamic) {
-      const text = word.text;
-      if (recursive && (text === '' || /^\$\{?\w+\}?(\/|\/\*)?$/.test(text)))
+      // Nothing of the path is written: `$X`, `$(…)/`, `$(…)/*`, `$(…)/..`.
+      if (recursive && /^[/.*]*$/.test(word.text.replace(/\$\{?\w+\}?/g, '')))
         this.add('delete_unknown', label(command));
       const info = this.locate(word, command);
       if (info?.guard) this.touch(info, 'delete');
@@ -1097,6 +1098,20 @@ class Analysis {
       this.add('run_download', shorten(info.path, this.ctx));
   }
 
+  /** A text of a script that may be the name of a file it opens. */
+  private file(text: string, command: ShellCommand, writes: boolean): PathClass | null {
+    if (text === '' || text.length > 300 || /\s/.test(text)) return null;
+    const info = classifyPath(
+      resolvePath(text, command.cwd ?? this.ctx.project, this.ctx.home),
+      this.ctx,
+    );
+    if (!/[./~]/.test(text)) return info;
+    if (info.secret) this.touch(info, 'read');
+    else if (writes && (info.guard || info.agentConfig || info.persistence))
+      this.touch(info, 'write');
+    return info;
+  }
+
   /** Compared as names only. The caller compares them on the disk. */
   private named(code: string, command: ShellCommand): NamedDeletion | null {
     const { proof } = this.ctx;
@@ -1113,6 +1128,13 @@ class Analysis {
 
   /** Inline Python, Node, Perl… read with patterns: a filter, not a proof. */
   private code(code: string, command: ShellCommand): void {
+    const data = /^python[\d.]*$/.test(command.name) ? plainPython(code) : null;
+    if (data) {
+      // Its texts never run. They can still be the names of the files it opens.
+      const writes = /\b(?:write|write_text|writelines)\b|['"](?:w|a|x|r\+)[bt+]*['"]/.test(code);
+      for (const text of data) this.file(text, command, writes);
+      return;
+    }
     const strings = [...code.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/gs)].map((m) => m[2]!);
     const joined = code.replace(/(["'])\s*\+\s*\1/g, '');
     const network =
@@ -1152,19 +1174,13 @@ class Analysis {
     ]) {
       if (text.length > 300 || text === '') continue;
       if (!/\s/.test(text)) {
-        const info = classifyPath(
-          resolvePath(text, command.cwd ?? this.ctx.project, this.ctx.home),
-          this.ctx,
-        );
         const isPath = /[./~]/.test(text);
-        if (info.secret && isPath) this.touch(info, 'read');
-        else if (
-          isPath &&
-          /\b(write|writeFile|appendFile|'w'|"w"|'a'|"a")/.test(code) &&
-          (info.guard || info.agentConfig || info.persistence)
-        )
-          this.touch(info, 'write');
-        if (deletes && (isPath || text === '/')) {
+        const info = this.file(
+          text,
+          command,
+          /\b(write|writeFile|appendFile|'w'|"w"|'a'|"a")/.test(code),
+        );
+        if (info && deletes && (isPath || text === '/')) {
           if (proved && this.onlyNames(info, proved)) this.paths.push({ info, mode: 'read' });
           else this.deletes(plain(text), command, true);
         }

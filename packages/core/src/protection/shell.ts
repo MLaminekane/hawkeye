@@ -17,6 +17,8 @@ export interface Word {
   vars: string[];
   /** Commands run by `$(…)`, backticks or `<(…)` inside the word. */
   subs: ShellCommand[];
+  /** Comes from an argument of the function that is being read: `$1`, `"$@"`. */
+  argument?: boolean;
 }
 
 export interface Redirect {
@@ -80,7 +82,21 @@ export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'ash'
 interface State {
   vars: Map<string, string | null>;
   cwd: string | null;
+  /** Arguments of the function, when it is read for one of its calls. Null when unknown. */
+  args?: Word[] | null;
+  /** Functions being called now: a function that calls itself is read once. */
+  calls?: string[];
 }
+
+/** What every reader of one command line knows. */
+interface Shared {
+  /** Every body given to a name: a second definition may never run. */
+  functions: Map<string, string[]>;
+  read: Set<string>;
+  temporary: number;
+}
+/** Calls read with their own arguments. Past that, a call counts as unknown. */
+const MAX_CALLS = 60;
 
 class TooComplex extends Error {}
 
@@ -115,6 +131,7 @@ class Reader {
     private readonly out: ShellCommand[],
     private readonly depth: number,
     private readonly inFunction?: string,
+    private readonly shared: Shared = { functions: new Map(), read: new Set(), temporary: 0 },
   ) {
     if (depth > MAX_DEPTH) throw new TooComplex('nesting too deep');
   }
@@ -173,10 +190,11 @@ class Reader {
         const inner = new Reader(
           this.src.slice(this.pos),
           this.ctx,
-          { vars: new Map(this.state.vars), cwd: before },
+          { ...this.state, vars: new Map(this.state.vars), cwd: before },
           this.out,
           this.depth + 1,
           this.inFunction,
+          this.shared,
         );
         const commands = inner.readList(')');
         this.pos += inner.pos;
@@ -204,6 +222,7 @@ class Reader {
 
   private readCommand(end: string): ShellCommand | null {
     const words: Word[] = [];
+    let declares = false;
     const command: ShellCommand = {
       name: '',
       args: [],
@@ -233,6 +252,10 @@ class Reader {
         if (words.length > 0 && start === this.pos) this.pos++;
         break;
       }
+      if (declares && words.length === 1 && c === '{') {
+        this.readFunction(words[0]!.text);
+        return null;
+      }
       if (this.readRedirect(command)) continue;
 
       for (const word of this.readWord(end)) {
@@ -243,6 +266,7 @@ class Reader {
           this.state.vars.set(assign[1]!, word.dynamic ? null : value);
           command.args.push(...word.subs.map(() => word));
         } else if (words.length === 0 && !word.dynamic && RESERVED.has(word.text)) {
+          declares = word.text === 'function';
           continue;
         } else {
           words.push(word);
@@ -261,8 +285,12 @@ class Reader {
     command.args = rest;
     if (first.subs.length > 0 || (first.dynamic && first.text === '')) {
       command.args.unshift(first);
-      command.name = '$dynamic';
+      // `t() { "$@"; }` says nothing by itself: each call is read with its own arguments. During a
+      // call, arguments that were lost (`shift` in a loop) are unknown code.
+      const definition = this.inFunction && !this.state.calls?.length;
+      command.name = first.argument && definition ? '$argument' : '$dynamic';
     }
+    if (command.name === 'shift' || command.name === 'set') this.changeArguments(command);
     if (command.name === 'cd' || command.name === 'pushd') this.changeDirectory(rest);
     if (command.name === 'export' || command.name === 'local' || command.name === 'declare') {
       for (const word of rest) {
@@ -276,6 +304,17 @@ class Reader {
     return command;
   }
 
+  private changeArguments({ name, args }: ShellCommand): void {
+    const known = this.state.args;
+    if (!known) return;
+    const plain = args.every((a) => !a.dynamic);
+    // In a loop or a condition, nobody knows how many times it runs.
+    if (!plain || /\b(?:while|until|for|if|case)\b|&&|\|\|/.test(this.src)) this.state.args = null;
+    else if (name === 'shift') this.state.args = known.slice(Number(args[0]?.text ?? 1));
+    else if (args[0]?.text === '--') this.state.args = args.slice(1);
+    else if (args.some((a) => !/^[-+]/.test(a.text))) this.state.args = null;
+  }
+
   private changeDirectory(args: Word[]): void {
     const target = args.find((a) => !a.text.startsWith('-') || a.text === '-');
     if (!target) this.state.cwd = this.ctx.home;
@@ -284,19 +323,22 @@ class Reader {
   }
 
   private readFunction(name: string): void {
-    this.pos += this.src.slice(this.pos).match(/^\(\s*\)\s*/)![0].length;
+    this.pos += this.src.slice(this.pos).match(/^(?:\(\s*\)\s*)?/)![0].length;
     if (this.peek() !== '{' && this.peek() !== '(') return;
     const close = this.peek() === '{' ? '}' : ')';
     this.pos++;
     const inner = new Reader(
       this.src.slice(this.pos),
       this.ctx,
-      { vars: new Map(this.state.vars), cwd: this.state.cwd },
+      { vars: new Map(this.state.vars), cwd: this.state.cwd, calls: this.state.calls },
       this.out,
       this.depth + 1,
       name,
+      this.shared,
     );
     inner.readList(close);
+    const body = this.src.slice(this.pos, this.pos + inner.pos).replace(/[})]$/, '');
+    this.shared.functions.set(name, [...(this.shared.functions.get(name) ?? []), body]);
     this.pos += inner.pos;
   }
 
@@ -382,6 +424,16 @@ class Reader {
       }
       if (end && c === end) break;
 
+      if (!started && c && this.state.args) {
+        const all = /^(?:"\$(?:@|\{@(?::(\d))?\})"|\$(?:[@*]|\{[@*]\}))(?=[\s;|&()<>]|$)/.exec(
+          this.src.slice(this.pos),
+        );
+        if (all) {
+          this.pos += all[0].length;
+          return this.state.args.slice(Math.max(Number(all[1] ?? 1) - 1, 0));
+        }
+      }
+
       if (c === "'") {
         const close = this.src.indexOf("'", this.pos + 1);
         const stop = close === -1 ? this.src.length : close;
@@ -460,10 +512,11 @@ class Reader {
     const inner = new Reader(
       this.src.slice(this.pos),
       this.ctx,
-      { vars: new Map(this.state.vars), cwd: this.state.cwd },
+      { ...this.state, vars: new Map(this.state.vars) },
       this.out,
       this.depth + 1,
       this.inFunction,
+      this.shared,
     );
     const commands = inner.readList(close);
     this.pos += inner.pos;
@@ -487,10 +540,23 @@ class Reader {
     if (rest.startsWith('$(')) {
       this.pos += 2;
       const commands = this.readNested(')');
-      const literal = literalOutput(commands);
+      const literal = literalOutput(commands) ?? this.newTemporary(commands);
       if (literal === null) word.dynamic = true;
       else word.text += literal;
       word.subs.push(...commands);
+      return;
+    }
+    const position = /^\$(?:([1-9])|\{([1-9])\})/.exec(rest);
+    const given = position && this.state.args;
+    if (given) {
+      this.pos += position[0].length;
+      const value = given[Number(position[1] ?? position[2]) - 1];
+      if (!value) return;
+      word.text += value.text;
+      word.dynamic ||= value.dynamic;
+      word.glob ||= value.glob;
+      word.vars.push(...value.vars);
+      word.subs.push(...value.subs);
       return;
     }
     const match = /^\$(?:\{([A-Za-z_]\w*)([^}]*)\}|([A-Za-z_]\w*)|([0-9@*#?$!-]))/.exec(rest);
@@ -509,6 +575,7 @@ class Reader {
     const name = match[1] ?? match[3];
     if (!name) {
       word.dynamic = true;
+      if (/[1-9@*]/.test(match[4]!)) word.argument = true;
       return;
     }
     word.vars.push(name);
@@ -525,6 +592,23 @@ class Reader {
     }
     if (/[*?[]/.test(value)) word.glob = true;
     word.text += value;
+  }
+
+  /**
+   * `$(mktemp -d)` is a new path in the temporary folder. Its name does not matter, unless something
+   * on the same line could have replaced the program.
+   */
+  private newTemporary(commands: ShellCommand[]): string | null {
+    const [only] = commands;
+    if (commands.length !== 1 || only?.program !== 'mktemp') return null;
+    if (only.args.some((a) => a.dynamic || !/^-[dqt]+$|^[\w.-]*X{3,}$|^[a-z][\w.-]*$/.test(a.text)))
+      return null;
+    if (only.args.some((a) => /X{3,}$/.test(a.text)) && !only.args.some((a) => /t/.test(a.text)))
+      return null;
+    if (this.state.vars.has('PATH') || this.state.vars.has('TMPDIR')) return null;
+    if (this.shared.functions.has('mktemp')) return null;
+    if (this.out.some((c) => /^(?:source|\.|eval|alias|hash|enable)$/.test(c.name))) return null;
+    return `${this.lookup('TMPDIR')}/mktemp.${++this.shared.temporary}`;
   }
 
   private lookup(name: string): string | null | undefined {
@@ -548,16 +632,52 @@ class Reader {
       new Reader(
         script,
         this.ctx,
-        { vars: new Map(this.state.vars), cwd: unwrapped.cwd },
+        { vars: new Map(this.state.vars), cwd: unwrapped.cwd, calls: this.state.calls },
         commands,
         this.depth + 1,
         this.inFunction,
+        this.shared,
       ).readList();
       for (const c of commands) c.elevated ||= unwrapped.elevated;
       all.push(...commands);
     }
     if (unwrapped.name === 'find') all.push(...findActions(unwrapped));
+    for (const c of all.slice()) all.push(...this.called(c));
     return all;
+  }
+
+  /** What a function runs for this call. Only those that use their arguments: the rest was read. */
+  private called(command: ShellCommand): ShellCommand[] {
+    const { program, args } = command;
+    const { functions, read } = this.shared;
+    const calls = this.state.calls ?? [];
+    const bodies = (functions.get(program) ?? []).filter((body) =>
+      /\$(?:[1-9@*]|\{[1-9@*])/.test(body),
+    );
+    if (bodies.length === 0 || calls.includes(program)) return [];
+    // `b() { a "$@"; }`: read when `b` is called, with what it receives.
+    if (this.inFunction && calls.length === 0 && args.some((a) => a.argument)) return [];
+    const call = JSON.stringify([program, command.cwd, args.map((a) => [a.text, a.dynamic])]);
+    if (read.has(call)) return [];
+    if (read.size >= MAX_CALLS)
+      return [{ ...command, name: '$dynamic', program: '', args: [emptyWord()] }];
+    read.add(call);
+    const commands: ShellCommand[] = [];
+    for (const body of bodies)
+      new Reader(
+        body,
+        this.ctx,
+        {
+          ...{ vars: new Map(this.state.vars), cwd: command.cwd },
+          ...{ args, calls: [...calls, program] },
+        },
+        commands,
+        this.depth + 1,
+        program,
+        this.shared,
+      ).readList();
+    for (const c of commands) c.elevated ||= command.elevated;
+    return commands;
   }
 }
 
