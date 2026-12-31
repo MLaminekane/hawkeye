@@ -33,7 +33,7 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/core/src/protection/engine.ts`: `evaluate()`, the only function that decides
 - `packages/core/src/protection/signals.ts`: every risk, its weight and its OWASP or MITRE reference
 - `packages/core/src/protection/shell.ts`, `commands.ts`: read a command like a shell, then judge it
-- `packages/core/src/protection/deletion.ts`: proves what a short Node script deletes, or nothing. It lists what it knows and refuses the rest: never add a case that recognises a trick. `packages/cli/src/named-deletion.ts` checks the links on the disk
+- `packages/core/src/protection/deletion.ts`: proves what a short Node script deletes, or nothing. It lists what it knows and refuses the rest: never add a case that recognises a trick. `plain-python.ts` follows the same rule for scripts that only edit text. `packages/cli/src/named-deletion.ts` checks the links on the disk
 - `packages/core/src/protection/policy.ts`: merges organisation, user and project rules
 - `packages/core/src/protection/store.ts`: `~/.hawkeye/guard.db`: log, approvals, stops, session state
 - `packages/cli/src/guard.ts`: the engine with its state, used by the hook, the MCP proxy and the API
@@ -42,7 +42,7 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/cli/src/server/`: dashboard API, access and roles, live updates. `control-room.ts` says in words what protects and what does not, `control-api.ts` acts (approvals, freeze, policy, passports), `proof-api.ts` reads (journal, evidence, applications, inventory)
 - `packages/core/src/governor/classify.ts`, `policy.ts`: what an infrastructure command does, and what `hawkeye.yaml` says about it
 - `packages/cli/src/governor/shim.ts`: what runs in place of the tool. `place.ts` finds the cluster or account, `look.ts` makes the preview
-- `packages/cli/src/contain/`: `run --contain`. `profile.ts` is what the macOS kernel allows, `egress.ts` the gateway, `broker.ts` what runs outside for the session
+- `packages/cli/src/contain/`: `run --contain`. `profile.ts` is what the macOS kernel allows, `egress.ts` the gateway, `window.ts` reads what goes to the hosts of `codeOnlyTo` and `content.ts` recognises code in it, `broker.ts` what runs outside for the session
 - `packages/cli/src/governor/admission.ts`, `packages/core/src/governor/admission.ts`: what a cluster asks before a change
 - `packages/core/src/governor/passport.ts`: signed mandates. A delegation can only be narrower
 - `packages/cli/src/team/`: `protocol.ts` reads what a machine says, `server.ts` believes none of it, `member.ts` obeys the pinned server

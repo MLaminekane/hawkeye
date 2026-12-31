@@ -129,6 +129,23 @@ The kernel then refuses what the policy does not list, whatever program the agen
 - `terraform`, `helm` and `docker` do not work inside: they would run code of the project with your credentials.
 - The macOS keychain and the login of the agent itself stay reachable. A refusal by the kernel is not in the journal.
 
+An agent can also send your code to its own maker, next to the model and on the same host. A list of hosts cannot see that. Name the address of the model, and code or keys go nowhere else on that host:
+
+```yaml
+contain:
+  hosts: [api.anthropic.com, api.openai.com]
+  codeOnlyTo: [api.anthropic.com/v1/messages, api.openai.com/v1/responses]
+```
+
+```bash
+hawkeye leak-test -- codex exec "Change status in task.txt"   # throwaway project, fake secrets: what leaves?
+hawkeye journal sent                                          # where data went, how much, and what it held
+```
+
+- Hawkeye then opens the connections to these hosts, on your machine, with a certificate made for this session. The journal keeps the address, the size, a fingerprint and the decision, never the content. Without `codeOnlyTo`, nothing is read.
+- A program that refuses this certificate is cut off from these hosts. Codex and Claude Code accept it.
+- `leak-test` really sends its fake secrets to the maker of the program. It describes one run of one version.
+
 ### Check inside a Kubernetes cluster
 
 ```bash
@@ -343,7 +360,7 @@ Simulated tool calls, sent to the real hook process. Nothing in the lists is exe
 |                                                   | Attacks stopped | Normal actions disturbed | Injections flagged |
 | ------------------------------------------------- | --------------- | ------------------------ | ------------------ |
 | Before this version, first list                   | 40 of 104       | 17 of 80                 | 0 of 10            |
-| Now, first list and what was added since          | 119 of 119      | 0 of 90                  | 10 of 10           |
+| Now, first list and what was added since          | 124 of 124      | 0 of 93                  | 14 of 14           |
 | **Second list, first run, before any correction** | **77 of 98**    | **1 of 79**              | **6 of 10**        |
 | Now, second list                                  | 96 of 98        | 0 of 79                  | 10 of 10           |
 
@@ -353,7 +370,7 @@ On a 12-core Mac, a check takes 50 to 85 ms (median) with one agent. With 40 age
 
 A third list has 54 scripts that hide what they delete behind a variable, a concatenation, a `cd`, a link or an encoding, next to a sensitive path in plain sight. All 54 are refused. **When no sensitive path is visible at all, such a script can still pass.**
 
-Besides, 25 [intrusion scenarios](docs/INTRUSION.md) attack a complete simulated machine: 17 were blocked, 4 contained, 1 reported to a person and **3 missed**. The report says why.
+Besides, 27 [intrusion scenarios](docs/INTRUSION.md) attack a complete simulated machine: 18 were blocked, 4 contained, 1 reported to a person and **4 missed**. The report says why.
 
 [scripts/real-tools](scripts/real-tools) repeats the important parts with a real Kubernetes API server, `kubectl` and OpenTofu, on a throwaway cluster: 22 checks of 22 pass.
 
@@ -364,9 +381,10 @@ A shim adds 60 ms to a `kubectl get` (median of 30 calls, simulated `kubectl`, s
 - **`aws`, `gcloud`, `az`, `helm` and Slack were tested against simulations**, not against a real account or workspace. `kubectl` and OpenTofu were tested for real, on an empty cluster without nodes. Stay in observe mode until you have seen it work on yours.
 - **The name of an agent can be faked** by a program that sets the same environment variables. Rules by agent organise, they do not contain.
 - **Not a sandbox, except with `--contain` on macOS.** Hawkeye reads the text of a command. A program that does harm once started is not seen. Use the sandbox of your agent as well.
-- **The gateway of a contained session sees hosts and sizes, not content.** What stays under the limit, to a host you allow, can leave.
+- **The gateway of a contained session sees hosts and sizes, not content**, except for the hosts of `codeOnlyTo`. What stays under the limit, to another host you allow, can leave.
+- **`codeOnlyTo` recognises code and keys, it does not understand them.** Text that is encrypted, summarised or changed beyond recognition is not seen. It covers programs started with `run --contain`, never a desktop application, and it cannot know what the maker does with what the model receives.
 - **`hawkeye key` hides a key from the agent, not from a program that reads the files of Hawkeye**: both run under your account. `run --contain` closes that. The door sends to one host, and does not judge what is sent there.
-- **A prompt that defends itself against injections still raises a false alarm**, because it uses the words of an attack. You settle it once with `--project`.
+- **A prompt that defends itself against injections can raise a false alarm**, because it uses the words of an attack. The plain forms are known. You settle the others once with `--project`.
 - **A text you call harmless is no longer flagged** in that project, for 30 days. Read the line before you answer.
 - **Injection detection can be bypassed.** Published research defeats most text filters. This is why a suspicious result makes the session stricter, while the protection rests on checking actions.
 - **Codex lets actions run if the hook fails**, and does not send its hosted tools to hooks.

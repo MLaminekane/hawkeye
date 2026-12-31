@@ -142,3 +142,18 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 90. **Le mode chantier saute les questions, jamais les refus**, 8 heures au plus. Il ne couvre pas un texte qui donne des ordres à l'agent : personne ne pouvait le prévoir en l'ouvrant.
 91. **La clé passe par une porte locale, pas par l'environnement de l'agent.** Une variable injectée serait lisible par `printenv`. Le prix : un processus doit tourner, et l'outil doit accepter une autre adresse.
 92. **`npx tsc` n'est pas une installation** quand `tsc` est déjà dans le projet.
+
+## Le code envoyé au fabricant de l'agent (31 décembre)
+
+93. **Une liste d'hôtes ne suffit pas.** Un agent a envoyé le diff du projet avec ses statistiques, au même hôte que le modèle. Pour distinguer les deux, il faut lire l'adresse complète et le contenu.
+94. **Rien n'est lu par défaut.** La personne nomme l'adresse du modèle dans `codeOnlyTo`. Ouvrir une connexion chiffrée est un choix grave, jamais une surprise.
+95. **Le certificat ne vaut que pour ces hôtes et cette session.** Sa clé reste en mémoire et il n'entre jamais dans le trousseau du système. Le prix : un programme qui le refuse perd l'accès à ces hôtes.
+96. **Le journal garde l'adresse, la taille, une empreinte et la décision, jamais le contenu.** Une copie de la fuite serait une deuxième fuite.
+97. **L'application de bureau n'est pas couverte, et c'est écrit.** Seuls les programmes lancés avec `run --contain` le sont. Ne jamais dire que Hawkeye aurait arrêté l'incident d'origine.
+
+## Les fausses alertes du travail ordinaire (31 décembre)
+
+98. **Un script Python qui ne fait que modifier du texte est lu comme du texte.** Il liste ce qu'il connaît, comme la preuve d'effacement. Un mot inconnu, et le script est jugé comme avant.
+99. **Une fonction shell est jugée à chaque appel, avec ses vrais arguments.** Avant, `t npm test` et `t rm -rf ~` posaient la même question. Le premier passe, le second est refusé.
+100.  **Un prompt qui se protège n'est reconnu que dans ses formes simples.** Près d'un mot qui peut désigner les consignes de l'agent, il reste signalé.
+101.  **Après un texte suspect, le travail local continue.** Compiler, tester et commiter passent. Envoyer, installer ou lire un secret attend une personne.
