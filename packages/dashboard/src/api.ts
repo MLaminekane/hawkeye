@@ -582,7 +582,22 @@ export interface AppSummary {
   opaque: { path: string; size: number }[];
 }
 
+/** One application, read by the monitor each time it changes. */
+export interface WatchedApp {
+  path: string;
+  app: string;
+  version: string | null;
+  read: string;
+  /** Companies written in its files. It does not prove that they are called. */
+  named: Omit<AppTraffic['trackers'][number], 'requests' | 'values' | 'sent'>[];
+  unanswered: number;
+  update: { from: string; to: string; at: string; added: string[] } | null;
+  problem: string | null;
+}
+
 export interface AppsData {
+  watched: WatchedApp[];
+  watching: string;
   /** Applications that are not known to run agents, not read yet. */
   others: string[];
   supported: boolean;

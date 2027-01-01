@@ -185,3 +185,11 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 118. **Sans réglage lisible, tout est vérifié.** Tout refuser aurait bloqué chaque projet du compte pour un réglage perdu. Tout laisser passer aurait été une porte.
 119. **Deux crochets sur une même action comptent pour un.** Le crochet du compte s'ajoute à celui du projet. Le premier utilisait l'accord de la personne, et le second refusait. L'un des deux ne peut pas s'effacer : rien ne prouve que l'autre tourne vraiment.
 120. **Le dossier qui contient les projets n'en est pas un.** Il ne leur prête ni ses règles ni son historique.
+
+## Ce que contiennent les applications (1er janvier)
+
+121. **Chaque application est relue quand elle change, sans que personne le demande.** Un module caché arrive avec une mise à jour. Personne ne pense à lancer l'analyse ce jour-là.
+122. **Une mise à jour ordinaire ne dit rien.** De nouvelles adresses et de nouvelles bibliothèques sont dans presque toutes. Une alerte à chaque fois ne serait plus lue.
+123. **Un nom dans un fichier n'est pas un envoi.** Le texte dit « nommé », jamais « contacté ». Si l'application le contacte ensuite, l'incident fermé est signalé à nouveau.
+124. **Seuls certains noms sont demandés au DNS.** Les demander tous dirait au serveur DNS quelles applications sont installées, et la plupart sont des liens à lire.
+125. **Une nouvelle recherche de Hawkeye n'accuse pas l'application.** Chaque rapport garde la liste de ce qui a été cherché.

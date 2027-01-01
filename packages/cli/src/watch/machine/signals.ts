@@ -49,6 +49,7 @@ export const RULES: Record<string, string> = {
   program: 'A program with several signs of malicious software',
   'agent-launch': 'An agent was started in an unusual way',
   'hidden-tracker': 'An application hides who receives its data',
+  'app-update': 'An update of an application added something hidden or personal',
   'tracker-data': 'An application sent something personal to a tracker',
 };
 

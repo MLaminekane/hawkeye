@@ -32,6 +32,7 @@ export const SOURCE_NAMES: Record<string, string> = {
   logins: 'Logins from outside',
   web: 'Visitors of your website',
   apps: 'What applications contact',
+  code: 'What applications contain',
 };
 
 type Contact = AppTraffic['trackers'][number];

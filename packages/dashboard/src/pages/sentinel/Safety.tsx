@@ -393,7 +393,7 @@ const NOT_SEEN: [string, string][] = [
   ],
   [
     'What an application sends',
-    'Only addresses still in a cache are read, for applications built with web technology. A company can also pass your data on from its own servers.',
+    'Only addresses still in a cache are read, for applications built with web technology. A company can also pass your data on from its own servers. A server can turn on hidden code without any update.',
   ],
   ['Files that do not run', 'A bad file that nobody opened yet is not looked for.'],
 ];

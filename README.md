@@ -190,7 +190,7 @@ hawkeye inventory                # new ports, startup files, global packages, MC
 hawkeye inspect-app /Applications/Some.app --save   # macOS: what it contains, what an update adds
 ```
 
-`inspect-app` reads files and never runs the application. It says that a part is unreadable, not what that part does.
+`inspect-app` reads files and never runs the application. It says that a part is unreadable, not what that part does. On macOS the monitor does it by itself for each installed application, again after each update, and looks for known trackers behind other names: see [docs/MACHINE.md](docs/MACHINE.md).
 
 ## What it blocks, and what it only detects
 

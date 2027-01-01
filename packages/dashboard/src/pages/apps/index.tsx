@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, type AppSummary } from '../../api';
+import { api, type AppsData, type AppSummary, type WatchedApp } from '../../api';
 import {
   Button,
   ConfirmButton,
@@ -15,7 +15,17 @@ import {
 } from '../../components/ui';
 import { count, moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
-import { appName, appState, changeLevel, signatureLine, size, type App } from './words';
+import { PURPOSE } from '../sentinel/words';
+import {
+  appName,
+  appState,
+  changeLevel,
+  companies,
+  notable,
+  signatureLine,
+  size,
+  type App,
+} from './words';
 
 export function AppsPage() {
   const { data, error, reload } = useLoad(api.apps, '', false);
@@ -42,6 +52,7 @@ export function AppsPage() {
           <Another paths={data.others} onDone={reload} />
         )}
       </Panel>
+      {data?.supported && <Watched data={data} />}
       <p className="max-w-3xl text-xs leading-5 text-hawk-text2">
         Read from the files, without starting anything. A host in the list is written in the
         application: it does not prove that it is called. What a server changes from a distance is
@@ -49,6 +60,89 @@ export function AppsPage() {
         yet.
       </p>
     </>
+  );
+}
+
+/** What the monitor read by itself, the applications with something to say first. */
+export function Watched({ data: { watched, watching } }: { data: AppsData }) {
+  const [all, setAll] = useState(false);
+  const { told, quiet } = notable(watched);
+  return (
+    <Panel title="Read again at each update">
+      {told.length === 0 && (
+        <Empty title={watched.length > 0 ? 'Nothing to point out' : 'Not read yet'}>
+          {watched.length > 0
+            ? 'No known company named in the files, and no update that added something hidden.'
+            : 'The monitor has to run: Settings, Tools and monitor.'}
+        </Empty>
+      )}
+      <ul>
+        {(all ? [...told, ...quiet] : told).map((app) => (
+          <WatchedRow key={app.path} app={app} />
+        ))}
+      </ul>
+      <div className="row flex flex-wrap items-center gap-3 px-5 py-3">
+        {quiet.length > 0 && (
+          <Button onClick={() => setAll(!all)} aria-expanded={all}>
+            {all ? 'Show less' : `Show ${count(quiet.length, 'other application')}`}
+          </Button>
+        )}
+        <p className="min-w-0 flex-1 basis-60 text-xs leading-5 text-hawk-text2">{watching}</p>
+      </div>
+    </Panel>
+  );
+}
+
+function WatchedRow({ app }: { app: WatchedApp }) {
+  const { named, update, problem, unanswered } = app;
+  return (
+    <li aria-label={`Files of ${app.app}`} className="row space-y-2 px-5 py-3 text-sm">
+      <p className="flex flex-wrap items-center gap-2">
+        <strong className="font-medium text-hawk-text">{app.app}</strong>
+        {update && <Tag tone="warn">Update to look at</Tag>}
+        {named.some((n) => n.target) && <Tag tone="warn">Hidden name</Tag>}
+        {problem && <Tag tone="neutral">Not read</Tag>}
+        <span className="text-hawk-text2">
+          {app.version ? `Version ${app.version}, read ${moment(app.read)}` : moment(app.read)}
+        </span>
+      </p>
+      {problem && <p className="break-words text-hawk-text2">{problem}</p>}
+      {update && (
+        <div className="text-hawk-text">
+          <p>
+            Added between {update.from} and {update.to}, {moment(update.at)}:
+          </p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {update.added.map((text) => (
+              <li key={text} className="break-words">
+                {text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {named.length > 0 && (
+        <ul className="space-y-1">
+          {companies(named).map(([first, ...others]) => (
+            <li key={`${first!.company} ${first!.purpose}`}>
+              <span className="text-hawk-text">
+                {first!.company} <span className="text-hawk-text2">{PURPOSE[first!.purpose]}</span>
+              </span>
+              <span className="block break-all font-mono text-xs text-hawk-text2">
+                {[first!, ...others]
+                  .map((n) => (n.target ? `${n.host} → ${n.target}` : n.host))
+                  .join(', ')}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {unanswered > 0 && (
+        <p className="text-hawk-text2">
+          {count(unanswered, 'name')} got no answer: one of them could hide a company.
+        </p>
+      )}
+    </li>
   );
 }
 

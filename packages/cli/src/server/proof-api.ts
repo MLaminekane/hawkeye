@@ -1,21 +1,15 @@
 /** Journal, reports, applications, state of the machine: what a person checks after the facts. */
 
-import { execFile } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { getDefaultConfig } from '../config.js';
 import { sendAlert } from '../alerts.js';
 import { chosenModel, DISCLAIMER, inWords, readCase } from '../commands/explain.js';
 import { around, periodReport, select, signedJournal } from '../commands/journal.js';
-import {
-  CLI_ENTRY,
-  loadGuardConfig,
-  loadMachineConfig,
-  version,
-  type AlertTarget,
-} from '../guard.js';
+import { loadGuardConfig, loadMachineConfig, version, type AlertTarget } from '../guard.js';
 import { monitorAlive } from '../monitor.js';
+import { runSelf } from '../run-self.js';
 import { teamServer, teamState } from '../team/member.js';
 import { machines, serves } from '../team/server.js';
 import {
@@ -35,6 +29,7 @@ import {
 } from '../watch/inventory.js';
 import { accept, close, forget, known, pause } from '../watch/machine/incidents.js';
 import { machineReport } from '../watch/machine/index.js';
+import { appCodes, codeSource, installed } from '../watch/machine/updates.js';
 import type { GuardStore } from '@mklamine/hawkeye-core/protection';
 import { listAccess, type Identity } from './access.js';
 import { readEvidence } from './evidence.js';
@@ -74,22 +69,9 @@ export const knownApps = (folders = ['/Applications', join(homedir(), 'Applicati
     .filter((path) => existsSync(path));
 
 /** Every other application, by the name of its folder. Reading one starts nothing. */
-export const otherApps = (
-  folders = ['/Applications', join(homedir(), 'Applications')],
-): string[] => {
-  const known = knownApps(folders);
-  return folders
-    .flatMap((folder) => {
-      try {
-        return readdirSync(folder)
-          .filter((name) => name.endsWith('.app'))
-          .map((name) => join(folder, name));
-      } catch {
-        return [];
-      }
-    })
-    .filter((path) => !known.includes(path))
-    .sort();
+const otherApps = (): string[] => {
+  const known = knownApps();
+  return installed().filter((path) => !known.includes(path));
 };
 
 /** What the page shows of a report: the whole list of files can be several megabytes. */
@@ -110,30 +92,6 @@ export function summary(report: AppReport) {
     wasm: list('wasm'),
     opaque: list('opaque'),
   };
-}
-
-/** Runs one of our own commands in another process: reading an application takes seconds. */
-function ask<T>(args: string[], cwd: string, home: string): Promise<T> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      process.execPath,
-      [CLI_ENTRY, ...args],
-      {
-        cwd,
-        env: { ...process.env, HAWKEYE_HOME: home, NO_COLOR: '1' },
-        maxBuffer: 256 * 1024 * 1024,
-        timeout: 5 * 60_000,
-      },
-      (error, stdout, stderr) => {
-        // Exit code 1 also means "something changed": only the text tells them apart.
-        try {
-          resolve(JSON.parse(stdout) as T);
-        } catch {
-          reject(new Error(stderr.trim() || error?.message || 'No answer'));
-        }
-      },
-    );
-  });
 }
 
 interface Scan {
@@ -196,6 +154,9 @@ export class ProofApi {
   private apps(): Reply {
     return ok({
       supported: process.platform === 'darwin',
+      /** Read by the monitor, again after each update. */
+      watched: appCodes(this.store),
+      watching: codeSource(this.store).detail,
       others: otherApps().filter((path) => !this.reports.has(path)),
       apps: [...new Set([...knownApps(), ...this.reports.keys()])].map((path) => {
         const read = this.reports.get(path);
@@ -216,7 +177,7 @@ export class ProofApi {
   private async inspect(path: unknown): Promise<Reply> {
     if (typeof path !== 'string' || ![...knownApps(), ...otherApps()].includes(path))
       return bad('This application is not in the list');
-    const { report, changes } = await ask<{ report: AppReport; changes: AppChange[] }>(
+    const { report, changes } = await runSelf<{ report: AppReport; changes: AppChange[] }>(
       ['inspect-app', path, '--json'],
       this.project,
       this.store.home,
@@ -276,9 +237,9 @@ export class ProofApi {
     this.busy = true;
     try {
       const [found] = await Promise.all([
-        ask<Omit<Scan, 'time'>>(['inventory', '--json'], this.project, this.store.home),
+        runSelf<Omit<Scan, 'time'>>(['inventory', '--json'], this.project, this.store.home),
         // Its answer is in the store, where the watch writes too.
-        ask(['machine', '--json'], this.project, this.store.home),
+        runSelf(['machine', '--json'], this.project, this.store.home),
       ]);
       this.scan = { time: new Date().toISOString(), ...found };
       return ok({ ok: true });

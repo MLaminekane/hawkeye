@@ -15,7 +15,7 @@ import { digest, folder, SHELL_FILES, startupFolders } from '../inventory.js';
 
 const execute = promisify(execFile);
 
-export type SourceId = 'processes' | 'connections' | 'startup' | 'logins' | 'web' | 'apps';
+export type SourceId = 'processes' | 'connections' | 'startup' | 'logins' | 'web' | 'apps' | 'code';
 /** `limited`: it answers, and a part stays out of sight. `off`: nothing to read here. */
 export type SourceState = 'ok' | 'limited' | 'off' | 'failed';
 

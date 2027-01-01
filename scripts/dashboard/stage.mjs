@@ -163,6 +163,35 @@ export async function createStage({ approver = true } = {}) {
       const store = new GuardStore(lab.env.HAWKEYE_HOME);
       const time = new Date().toISOString();
       const write = (key, value) => store.set(`machine:${key}`, JSON.stringify(value));
+      const application = (app, version, more = {}) =>
+        write(`code:/Applications/${app}.app`, {
+          ...{ path: `/Applications/${app}.app`, app, version, stamp: '', read: time },
+          ...{ named: [], unanswered: 0, update: null, problem: null, ...more },
+        });
+      const sift = { company: 'Sift', purpose: 'fraud', target: 'b-0.hexagon-cdn.com' };
+      application('Calm Notes', '3.2.0');
+      application('Paint Box', '1.4.1');
+      application('Example Chat', '2.1.0', {
+        named: [
+          { host: 's-cdn.chat.example', ...sift },
+          { host: 'o1.ingest.sentry.io', company: 'Sentry', purpose: 'errors', target: null },
+          { host: 'o2.ingest.sentry.io', company: 'Sentry', purpose: 'errors', target: null },
+        ],
+        update: {
+          ...{ from: '2.0.4', to: '2.1.0', at: time },
+          added: [
+            'new file that cannot be read, encrypted or unusual: Contents/Resources/module.bin (98 KB)',
+            'new code that can read: serial number or identifier of the machine',
+            'names Sift (fraud detection, which recognises a device), hidden behind s-cdn.chat.example',
+          ],
+        },
+      });
+      application('Big Studio', null, { problem: 'Reading it took more than five minutes' });
+      write('code-source', {
+        ...{ id: 'code', state: 'limited' },
+        detail:
+          '4 of 4 applications read from their files. Each one is read again when it is updated.',
+      });
       raise(store, [
         {
           rule: 'program',

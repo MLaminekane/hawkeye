@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import type {
+  AppsData,
   AuditEntry,
   GlobalStatsData,
   GovernorData,
@@ -27,7 +28,7 @@ import { Request } from '../components/Request';
 import { ProtectionContext, type Protection } from '../state';
 import type { AllowedData, CommandPlace, ProjectsData, SentLine, ToolsData } from '../manage';
 import { PassportCard } from './agents';
-import { AppCard } from './apps';
+import { AppCard, Watched } from './apps';
 import { Covered, Proofs, State } from './home';
 import { Missed, Numbers } from './intrusion';
 import { Verdict } from './journal';
@@ -487,6 +488,49 @@ describe('checks', () => {
     );
     expect(text).toContain('Reads IOPlatformUUID');
     expect(text).toContain('x.bin, 2 KB');
+  });
+
+  it('shows first what an update added, and never says that a named company was contacted', () => {
+    const app = {
+      path: '/Applications/Calm.app',
+      app: 'Calm',
+      version: '2.0',
+      read: at(0),
+      named: [],
+      unanswered: 0,
+      update: null,
+      problem: null,
+    };
+    const data = { watched: [], watching: 'Read by the monitor.' } as unknown as AppsData;
+    expect(draw(<Watched data={data} />)).toMatch(/Not read yet .*Read by the monitor/);
+    expect(draw(<Watched data={{ ...data, watched: [app] }} />)).toMatch(
+      /Nothing to point out .*Show 1 other application/,
+    );
+    const sift = {
+      host: 's-cdn.maker.example',
+      company: 'Sift',
+      purpose: 'fraud' as const,
+      target: 'b-0.hexagon-cdn.com',
+    };
+    const update = { from: '1.0', to: '2.0', at: at(0), added: ['new file that cannot be read'] };
+    const text = draw(
+      <Watched
+        data={{
+          ...data,
+          watched: [
+            app,
+            { ...app, path: '/b', app: 'Named', named: [sift], unanswered: 2 },
+            { ...app, path: '/c', app: 'Updated', update },
+            { ...app, path: '/d', app: 'Locked', problem: 'Too slow' },
+          ],
+        }}
+      />,
+    );
+    expect(text).toMatch(/Updated .*Added between 1\.0 and 2\.0.*cannot be read.*Named .*Sift/);
+    expect(text).toContain('s-cdn.maker.example → b-0.hexagon-cdn.com');
+    expect(text).toMatch(/2 names got no answer/);
+    expect(text).toMatch(/Locked .*Not read .*Too slow/);
+    expect(text).not.toMatch(/contact|Calm/);
   });
 
   it('does not call a machine normal before a person looked', () => {

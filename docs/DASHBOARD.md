@@ -52,7 +52,7 @@ On a phone, a bar at the bottom keeps Home, Approvals, Activity and Agents. "Mor
 | Journal           | audit log, `verify()` on demand. Its answer then shows on every page         | on demand             |
 | Settings          | `.hawkeye/config.json`. Suggested rules are offered, never shown as in force | on opening            |
 | Intrusion         | `packages/cli/evidence.json`, written by `scripts/evidence.mjs`              | date and commit shown |
-| Apps              | reports kept in `~/.hawkeye/apps`                                            | date of each report   |
+| Apps              | `~/.hawkeye/apps`, and the monitor                                           | date of each report   |
 | Machine, safety   | the monitor every ten seconds, or `hawkeye machine` on demand                | time of the last look |
 | Machine, changes  | `hawkeye inventory`, on demand                                               | time of the scan      |
 | Sessions, Compare | `.hawkeye/traces.db`                                                         | live                  |

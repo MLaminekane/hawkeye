@@ -93,6 +93,8 @@ export function raise(
         open.instances = [...open.instances, found.instance].slice(-20);
         open.times++;
         open.process = found.process;
+        open.title = found.title;
+        open.why = found.why;
         open.facts = found.facts;
         open.paused = null;
       }

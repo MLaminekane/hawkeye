@@ -32,6 +32,7 @@ import {
   type Process,
   type Source,
 } from './sources.js';
+import { codeSource, Updates } from './updates.js';
 import { WebLogs } from './web.js';
 
 const MINUTE = 60_000;
@@ -170,6 +171,7 @@ export interface WatcherOptions {
   /** Only a test changes it, to use this machine as if it were another one. */
   isLocal?: (host: string) => boolean;
   apps?: Apps;
+  updates?: Updates;
 }
 
 /** One reading after the other, with what must be remembered between two of them. */
@@ -180,9 +182,11 @@ export class Watcher {
   private recent: Login[] = [];
   private readonly met = new Set<string>();
   private readonly apps: Apps;
+  private readonly updates: Updates;
 
   constructor(private readonly options: WatcherOptions = {}) {
     this.apps = options.apps ?? new Apps();
+    this.updates = options.updates ?? new Updates();
   }
 
   async look(
@@ -266,18 +270,24 @@ export class Watcher {
     if (watching) store.set('machine:seen', JSON.stringify(result.seen));
   }
 
+  stop(): void {
+    this.updates.stop();
+  }
+
   /** One reading of a watch that goes on. */
   async round(store: GuardStore, alert: (payload: Record<string, unknown>) => void): Promise<void> {
     await this.check(store, alert, true);
+    raise(store, this.updates.step(store), alert);
     beat(store);
   }
 }
 
 /** What the page and the command show. */
 export function machineReport(store: GuardStore) {
+  const sources = read<Source[]>(store, 'machine:sources');
   return {
     watch: watchState(store),
-    sources: read<Source[]>(store, 'machine:sources'),
+    sources: sources && [...sources, codeSource(store)],
     callers: read<Caller[]>(store, 'machine:callers'),
     findings: read<Findings>(store, 'machine:findings'),
     apps: read<AppTraffic[]>(store, 'machine:apps'),
@@ -322,4 +332,5 @@ export async function watchMachine({
     }
     await sleep(every, undefined, { signal }).catch(() => {});
   }
+  watcher.stop();
 }

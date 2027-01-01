@@ -59,6 +59,8 @@ export interface AppReport {
   hosts: string[];
   /** Words in the code that point to a way of identifying a machine or its user. */
   identifiers: string[];
+  /** All the words that were looked for. A later version of Hawkeye looks for more of them. */
+  looked?: string[];
   files: AppFile[];
 }
 
@@ -116,12 +118,22 @@ const MAGIC: [bytes: string, kind: FileKind][] = [
   ['494433', 'media'],
   ['62706c69', 'data'],
   ['53514c69', 'data'],
+  // Compressed inside, and any reader opens them: they are not hidden code.
+  ['25504446', 'data'],
+  ['49492a00', 'image'],
+  ['4d4d002a', 'image'],
+  ['63616666', 'media'],
+  ['43723234', 'archive'],
+  ['dadafeca', 'archive'],
+  // The ticket that Apple gives to a checked application.
+  ['73386368', 'data'],
 ];
 
 export function kindOf(path: string, head: Buffer, sample: Buffer): FileKind {
   const hex = head.subarray(0, 8).toString('hex');
   const known = MAGIC.find(([bytes]) => hex.startsWith(bytes));
   if (known) return known[1];
+  if (hex.slice(8) === '66747970') return 'media';
   if (/\.(mp4|m4a|mov|heic|webm|aac)$/i.test(path)) return 'media';
   // Compressed on purpose, and readable by anybody.
   if (/\.(br|car|pak|asar|zst|lproj|nib)$/i.test(path)) return 'archive';
@@ -146,7 +158,11 @@ const IDENTIFIERS: [RegExp, string][] = [
   [/CGWindowListCopyWindowInfo|kCGWindowOwnerName/, 'windows of the other applications'],
   [/NSPasteboard|electron\.clipboard/, 'clipboard'],
   [/CGEventTapCreate|NSEventMaskKeyDown/, 'keyboard, in every application'],
+  [/CGEventSourceCounterForEventType/, 'number of keys and clicks, in every application'],
+  [/system_profiler|\bioreg\b/, 'description of the hardware'],
 ];
+/** What the first versions looked for. Their reports do not say it. */
+const FIRST_LOOKED = IDENTIFIERS.slice(0, 7).map(([, label]) => label);
 
 function scanText(bytes: Buffer, hosts: Set<string>, identifiers: Set<string>): void {
   const text = bytes.toString('latin1');
@@ -290,6 +306,7 @@ export function inspectApp(app: string): AppReport {
       .sort(),
     hosts: [...scan.hosts].sort(),
     identifiers: [...scan.identifiers].sort(),
+    looked: IDENTIFIERS.map(([, label]) => label),
     files: scan.files.sort((a, b) => (a.path < b.path ? -1 : 1)),
   };
 }
@@ -305,29 +322,48 @@ export function keepReport(home: string, report: AppReport): void {
 }
 
 export interface AppChange {
+  kind:
+    | 'signature'
+    | 'right'
+    | 'usage'
+    | 'identifier'
+    /** New, and cannot be read. */
+    | 'opaque'
+    | 'opaque-changed'
+    | 'code'
+    | 'hosts';
   level: 'high' | 'medium' | 'low';
   text: string;
 }
 
+/** The same file in the next version, when its name holds a version or the hash of a build. */
+const shape = (path: string): string =>
+  path
+    .replace(/\d+(\.\d+)+/g, '#')
+    .replace(/(?<![a-z0-9])(?=[a-z]*\d)[a-z0-9]{8,}(?![a-z0-9])/gi, '#');
+
 /** What a new version adds that a person should know about. */
 export function compareApps(before: AppReport, after: AppReport): AppChange[] {
   const out: AppChange[] = [];
-  const add = (level: AppChange['level'], text: string): void => {
-    out.push({ level, text });
+  const add = (kind: AppChange['kind'], level: AppChange['level'], text: string): void => {
+    out.push({ kind, level, text });
   };
   const fresh = (a: string[], b: string[]): string[] => b.filter((x) => !a.includes(x));
-  if (before.id !== after.id) add('high', `identifier ${before.id} became ${after.id}`);
+  if (before.id !== after.id)
+    add('signature', 'high', `identifier ${before.id} became ${after.id}`);
   if (before.signature.team !== after.signature.team)
     add(
+      'signature',
       'high',
       `signed by another team: ${before.signature.team ?? 'nobody'}, then ${after.signature.team ?? 'nobody'}`,
     );
   if (before.signature.valid && !after.signature.valid)
-    add('high', 'the signature is no longer valid');
+    add('signature', 'high', 'the signature is no longer valid');
   if (before.signature.hardened && !after.signature.hardened)
-    add('medium', 'the hardened runtime is off');
+    add('signature', 'medium', 'the hardened runtime is off');
   for (const right of fresh(before.entitlements, after.entitlements))
     add(
+      'right',
       /disable|allow-unsigned|allow-jit|get-task|camera|microphone|automation|accessibility|full-disk|private/.test(
         right,
       )
@@ -336,31 +372,42 @@ export function compareApps(before: AppReport, after: AppReport): AppChange[] {
       `new right: ${right}`,
     );
   for (const usage of fresh(before.usages, after.usages))
-    add('high', `asks for something new: ${usage}`);
-  for (const label of fresh(before.identifiers, after.identifiers))
-    add('high', `new code that can read: ${label}`);
+    add('usage', 'high', `asks for something new: ${usage}`);
+  const looked = before.looked ?? FIRST_LOOKED;
+  for (const label of fresh(before.identifiers, after.identifiers).filter((l) =>
+    looked.includes(l),
+  ))
+    add('identifier', 'high', `new code that can read: ${label}`);
 
   // Files are often renamed with a hash at each build: the same content under a new name is not new.
   const known = new Set(before.files.map((f) => f.hash));
   const names = new Map(before.files.map((f) => [f.path, f]));
+  const shapes = new Map(before.files.map((f) => [`${f.kind} ${shape(f.path)}`, f]));
   for (const file of after.files) {
     if (known.has(file.hash)) continue;
-    const old = names.get(file.path);
+    const old = names.get(file.path) ?? shapes.get(`${file.kind} ${shape(file.path)}`);
     const size = `${Math.ceil(file.size / 1024)} KB`;
     if (file.kind === 'opaque')
       add(
+        old?.kind === 'opaque' ? 'opaque-changed' : 'opaque',
         'high',
         old?.kind === 'opaque'
           ? `unreadable file changed: ${file.path} (${size})`
           : `new file that cannot be read, encrypted or unusual: ${file.path} (${size})`,
       );
     else if (file.kind === 'wasm')
-      add('medium', `${old ? 'changed' : 'new'} WebAssembly module: ${file.path} (${size})`);
-    else if (file.kind === 'program' && !old) add('medium', `new program: ${file.path} (${size})`);
+      add(
+        'code',
+        'medium',
+        `${old ? 'changed' : 'new'} WebAssembly module: ${file.path} (${size})`,
+      );
+    else if (file.kind === 'program' && !old)
+      add('code', 'medium', `new program: ${file.path} (${size})`);
   }
   const hosts = fresh(before.hosts, after.hosts);
   if (hosts.length > 0)
     add(
+      'hosts',
       'medium',
       `${hosts.length} new addresses in the code: ${hosts.slice(0, 15).join(', ')}${hosts.length > 15 ? ', …' : ''}`,
     );
