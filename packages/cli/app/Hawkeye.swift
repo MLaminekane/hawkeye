@@ -12,6 +12,15 @@ func setting(_ name: String) -> String? {
   Bundle.main.object(forInfoDictionaryKey: name) as? String
 }
 
+/// What the last window left. A test gives its own on the command line, and never reads those of the person.
+func remembered(_ key: String) -> String? {
+  #if SELFTEST
+    return UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[key] as? String
+  #else
+    return UserDefaults.standard.string(forKey: key)
+  #endif
+}
+
 enum Answer {
   case page(URL)
   case failed(String)
@@ -180,7 +189,7 @@ final class App: NSObject, NSApplicationDelegate {
       window.makeKeyAndOrderFront(nil)
       NSApp.activate(ignoringOtherApps: true)
     #endif
-    let saved = UserDefaults.standard.string(forKey: "hawkeye-project").map {
+    let saved = remembered("hawkeye-project").map {
       URL(fileURLWithPath: $0)
     }
     if let saved, saved != home, saved.path != "/",
@@ -218,7 +227,7 @@ final class App: NSObject, NSApplicationDelegate {
   private func show(_ link: URL) {
     origin = link
     let values = kept.reduce(into: [String: String]()) { all, key in
-      all[key] = UserDefaults.standard.string(forKey: key)
+      all[key] = remembered(key)
     }
     let scripts = web.configuration.userContentController
     scripts.removeAllUserScripts()

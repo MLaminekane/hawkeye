@@ -7,7 +7,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { Storage } from '@mklamine/hawkeye-core';
 import { publicKeyText, verifyJournal } from '@mklamine/hawkeye-core/governor';
 import { GuardStore } from '@mklamine/hawkeye-core/protection';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addApprover } from '../../governor/approvers.js';
 import { holderOf } from '../../governor/passports.js';
 import { activePolicy } from '../../governor/policy-store.js';
@@ -28,6 +28,8 @@ beforeEach(async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'hawkeye-control-')));
   project = join(root, 'project');
   mkdirSync(join(project, '.hawkeye'), { recursive: true });
+  // The hooks of the account are in the home folder: never those of the person who runs the tests.
+  vi.stubEnv('HOME', join(root, 'home'));
   store = new GuardStore(join(root, 'home'));
   storage = new Storage(join(project, '.hawkeye', 'traces.db'));
   dashboard = createDashboard({ project, storage, store, files: root });
@@ -37,6 +39,7 @@ afterEach(() => {
   dashboard.close();
   storage.close();
   store.close();
+  vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true });
 });
 

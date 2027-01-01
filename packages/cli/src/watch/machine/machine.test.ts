@@ -1,12 +1,21 @@
 import { spawn } from 'node:child_process';
-import { appendFileSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GuardStore } from '@mklamine/hawkeye-core/protection';
+import { CLI_ENTRY } from '../../guard.js';
 import { accept, close, forget, incidents, known, MOST_OPEN, pause, raise } from './incidents.js';
 import { beat, watchState } from './index.js';
-import { judge, judgeAgent, placeOf, startedBy, type Ancestor, type Program } from './programs.js';
+import {
+  identify,
+  judge,
+  judgeAgent,
+  placeOf,
+  startedBy,
+  type Ancestor,
+  type Program,
+} from './programs.js';
 import { callers, detect, type Seen, type Signal, type Snapshot } from './signals.js';
 import {
   processes,
@@ -367,6 +376,32 @@ describe('programs', () => {
     const place = `${HOME}/Library/Application Support/App/run`;
     expect(verdict(place, { maker: 'identified', outside: true, startsAlone: true })).toBe('fine');
   });
+
+  it('says that it could not look, without trusting a program for it', () => {
+    const at = '/Library/PrivilegedHelperTools/com.maker.socket';
+    const helper = judge(program(at, { maker: 'unread', startsAlone: true }));
+    expect(helper.verdict).toBe('look');
+    expect(helper.reasons.join(' ')).toMatch(/could not be checked/);
+    expect(helper.reasons.join(' ')).not.toMatch(/nobody signed/);
+    // Refusing to be read must not make a program look better.
+    expect(verdict(`${HOME}/.sysupd/helper`, { maker: 'unread', outside: true })).toBe(
+      'suspicious',
+    );
+  });
+
+  it.skipIf(process.platform !== 'darwin' || process.getuid?.() === 0)(
+    'tells apart a file nobody signed, one it may not read, and itself',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'hawkeye-maker-'));
+      const file = join(root, 'tool');
+      writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
+      expect(await identify(file)).toEqual({ maker: 'none', by: null });
+      chmodSync(file, 0o111);
+      expect(await identify(file)).toEqual({ maker: 'unread', by: null });
+      expect(await identify(CLI_ENTRY)).toEqual({ maker: 'identified', by: 'Hawkeye' });
+      rmSync(root, { recursive: true });
+    },
+  );
 
   it('finds the script behind a shell in a startup item', () => {
     expect(startedBy({ ProgramArguments: ['/bin/sh', '/etc/hosts'] })).toBe('/etc/hosts');

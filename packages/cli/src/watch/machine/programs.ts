@@ -6,16 +6,20 @@
  * in an ordinary place, does it start by itself, does it talk outside, does it lie about its name.
  */
 
-import { existsSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { homedir, platform, userInfo } from 'node:os';
 import { join } from 'node:path';
 import type { Process } from './sources.js';
 import { run } from './sources.js';
 import { isTemporary, SHELLS, type Signal, type Step } from './signals.js';
 import { folder, startupFolders } from '../inventory.js';
+import { CLI_ENTRY } from '../../guard.js';
 
-/** `none`: no identified maker. `unknown`: this system does not say. */
-export type Maker = 'system' | 'apple' | 'identified' | 'none' | 'unknown';
+/**
+ * `none`: no identified maker. `unread`: nobody could look, which proves nothing and weighs as much,
+ * or a program would only have to refuse to be read. `unknown`: this system does not say.
+ */
+export type Maker = 'system' | 'apple' | 'identified' | 'none' | 'unread' | 'unknown';
 export type Place =
   | 'system'
   | 'applications'
@@ -93,13 +97,20 @@ export function judge(program: Program): Judged {
     (APPLE_NAMES.test(name) && maker !== 'system' && maker !== 'apple' && maker !== 'unknown') ||
     false;
   if (claims)
-    reasons.push(`It is called ${name}, like a part of macOS, and Apple did not make it.`);
+    reasons.push(
+      `It is called ${name}, like a part of macOS, and ${maker === 'unread' ? 'nothing shows that Apple made it' : 'Apple did not make it'}.`,
+    );
   // An application of an identified maker can rename its helpers.
   const lies =
     shown !== null && SYSTEM.test(shown) && program.place !== 'system' && maker !== 'apple';
   if (lies) reasons.push(`It shows itself as ${shown}, which is not its real place.`);
-  const nobody = maker === 'none';
-  if (nobody) reasons.push('Its maker is not identified: nobody signed it with a verified name.');
+  const nobody = maker === 'none' || maker === 'unread';
+  if (maker === 'none')
+    reasons.push('Its maker is not identified: nobody signed it with a verified name.');
+  if (maker === 'unread')
+    reasons.push(
+      'Its maker could not be checked: this account may not read the file, or macOS did not answer.',
+    );
   if (place && (nobody || maker === 'unknown')) reasons.push(place);
   if (startsAlone && nobody) reasons.push('It starts by itself.');
   if (outside && nobody) reasons.push('It is connected to other machines now.');
@@ -128,7 +139,7 @@ export const programSignal = (program: Judged): Signal => ({
     'A tool that you or a colleague built is not signed either. Do you know this name and this place?',
   facts: {
     program: program.path,
-    maker: program.by ?? 'not identified',
+    maker: program.by ?? (program.maker === 'unread' ? 'could not be checked' : 'not identified'),
     ...(program.shown ? { 'shows itself as': program.shown } : {}),
   },
   steps: programSteps(program),
@@ -157,15 +168,22 @@ interface Identity {
 }
 const identities = new Map<string, Identity>();
 
-const works = (file: string, args: string[]): Promise<boolean> =>
-  run(file, args, 20_000).then(
+/** Whether the signature meets the requirement. `null`: `codesign` gave no answer. */
+const signedBy = (requirement: string, path: string): Promise<boolean | null> =>
+  run(
+    '/usr/bin/codesign',
+    ['--verify', '--ignore-resources', `-R=${requirement}`, path],
+    20_000,
+  ).then(
     () => true,
-    () => false,
+    (error: { code?: unknown }) => (typeof error.code === 'number' ? false : null),
   );
 
 /** The certificate chain is verified: a certificate that only calls itself Apple does not pass. */
 export async function identify(path: string): Promise<Identity> {
   if (SYSTEM.test(path)) return { maker: 'system', by: null };
+  // The file that is asking the question right now.
+  if (path === CLI_ENTRY) return { maker: 'identified', by: 'Hawkeye' };
   if (platform() !== 'darwin') return { maker: 'unknown', by: null };
   let key: string;
   try {
@@ -174,13 +192,21 @@ export async function identify(path: string): Promise<Identity> {
   } catch {
     return { maker: 'unknown', by: null };
   }
-  const known = identities.get(key);
-  if (known) return known;
-  const verify = (requirement: string): Promise<boolean> =>
-    works('/usr/bin/codesign', ['--verify', '--ignore-resources', `-R=${requirement}`, path]);
+  const before = identities.get(key);
+  if (before) return before;
+  // `codesign` gives the same error for a file it may not read and for one that nobody signed.
+  const unread: Identity = { maker: 'unread', by: null };
+  try {
+    accessSync(path, constants.R_OK);
+  } catch {
+    return unread;
+  }
   let found: Identity = { maker: 'none', by: null };
-  if (await verify('anchor apple')) found = { maker: 'apple', by: 'Apple' };
-  else if (await verify('anchor apple generic')) {
+  const apple = await signedBy('anchor apple', path);
+  const known = apple === false ? await signedBy('anchor apple generic', path) : apple;
+  if (known === null) return unread;
+  if (apple) found = { maker: 'apple', by: 'Apple' };
+  else if (known) {
     const { execFile } = await import('node:child_process');
     // `codesign -d` writes on the error output even when it works.
     const text = await new Promise<string>((done) =>
@@ -373,7 +399,10 @@ export function judgeAgent(
   const installer = ancestors.find((a) => a.installs);
   const strange = ancestors.find((a) => {
     const place = placeOf(a.path);
-    return a.maker === 'none' && ['temporary', 'downloads', 'shared', 'hidden'].includes(place);
+    return (
+      (a.maker === 'none' || a.maker === 'unread') &&
+      ['temporary', 'downloads', 'shared', 'hidden'].includes(place)
+    );
   });
   if (installer)
     reasons.push(
