@@ -155,6 +155,8 @@ final class App: NSObject, NSApplicationDelegate {
   private var origin: URL?
   private var title: NSKeyValueObservation?
   private var waiting = 0
+  /// Page of a notification that was clicked before the server answered.
+  private var wanted: URL?
 
   /// WebKit storage is ephemeral. Keep only the selected project and theme.
   private let kept = ["hawkeye-theme", "hawkeye-project"]
@@ -188,6 +190,7 @@ final class App: NSObject, NSApplicationDelegate {
       window.setFrameAutosaveName("main")
       window.makeKeyAndOrderFront(nil)
       NSApp.activate(ignoringOtherApps: true)
+      allowNotices()
     #endif
     let saved = remembered("hawkeye-project").map {
       URL(fileURLWithPath: $0)
@@ -243,7 +246,19 @@ final class App: NSObject, NSApplicationDelegate {
             }
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
-    web.load(URLRequest(url: link))
+    web.load(URLRequest(url: wanted ?? link))
+    wanted = nil
+  }
+
+  /// Only a page of this dashboard, whatever the notification says.
+  func go(to page: String) {
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    guard page.hasPrefix("/"), !page.hasPrefix("/api"),
+      let url = URL(string: page, relativeTo: dashboardURL)?.absoluteURL,
+      url.scheme == dashboardURL.scheme, url.host == dashboardURL.host
+    else { return }
+    if origin == nil { wanted = url } else { web.load(URLRequest(url: url)) }
   }
 
   private func failed(_ what: String, _ why: String) {
@@ -459,6 +474,7 @@ func menu() -> NSMenu {
   }
 #endif
 
+if CommandLine.arguments.dropFirst().first == "--notify" { notify() }
 let app = NSApplication.shared
 let delegate = App()
 app.delegate = delegate

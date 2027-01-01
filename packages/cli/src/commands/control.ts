@@ -23,7 +23,7 @@ import { installedShims, realBinary } from '../governor/shims.js';
 import { hookProblem } from '../hook-check.js';
 import { hookStates } from '../hook-config.js';
 import { readSessions } from '../hook/sessions.js';
-import { monitorAlive } from '../monitor.js';
+import { monitorAlive, noticeProblem } from '../monitor.js';
 import { teamState } from '../team/member.js';
 
 export const person = (): string => userInfo().username;
@@ -526,10 +526,17 @@ export async function diagnose(project: string): Promise<Check[]> {
       else add('Audit log', 'error', audit.problem!);
 
       const outbox = store.outboxSize();
-      if (outbox.failing > 0)
+      const unseen = noticeProblem(store, config.alerts);
+      if (unseen) add('Alerts', 'warning', `the Mac did not show the last one: ${unseen}`);
+      else if (outbox.failing > 0)
         add('Alerts', 'warning', `${outbox.failing} could not be sent yet, retrying`);
       else if (config.alerts.length === 0) add('Alerts', 'ok', 'none configured');
-      else add('Alerts', 'ok', `${config.alerts.length} targets`);
+      else
+        add(
+          'Alerts',
+          'ok',
+          config.alerts.map((t) => (t.type === 'mac' ? 'this Mac' : t.type)).join(', '),
+        );
       for (const target of config.alerts.filter((t) => t.type === 'siem')) {
         const problem = store.get(`siem:${target.id}:error`);
         if (problem) add('Log platform', 'error', problem);

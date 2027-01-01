@@ -31,7 +31,7 @@ import { governedRuns, simulate } from '../governor/simulate.js';
 import { POLICY_TEMPLATE } from '../governor/template.js';
 import { offerOf, openWork, type Offer } from '../grants.js';
 import { hookStates } from '../hook-config.js';
-import { monitorAlive } from '../monitor.js';
+import { monitorAlive, noticeProblem } from '../monitor.js';
 import { loadPolicy } from '../policy.js';
 import { teamServer, teamState } from '../team/member.js';
 import { machines } from '../team/server.js';
@@ -300,6 +300,7 @@ export class ControlApi {
       },
       alerts: config.alerts.length,
       outboxFailing: store.outboxSize().failing,
+      noticeProblem: noticeProblem(store, config.alerts),
       honeytokens: honeytokens(store).length,
       inventoryAccepted: acceptedInventory(store) !== null,
       wouldHold: week.wouldHold,

@@ -686,6 +686,19 @@ describe('settings', () => {
     expect(text).toMatch(/Send a test.* Never tested .*email, me@mail\.example/);
     expect(text).not.toMatch(/ready/i);
   });
+  it('says why the Mac did not show a notification', () => {
+    const tested = { time: at(0), problem: 'Refused in System Settings' };
+    const system = {
+      alerts: [{ type: 'mac', to: 'this Mac', events: ['machine'], tested }],
+      outbox: { waiting: 0, failing: 0 },
+    } as unknown as SystemData;
+    expect(draw(<AlertState system={system} onDone={nothing} />)).toMatch(
+      /Failed .*Notification on this Mac .*Refused in System Settings/,
+    );
+    expect(draw(<AlertState system={{ ...system, alerts: [] }} onDone={nothing} />)).toMatch(
+      /No alert outside of these pages .*install it in Settings/,
+    );
+  });
   it('offers to start a local model, without an alarm', () => {
     const found = { available: false, models: [], url: '' };
     expect(draw(<LocalModel provider="ollama" model="m" found={found} />)).toMatch(

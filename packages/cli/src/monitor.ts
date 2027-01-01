@@ -40,22 +40,41 @@ export async function deliver(store: GuardStore): Promise<number> {
     if (!configs.has(project)) configs.set(project, loadGuardConfig(project, store, store.home));
     return (await configs.get(project))!.alerts.find((t) => t.id === sink);
   };
+  /** A permission refused to the application shows on the page of the alerts. */
+  const tried = (id: string, problem: string | null): void =>
+    store.set(`alert-test:${id}`, JSON.stringify({ time: new Date().toISOString(), problem }));
   let sent = 0;
   const items = store.claimOutbox();
   await Promise.all(
     items.map(async (item) => {
+      let mac: string | null = null;
       try {
         const target = await find(item.sink);
+        const payload = JSON.parse(item.payload) as AlertPayload;
+        mac = target?.type === 'mac' ? target.id : null;
+        // A notification about the past only disturbs. The pages still have it.
+        const late = mac !== null && Date.now() - Date.parse(payload.time) > HOUR;
         // The person removed this target since.
-        if (target) await sendAlert(target, JSON.parse(item.payload) as AlertPayload);
+        if (target && !late) {
+          await sendAlert(target, payload);
+          if (mac) tried(mac, null);
+          sent++;
+        }
         store.sent(item.id);
-        if (target) sent++;
       } catch (error) {
+        if (mac) tried(mac, message(error));
         store.failed(item, message(error));
       }
     }),
   );
   return sent;
+}
+
+/** Why macOS did not show the last notification, or null. */
+export function noticeProblem(store: GuardStore, alerts: AlertTarget[]): string | null {
+  const mac = alerts.find((t) => t.type === 'mac');
+  const last = mac && store.get(`alert-test:${mac.id}`);
+  return last ? (JSON.parse(last) as { problem: string | null }).problem : null;
 }
 
 /** Copies new audit entries to every log platform. Each one has its own position. */

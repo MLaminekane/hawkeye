@@ -24,7 +24,7 @@ export function AlertState({
   };
   return (
     <Panel
-      title={`Addresses in use (${alerts.length})`}
+      title={`Where alerts go (${alerts.length})`}
       aside={
         can('admin') &&
         alerts.length > 0 && (
@@ -35,9 +35,9 @@ export function AlertState({
       }
     >
       {alerts.length === 0 && (
-        <Empty title="No alert leaves this machine">
-          Everything is on these pages. An e-mail when you are away is optional, and is set in{' '}
-          <Code>~/.hawkeye/policy.json</Code>.
+        <Empty title="No alert outside of these pages">
+          On a Mac, the application shows notifications: install it in Settings, Tools and monitor.
+          An e-mail is optional, and is set in <Code>~/.hawkeye/policy.json</Code>.
         </Empty>
       )}
       <ul>
@@ -47,12 +47,14 @@ export function AlertState({
             <li key={i} className="flex flex-wrap items-center gap-3 row px-5 py-2.5 text-sm">
               <Tag tone={tone}>{label}</Tag>
               <span className="text-hawk-text">
-                {alert.type}, {alert.to}
+                {alert.type === 'mac' ? 'Notification on this Mac' : `${alert.type}, ${alert.to}`}
               </span>
               <span className="min-w-0 flex-1 basis-60 break-words text-hawk-text2">
                 {alert.tested &&
                   `${moment(alert.tested.time)}${alert.tested.problem ? `: ${alert.tested.problem}` : ''}. `}
-                {count(alert.events.length, 'kind')} of events
+                {alert.type === 'mac'
+                  ? 'For a request that waits, this machine, or a protection that goes away.'
+                  : `${count(alert.events.length, 'kind')} of events`}
               </span>
             </li>
           );

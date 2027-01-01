@@ -55,7 +55,7 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/cli/src/watch/machine/`: the machine itself. `sources.ts` reads and says when it cannot, `signals.ts`, `web.ts` and `programs.ts` judge, `apps.ts` finds who applications talk to and never keeps a value, `updates.ts` reads each application again when it changes and says what was added, `incidents.ts` keeps what a person answers, `index.ts` repeats and writes the holes
 - `packages/cli/src/grants.ts`: what a person allows beyond one exact action: a harmless text, a host, a work session. `key-door.ts`: an API key used and never seen
 - `packages/cli/src/trackers.ts`: known trackers and the names they hide behind, for the watch and the gateway
-- `packages/cli/src/monitor.ts`, `alerts.ts`: background work
+- `packages/cli/src/monitor.ts`, `alerts.ts`: background work. `mac-notice.ts` and `app/Notice.swift`: notifications of the Mac, shown by our application
 - `packages/cli/src/config.ts`: project settings
 - `packages/cli/src/interactive.ts`: terminal interface
 - `packages/core/src/llm/models.ts`, `cost-registry.ts`: model names, defaults and prices. Update both

@@ -1,9 +1,10 @@
-/** Sends one alert by e-mail, and gives the monitor what it needs to copy the log. */
+/** Sends one alert, by e-mail or as a notification of macOS, and gives the monitor what it needs to copy the log. */
 
 import { connect as connectTcp, type Socket } from 'node:net';
 import { hostname } from 'node:os';
 import { connect as connectTls } from 'node:tls';
 import type { AlertTarget } from './guard.js';
+import { showNotice } from './mac-notice.js';
 
 const TIMEOUT = 10_000;
 
@@ -73,6 +74,7 @@ export async function post(
 }
 
 export async function sendAlert(target: AlertTarget, payload: AlertPayload): Promise<void> {
+  if (target.type === 'mac') return showNotice(TITLES[payload.event] ?? 'Hawkeye', payload);
   if (target.type !== 'email') throw new Error('A log platform receives the log, not the alerts');
   const { title, lines } = summary(payload);
   return sendMail(target.to!, title, lines.join('\n'));

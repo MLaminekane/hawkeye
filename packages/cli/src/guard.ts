@@ -41,6 +41,7 @@ import {
   type Offer,
   type Work,
 } from './grants.js';
+import { canNotify, NOTICED } from './mac-notice.js';
 import { question, safeOnDisk } from './named-deletion.js';
 import { lookupPackages } from './osv.js';
 import { honeytokens, touchesHoneytoken } from './watch/honeytokens.js';
@@ -91,7 +92,8 @@ function real(path: string): string {
 export interface AlertTarget {
   /** Stable name used in the outbox. It never contains the address. */
   id: string;
-  type: 'email' | 'siem';
+  /** `mac` is a notification on this machine, without an address. */
+  type: 'email' | 'siem' | 'mac';
   events: string[];
   /** Email only. */
   to?: string;
@@ -133,6 +135,8 @@ interface RawConfig {
   heartbeatUrl?: string;
   /** The monitor also reads processes, connections and startup files. On unless it is false. */
   watchMachine?: boolean;
+  /** Notifications of the Mac application. On unless it is false. */
+  notifications?: boolean;
   /** Access logs of a web server on this machine. */
   webLogs?: string[];
 }
@@ -173,6 +177,17 @@ export function alertTargets(config: RawConfig, origin: string): AlertTarget[] {
   });
 }
 
+/**
+ * On as soon as our application is there. Another `HAWKEYE_HOME` is a test or a trial: it must not
+ * interrupt the person, unless its own file says so.
+ */
+function macTarget(home: string, wanted: boolean | null): AlertTarget[] {
+  const on = wanted ?? home === join(homedir(), '.hawkeye');
+  return on && canNotify()
+    ? [{ id: JSON.stringify(['user', 'mac', 'this']), type: 'mac', events: NOTICED }]
+    : [];
+}
+
 const machineFiles = (home: string) =>
   [
     ['organisation', process.env.HAWKEYE_ORG_POLICY || ORGANISATION_FILE],
@@ -197,6 +212,7 @@ export function loadMachineConfig(home = hawkeyeHome()): MachineConfig {
     webLogs: [],
   };
   let watch: boolean | null = null;
+  let notify: boolean | null = null;
   for (const [origin, file] of machineFiles(home)) {
     let raw: RawConfig | null = null;
     try {
@@ -210,10 +226,12 @@ export function loadMachineConfig(home = hawkeyeHome()): MachineConfig {
       result.retentionDays ??= raw.retentionDays;
     if (typeof raw.heartbeatUrl === 'string') result.heartbeatUrl ??= raw.heartbeatUrl;
     if (typeof raw.watchMachine === 'boolean') watch ??= raw.watchMachine;
+    if (typeof raw.notifications === 'boolean') notify ??= raw.notifications;
     if (Array.isArray(raw.webLogs))
       result.webLogs.push(...raw.webLogs.filter((file) => typeof file === 'string'));
   }
   result.watchMachine = watch ?? true;
+  result.alerts.push(...macTarget(home, notify));
   return result;
 }
 
@@ -255,6 +273,7 @@ export async function loadGuardConfig(
   const alerts: AlertTarget[] = [];
   let dashboardPort = 4242;
   let stopOnDrift = false;
+  let notify: boolean | null = null;
 
   for (const [origin, file] of machineFiles(home)) {
     try {
@@ -262,10 +281,12 @@ export async function loadGuardConfig(
       if (!raw) continue;
       sources.push({ origin, rules: raw.guardrails ?? [], settings: raw.protection ?? {} });
       alerts.push(...alertTargets(raw, origin));
+      if (typeof raw.notifications === 'boolean') notify ??= raw.notifications;
     } catch (error) {
       problems.push(`${file}: ${message(error)}`);
     }
   }
+  alerts.push(...macTarget(home, notify));
 
   let untrusted: string[] = [];
   try {

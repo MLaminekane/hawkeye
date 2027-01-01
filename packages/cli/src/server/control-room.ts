@@ -87,6 +87,8 @@ export interface RoomFacts {
   };
   alerts: number;
   outboxFailing: number;
+  /** Why the last notification of the Mac was not shown. */
+  noticeProblem: string | null;
   honeytokens: number;
   inventoryAccepted: boolean;
   /** Commands let through during the last seven days that the policy would have held. */
@@ -529,12 +531,14 @@ export function posture(facts: RoomFacts): PostureItem[] {
   out.push({
     id: 'alerts',
     label: 'Alerts',
-    state: facts.outboxFailing > 0 ? 'problem' : facts.alerts > 0 ? 'on' : 'off',
-    detail:
-      facts.outboxFailing > 0
+    state:
+      facts.outboxFailing > 0 || facts.noticeProblem ? 'problem' : facts.alerts > 0 ? 'on' : 'off',
+    detail: facts.noticeProblem
+      ? `The Mac did not show the last notification: ${facts.noticeProblem}.`
+      : facts.outboxFailing > 0
         ? `${plural(facts.outboxFailing, 'message')} could not be sent yet.`
         : facts.alerts > 0
-          ? `${plural(facts.alerts, 'address', 'addresses')} configured.`
+          ? `Sent to ${plural(facts.alerts, 'place')}.`
           : 'Nobody is told outside of this page.',
     page: '/settings?part=notifications',
   });

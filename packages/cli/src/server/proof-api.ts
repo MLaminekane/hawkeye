@@ -126,6 +126,7 @@ export function destinations(
 
 const place = (target: AlertTarget): string => {
   try {
+    if (target.type === 'mac') return 'this Mac';
     return target.url ? new URL(target.url).host : (target.to ?? '');
   } catch {
     return 'an address that cannot be read';

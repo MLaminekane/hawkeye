@@ -151,6 +151,21 @@ If that folder disappears, it opens another known project, or the Projects page 
   The LaunchAgent runs while signed in and awake, restarting at login or following a crash.
   The monitor only watches and warns. The hooks refuse: see Automatic protection.
 
+### Notifications on the Mac
+
+The application asks macOS for the permission when it opens. After that, the monitor shows a
+notification even while the application is closed, and a click opens the page that answers.
+
+- **For**: a request that waits for you, something serious on this machine, a honeytoken, a hook or
+  agent settings that changed, a forbidden action found after the fact, a journal that does not verify.
+- **Not for** an action already blocked: it is in Activity.
+- It needs the monitor for what it finds by itself. A request of an agent comes without it.
+- An alert older than one hour is not shown. It stays on the pages.
+- Nothing is approved from a notification, and nothing leaves the machine. Its text can show on a
+  locked screen: macOS decides, in System Settings, Notifications.
+- Off: `"notifications": false` in `~/.hawkeye/policy.json`. A project cannot turn it off.
+- When macOS refuses, **Settings**, **Alerts** and `hawkeye doctor` say why.
+
 ## Every command has a place
 
 `packages/cli/src/server/parity.ts` names the page of each command, or the reason why it has none. A test

@@ -68,8 +68,8 @@ export function Summary({ data: { machine, alerts } }: { data: SentinelData }) {
         )}
         <p className="text-hawk-text2">
           {alerts > 0
-            ? `${count(alerts, 'address', 'addresses')} told when something serious is found.`
-            : 'Nobody is told outside of this page: no address for alerts in your own settings file.'}{' '}
+            ? `${count(alerts, 'place')} told when something serious is found.`
+            : 'Nobody is told outside of this page: no notification and no address for alerts in your own settings.'}{' '}
           Nothing is ever stopped by itself.
         </p>
       </div>

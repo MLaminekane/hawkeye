@@ -193,3 +193,12 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 123. **Un nom dans un fichier n'est pas un envoi.** Le texte dit « nommé », jamais « contacté ». Si l'application le contacte ensuite, l'incident fermé est signalé à nouveau.
 124. **Seuls certains noms sont demandés au DNS.** Les demander tous dirait au serveur DNS quelles applications sont installées, et la plupart sont des liens à lire.
 125. **Une nouvelle recherche de Hawkeye n'accuse pas l'application.** Chaque rapport garde la liste de ce qui a été cherché.
+
+## Les notifications du Mac (1er janvier)
+
+126. **C'est l'application Hawkeye qui les affiche.** `osascript` les aurait signées « Éditeur de script », et un clic aurait ouvert ce programme. Essayé d'abord : macOS les accepte d'une application signée seulement pour la machine, si elle est dans un dossier d'applications.
+127. **Actives sans réglage, dès que l'application est installée.** Une alerte que personne n'a configurée ne prévient personne. Rien ne quitte la machine, et macOS demande l'accord de la personne.
+128. **Seulement ce qui attend une personne.** Une action bloquée est terminée : une notification pour chacune apprendrait à les ignorer.
+129. **Une alerte de plus d'une heure n'est pas affichée.** Au réveil du Mac, une demande expirée ne fait que déranger. Elle reste dans les pages.
+130. **Un refus de macOS est écrit comme un problème.** Sinon le silence ressemblerait à « rien à signaler ».
+131. **Limite acceptée : un programme du compte peut afficher une fausse notification avec notre application.** Il pourrait déjà en afficher une lui-même. Un clic n'ouvre qu'une page du tableau de bord et n'approuve rien.

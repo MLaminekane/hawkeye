@@ -38,6 +38,7 @@ const facts = (changes: Partial<RoomFacts> = {}): RoomFacts => ({
   machine: { watching: true, watched: 1, open: [] },
   alerts: 1,
   outboxFailing: 0,
+  noticeProblem: null,
   honeytokens: 2,
   inventoryAccepted: true,
   wouldHold: 0,
@@ -164,6 +165,10 @@ describe('posture', () => {
     expect(item({}, 'contained')).toMatchObject({ state: 'off' });
     expect(item({ hooks: [] }, 'hooks').page).toBe('/projects');
     expect(item({ alerts: 2, outboxFailing: 1 }, 'alerts').state).toBe('problem');
+    expect(item({ alerts: 1, noticeProblem: 'Refused' }, 'alerts')).toMatchObject({
+      state: 'problem',
+      detail: expect.stringContaining('Refused'),
+    });
   });
 
   it('says that two people cannot be asked when only one exists', () => {

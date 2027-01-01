@@ -124,6 +124,7 @@ describe('the settings of the application', () => {
     const text = infoPlist('1.0.0', { PATH: '/usr/bin::.:/a&b:/p/node_modules/.bin:/opt/x' });
     expect(text).toContain('<key>HawkeyePath</key><string>/usr/bin:/a&amp;b:/opt/x</string>');
     expect(text).not.toContain('HawkeyeHome');
+    expect(text).toContain('<key>HawkeyeNotices</key>');
   });
 });
 
@@ -141,6 +142,18 @@ describe.skipIf(!appState().compiler)('the window', () => {
     expect(readdirSync(folder)).toEqual(['Hawkeye.app']);
     expect(appState(folder)).toMatchObject({ installed: true, outdated: false });
     expect(spawnSync('codesign', ['--verify', join(folder, 'Hawkeye.app')]).status).toBe(0);
+
+    // From a folder that the system does not know, no notification can be shown: it says why, and
+    // opens no window.
+    const refused = spawnSync(join(folder, 'Hawkeye.app/Contents/MacOS/Hawkeye'), ['--notify'], {
+      input: JSON.stringify({ id: 'x', title: 'Test', body: 'Test', page: '/' }),
+      env: { ...box.env, CFFIXED_USER_HOME: box.home },
+      timeout: 10000,
+      encoding: 'utf8',
+    });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toMatch(/Open the Hawkeye application once|Refused|not allowed/);
+    expect(refused.stdout).toBe('');
 
     const fresh = spawnSync(join(folder, 'Hawkeye.app/Contents/MacOS/Hawkeye'), [], {
       env: { ...box.env, CFFIXED_USER_HOME: box.home },

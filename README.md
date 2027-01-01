@@ -322,6 +322,7 @@ Machine settings go in `~/.hawkeye/policy.json` or in the organisation file:
 }
 ```
 
+- On a Mac with the application, a notification appears without any setting, and nothing leaves the machine. `"notifications": false` turns it off: see [docs/DASHBOARD.md](docs/DASHBOARD.md#notifications-on-the-mac).
 - Nothing is sent unless you write it here. `email` receives the alerts, `siem` receives the whole log, as `ocsf` or `otlp`.
 - `$NAME` in a header is read from the environment, so the secret stays out of the file.
 - E-mail needs `HAWKEYE_SMTP_URL`, for example `smtps://user:password@mail.example.com`.

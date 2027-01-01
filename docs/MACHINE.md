@@ -11,14 +11,15 @@ person. Finding nothing does not prove that there is nothing.
 
 Nothing runs until you start it.
 
-| You want                             | Do                                                               |
-| ------------------------------------ | ---------------------------------------------------------------- |
-| One look                             | "Look now" in **This machine**, or `hawkeye machine`             |
-| A watch while a terminal stays open  | `hawkeye monitor`                                                |
-| A watch at each login, restarted     | `hawkeye service install`: it installs a service, so you decide  |
-| No watch of the machine, only alerts | `"watchMachine": false` in `~/.hawkeye/policy.json`              |
-| The visitors of a website            | `"webLogs": ["/var/log/nginx/access.log"]` in the same file      |
-| A message when something serious     | an address in `alerts`, in the same file: never one of a project |
+| You want                             | Do                                                                                                 |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| One look                             | "Look now" in **This machine**, or `hawkeye machine`                                               |
+| A watch while a terminal stays open  | `hawkeye monitor`                                                                                  |
+| A watch at each login, restarted     | `hawkeye service install`: it installs a service, so you decide                                    |
+| No watch of the machine, only alerts | `"watchMachine": false` in `~/.hawkeye/policy.json`                                                |
+| The visitors of a website            | `"webLogs": ["/var/log/nginx/access.log"]` in the same file                                        |
+| A notification on the Mac            | the application, `hawkeye app install`: see [Notifications](DASHBOARD.md#notifications-on-the-mac) |
+| An e-mail when something serious     | an address in `alerts`, in the same file: never one of a project                                   |
 
 ## What is read
 

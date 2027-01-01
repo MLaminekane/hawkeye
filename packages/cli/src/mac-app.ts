@@ -25,6 +25,7 @@ import { promisify } from 'node:util';
 import { xml } from './commands/monitor.js';
 import { CLI_ENTRY } from './guard.js';
 import { getStableNodePath } from './hook-config.js';
+import { NOTICE_KEY } from './mac-notice.js';
 
 const run = promisify(execFile);
 const ID = 'ai.hawkeye.app';
@@ -68,7 +69,7 @@ function manifest(): Record<string, string> {
 /** What the application depends on. Written in it, to know later if it is still right. */
 function fingerprint(files = manifest()): string {
   const hash = createHash('sha256');
-  for (const name of ['Hawkeye.swift', 'Native.swift', 'Hawkeye.icns'])
+  for (const name of ['Hawkeye.swift', 'Native.swift', 'Notice.swift', 'Hawkeye.icns'])
     hash.update(readFileSync(join(SOURCE, name)));
   return hash
     .update(JSON.stringify(files))
@@ -128,6 +129,7 @@ export function infoPlist(
     LSApplicationCategoryType: 'public.app-category.developer-tools',
     HawkeyeNode: getStableNodePath(),
     HawkeyeEntry: CLI_ENTRY,
+    [NOTICE_KEY]: '1',
     HawkeyeSource: fingerprint(files),
     // An empty or relative entry means the current folder: a project could then replace git.
     HawkeyePath: (env.PATH ?? '')
@@ -184,6 +186,7 @@ export async function installApp(folder = userApps(), flags: string[] = []): Pro
       join(contents, 'MacOS', 'Hawkeye'),
       join(work, 'main.swift'),
       join(SOURCE, 'Native.swift'),
+      join(SOURCE, 'Notice.swift'),
     ]).catch((error: { stderr?: string }) => {
       throw new Error(`The application was not compiled: ${(error.stderr ?? '').slice(0, 1000)}`);
     });
