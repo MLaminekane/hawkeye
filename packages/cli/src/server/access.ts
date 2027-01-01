@@ -23,6 +23,8 @@ interface Grant extends Identity {
   created: string;
   /** Milliseconds, or null when it does not end. */
   expires: number | null;
+  /** The Mac application: its access ends when it quits. */
+  app?: true;
 }
 
 const PREFIX = 'access:';
@@ -50,8 +52,19 @@ function read(store: GuardStore, secret: string): Grant | null {
   return null;
 }
 
-export function createLink(store: GuardStore, who: Identity): string {
-  return create(store, { ...who, kind: 'link', expires: Date.now() + LINK_LIFETIME });
+export function createLink(store: GuardStore, who: Identity, app = false): string {
+  return create(store, {
+    ...who,
+    kind: 'link',
+    expires: Date.now() + LINK_LIFETIME,
+    ...(app ? { app: true } : {}),
+  });
+}
+
+/** Ends what the Mac application received: at its end, and at its start in case it crashed before. */
+export function endAppAccess(store: GuardStore): void {
+  for (const { key, value } of store.list(PREFIX))
+    if ((JSON.parse(value) as Grant).app) store.forget(key);
 }
 
 export function createToken(store: GuardStore, who: Identity, days: number | null): string {
@@ -72,12 +85,13 @@ export function signIn(store: GuardStore, code: string, secure: boolean): string
   const grant = read(store, code);
   if (grant?.kind !== 'link') return null;
   store.forget(keyOf(code));
-  const { name, role } = grant;
+  const { name, role, app } = grant;
   const secret = create(store, {
     name,
     role,
     kind: 'browser',
     expires: Date.now() + BROWSER_LIFETIME,
+    ...(app ? { app } : {}),
   });
   store.append({ kind: 'access', actor: name, reason: `Signed in to the dashboard as ${role}` });
   return `${COOKIE}=${secret}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${BROWSER_LIFETIME / 1000}${secure ? '; Secure' : ''}`;

@@ -43,7 +43,17 @@ export interface AllowedData {
 
 export interface PeopleData {
   approvers: string[];
-  access: { id: string; name: string; role: Role; kind: string; expires: number | null }[] | null;
+  access:
+    | {
+        id: string;
+        name: string;
+        role: Role;
+        kind: string;
+        expires: number | null;
+        /** The Mac application. */
+        app?: true;
+      }[]
+    | null;
 }
 
 export interface KeysData {
@@ -57,6 +67,13 @@ export interface KeysData {
 export interface ToolsData {
   shims: { tool: string; usual: boolean; installed: boolean; found: boolean }[];
   service: { supported: boolean; installed: boolean; file: string | null; running: boolean };
+  app: {
+    supported: boolean;
+    compiler: boolean;
+    installed: boolean;
+    outdated: boolean;
+    file: string;
+  };
 }
 
 export interface PackagesData {
@@ -157,6 +174,8 @@ export const manage = {
   tools: () => get<ToolsData>('tools'),
   installShims: (tools: string[]) => post('governor/shims/install', { tools }),
   removeShims: (code?: string) => post('governor/shims/remove', { code }),
+  installApp: () => post<{ file: string }>('app/install'),
+  removeApp: () => post('app/remove'),
   installService: () => post('service/install'),
   removeService: (code?: string) => post('service/remove', { code }),
   plantTraps: () => post<{ planted: number }>('traps/plant'),

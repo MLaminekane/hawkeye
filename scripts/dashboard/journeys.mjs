@@ -58,6 +58,8 @@ try {
     await page.open(`${base}/approvals`);
     await page.sees('Destroys namespace/production in production');
     await page.sees('Remove the old test namespace');
+    // The Mac application reads the number of requests there, for its icon in the Dock.
+    assert.match(await page.evaluate(() => document.title), /^\([1-9]\d*\) Hawkeye$/);
     const card = '[aria-label^=Request]:first-of-type';
     // Without the word, the button does nothing: a hurried click is not an answer.
     const closed = await page.evaluate(

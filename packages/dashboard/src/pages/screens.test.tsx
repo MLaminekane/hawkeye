@@ -22,6 +22,7 @@ import type {
 import { ProvenButton } from '../components/Proven';
 import { Entry } from '../components/Entry';
 import { HoldBar } from '../components/Freeze';
+import { UpdatedBar } from '../components/Layout';
 import { Request } from '../components/Request';
 import { ProtectionContext, type Protection } from '../state';
 import type { AllowedData, CommandPlace, ProjectsData, SentLine, ToolsData } from '../manage';
@@ -46,7 +47,7 @@ import { AlertState } from './settings/Notifications';
 import { KeyList } from './settings/AgentKeys';
 import { Approvers } from './settings/People';
 import { Commands } from './settings/Terminal';
-import { Monitor, Shims } from './settings/Tools';
+import { MacApp, Monitor, Shims } from './settings/Tools';
 
 const NOW = Date.parse('2026-01-02T12:00:00Z');
 const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
@@ -785,6 +786,31 @@ describe('what used to need a terminal', () => {
     const text = draw(<Shims shims={shims} onDone={nothing} />);
     expect(text).toContain('not on this machine');
     expect(text).toContain('Step aside');
+  });
+
+  it('says to restart only when Hawkeye was updated', () => {
+    expect(draw(<UpdatedBar />, { home: { ...home, updated: false } })).toBe('');
+    expect(draw(<UpdatedBar />, { home: { ...home, updated: true } })).toContain('hawkeye serve');
+  });
+
+  it('offers the application where it can be made, and its update', () => {
+    const app = {
+      supported: true,
+      compiler: true,
+      installed: false,
+      outdated: false,
+      file: '/home/lea/Applications/Hawkeye.app',
+    };
+    const shown = (change: Partial<typeof app>, role?: 'viewer') =>
+      draw(<MacApp app={{ ...app, ...change }} onDone={nothing} />, {}, role);
+    expect(shown({ supported: false })).toBe('');
+    expect(shown({})).toContain('Put it in my applications');
+    expect(shown({}, 'viewer')).not.toContain('Put it in my applications');
+    expect(shown({ compiler: false })).toContain('xcode-select --install');
+    expect(shown({ compiler: false })).not.toContain('Put it in my applications');
+    expect(shown({ installed: true })).toContain('Remove it');
+    expect(shown({ installed: true })).not.toContain('Update it');
+    expect(shown({ installed: true, outdated: true })).toContain('Update it');
   });
 
   it('gives the answer for a command, a package and a copy, without a false good', () => {

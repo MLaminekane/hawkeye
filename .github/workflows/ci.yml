@@ -117,6 +117,9 @@ jobs:
       - name: Attacks from inside a contained session
         run: pnpm --filter hawkeye-ai exec vitest run src/__tests__/contain.e2e.test.ts
 
+      - name: The Mac application, compiled and opened
+        run: pnpm --filter hawkeye-ai exec vitest run src/__tests__/mac-app.e2e.test.ts
+
       - name: Intrusion scenarios
         run: node scripts/intrusion/run.mjs
 

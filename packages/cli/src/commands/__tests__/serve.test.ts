@@ -1,6 +1,14 @@
 /** The real dashboard server, on a free port, with a temporary project. */
 
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+  utimesSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -57,6 +65,18 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
     body: JSON.stringify(body),
   });
 const config = () => join(project, '.hawkeye', 'config.json');
+
+describe('pages', () => {
+  it('keeps the pages it started with after an update, and says to restart', async () => {
+    const updated = async () => (await (await get('/api/home', as('viewer'))).json()).updated;
+    expect(await updated()).toBe(false);
+    const file = join(root, 'files', 'index.html');
+    writeFileSync(file, '<p>next version</p>');
+    utimesSync(file, new Date(), new Date(Date.now() + 5000));
+    expect(await (await get('/apps')).text()).toBe('<p>dashboard</p>');
+    expect(await updated()).toBe(true);
+  });
+});
 
 describe('access', () => {
   it('gives nothing without signing in, except the health check', async () => {

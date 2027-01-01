@@ -45,6 +45,7 @@ import {
   type HookScope,
   type HookTarget,
 } from '../hook-config.js';
+import { appState, installApp, removeApp } from '../mac-app.js';
 import { addKey, DOOR_PORT, keys, PROVIDERS, removeKey } from '../key-door.js';
 import { proxyServer } from '../mcp-config.js';
 import { monitorAlive } from '../monitor.js';
@@ -279,6 +280,7 @@ export class ManageApi {
         found: realBinary(tool) !== null,
       })),
       service: { ...service, running: monitorAlive(store) },
+      app: appState(),
       needsCode: approvers(store).length > 0,
     });
   }
@@ -554,6 +556,16 @@ export class ManageApi {
     'service/remove': (_, who) => {
       if (!uninstallService()) throw new Error('The service is not installed');
       this.note(who, 'The monitor no longer runs in the background');
+    },
+
+    'app/install': async (_, who) => {
+      const file = await installApp();
+      this.note(who, 'The Mac application is installed', { action: file });
+      return { file };
+    },
+    'app/remove': (_, who) => {
+      if (!removeApp()) throw new Error('The application is not installed');
+      this.note(who, 'The Mac application is removed');
     },
 
     'packages/scan': () => {

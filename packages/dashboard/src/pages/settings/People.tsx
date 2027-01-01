@@ -160,10 +160,13 @@ function Access({ list, onDone }: { list: PeopleData['access']; onDone: () => Pr
           <li key={grant.id} className="row flex flex-wrap items-center gap-3 px-5 py-2.5 text-sm">
             <span className="font-medium text-hawk-text">{grant.name}</span>
             <span className="min-w-0 flex-1 basis-52 text-hawk-text2">
-              {grant.role}, {grant.kind === 'token' ? 'program' : 'browser'},{' '}
-              {grant.expires === null
-                ? 'without end'
-                : `until ${moment(new Date(grant.expires).toISOString())}`}
+              {grant.role},{' '}
+              {grant.app ? 'Mac application' : grant.kind === 'token' ? 'program' : 'browser'},{' '}
+              {grant.app
+                ? 'until it quits'
+                : grant.expires === null
+                  ? 'without end'
+                  : `until ${moment(new Date(grant.expires).toISOString())}`}
             </span>
             <ConfirmButton
               question="End this access?"

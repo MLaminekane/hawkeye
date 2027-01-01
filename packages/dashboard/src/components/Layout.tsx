@@ -272,6 +272,7 @@ function Shell() {
         </div>
       </nav>
       <div className="min-w-0">
+        <UpdatedBar />
         <HoldBar />
         <main
           id="content"
@@ -294,6 +295,18 @@ function Shell() {
       </div>
       <Tabs />
     </div>
+  );
+}
+
+/** The page and its server are still the old ones: they work together until the person restarts. */
+export function UpdatedBar() {
+  const { home } = useProtection();
+  if (!home?.updated) return null;
+  return (
+    <p role="status" className="bg-hawk-text/5 px-4 py-2.5 text-sm text-hawk-text sm:px-8">
+      Hawkeye was updated. To use the new version, stop <Code>hawkeye serve</Code> and start it
+      again, or quit the application and open it.
+    </p>
   );
 }
 
@@ -320,6 +333,12 @@ export function Layout() {
     }
   }, []);
   useEffect(() => void signIn(), [signIn]);
+
+  // For who looks at another tab. The Mac application reads the number for its icon.
+  const waiting = home?.approvals.length ?? 0;
+  useEffect(() => {
+    document.title = waiting > 0 ? `(${waiting}) Hawkeye` : 'Hawkeye';
+  }, [waiting]);
 
   const reload = useCallback(async () => {
     const mine = ++latest.current;

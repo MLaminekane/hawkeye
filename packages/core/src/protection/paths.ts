@@ -102,7 +102,9 @@ export function classifyPath(input: string, ctx: PathContext): PathClass {
   if (
     /(^|\/)\.hawkeye(\/|$)/.test(lower) ||
     under(path, canonical(ctx.hawkeyeHome)) !== null ||
-    /(^|\/)[\w.-]*hawkeye[\w.-]*\.(plist|service)$/.test(lower)
+    /(^|\/)[\w.-]*hawkeye[\w.-]*\.(plist|service)$/.test(lower) ||
+    // The window where a person answers and types their code.
+    /(^|\/)hawkeye\.app(\/|$)/.test(lower)
   ) {
     guard = "Hawkeye's own files";
   }

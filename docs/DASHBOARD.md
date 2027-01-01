@@ -104,6 +104,23 @@ L3 to L5 do not exist: a destructive, exposing or unknown command always needs a
 - Applying a policy never writes `hawkeye.yaml`, and the page says when both differ.
 - The page never starts an agent. It creates the passport and shows the command to type.
 
+- The server keeps the pages it started with. After an update, a line says to restart it: a new page would
+  not understand an old server.
+
+## The Mac application
+
+`packages/cli/app/Hawkeye.swift`: one window, one web view, no decision. `hawkeye app install` compiles it and
+puts it in `~/Applications`, with the paths of Node and of Hawkeye written in it. When one of them changes,
+Settings offers the update.
+
+- It starts `hawkeye serve --app` on a free port, and reads the sign-in link in a pipe. The cookie stays in
+  memory. This access ends when the application quits, and at its next start after a crash.
+- The server reads the other end of that pipe: it stops with the application, also when it is killed.
+- Another site opens in the browser of the person, never in the window.
+- An agent with the hooks may not change `Hawkeye.app`: a false window would collect the code of the person.
+- It is signed for this machine only. To give a ready application to somebody else, an Apple developer
+  account is needed.
+
 ## Every command has a place
 
 `packages/cli/src/server/parity.ts` names the page of each command, or the reason why it has none. A test

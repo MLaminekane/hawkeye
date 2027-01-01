@@ -36,6 +36,7 @@ import { Sign } from '../../components/icons';
 import { DRIFT_CHECK, DRIFT_LEVELS } from '@mklamine/hawkeye-core/drift-levels';
 import { count, moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
+import { save } from '../journal/save';
 import { MoreActions } from './More';
 import { costText, NOT_MEASURED, recorded, shortId, usageSource } from '../sessions/measures';
 import { CostBreakdown, EventRow, Fact, FilesChanged } from './components';
@@ -265,13 +266,11 @@ export function SessionDetailPage() {
       }),
       driftSnapshots,
     };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `hawkeye-${session.id.slice(0, 8)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    save(
+      `hawkeye-${session.id.slice(0, 8)}.json`,
+      JSON.stringify(data, null, 2),
+      'application/json',
+    );
     setFeedback({ tone: 'success', message: 'JSON exported' });
   };
 
@@ -281,13 +280,7 @@ export function SessionDetailPage() {
     try {
       const res = await fetch(`/api/sessions/${session.id}/export-pdf`, { headers: placed() });
       if (!res.ok) throw new Error('PDF export failed');
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `hawkeye-${session.id.slice(0, 8)}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      save(`hawkeye-${session.id.slice(0, 8)}.pdf`, await res.blob(), 'application/pdf');
       setFeedback({ tone: 'success', message: 'PDF exported' });
     } catch {
       setFeedback({ tone: 'error', message: 'PDF export failed' });

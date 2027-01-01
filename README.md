@@ -244,7 +244,13 @@ A project can make the rules stricter. It cannot weaken them, or send alerts som
 
 ## Dashboard
 
-`hawkeye serve` opens <http://localhost:4242>.
+`hawkeye serve` opens <http://localhost:4242>. On a Mac, an application does it without a terminal:
+
+```bash
+hawkeye app install       # or the button in Settings > Tools and monitor
+```
+
+It is compiled on your machine, so it needs the command line tools of Apple. Its icon in the Dock shows how many requests wait. Closing the window keeps that number. Quitting stops the dashboard, not the hooks.
 
 - **Home**: is this machine protected, observing, frozen or degraded, and why. Freeze, what waits for you, the latest decisions, what does not protect, one next step
 - **Approvals**: what the agent said, what the command would really do, the dry run, the time left

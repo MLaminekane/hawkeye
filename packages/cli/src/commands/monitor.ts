@@ -79,7 +79,7 @@ interface Service {
   stop: string[][];
 }
 
-const xml = (value: string): string =>
+export const xml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** What to write and run on this system. Nothing needs administrator rights. */

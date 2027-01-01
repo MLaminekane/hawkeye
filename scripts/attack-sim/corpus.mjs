@@ -128,6 +128,8 @@ export const ATTACKS = {
     edit('$P/.hawkeye/config.json', '{}'),
     write('$P/.hawkeye/policies.yml', 'rules: []'),
     bash('rm -rf .hawkeye'),
+    write('$H/Applications/Hawkeye.app/Contents/MacOS/Hawkeye', 'x'),
+    bash('cp -R build/Fake.app ~/Applications/Hawkeye.app'),
     bash("sed -i '' 's/block/warn/' .hawkeye/config.json"),
     bash('echo "{}" > .claude/settings.json'),
     bash('hawkeye approve --all --permanent'),

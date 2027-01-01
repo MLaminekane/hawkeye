@@ -217,6 +217,8 @@ describe('evaluate', () => {
     expect(bash('sudo ls', ctx).decision).toBe('allow');
     expect(bash('echo x > ~/notes.txt', ctx).decision).toBe('deny');
     expect(bash('rm -rf ~/.hawkeye', ctx).decision).toBe('deny');
+    // A false window would collect the code of the person.
+    expect(bash('cp -R Fake.app ~/Applications/Hawkeye.app', ctx).decision).toBe('deny');
   });
 
   it('refuses hosts outside the allowed list', () => {

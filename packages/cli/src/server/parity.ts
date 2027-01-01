@@ -34,6 +34,9 @@ export const PLACES: Place[] = [
   inPage('service status', 'See if it runs', settings('tools')),
   inPage('monitor', 'Watch in the background', settings('tools')),
 
+  inPage('app install', 'Open the dashboard from an application', settings('tools')),
+  inPage('app remove', 'Remove the application', settings('tools')),
+
   // Decide
   inPage('approve', 'Answer a request, and take back a permission', '/approvals'),
   inPage('approvers list', 'People who can say yes', settings('people')),
@@ -139,7 +142,11 @@ export const PLACES: Place[] = [
   inPage('admission manifest', 'What to apply to the cluster', settings('team')),
 
   // Not here, and why
-  inTerminal('serve', 'Open this dashboard', 'Something has to start the page first.'),
+  inTerminal(
+    'serve',
+    'Open this dashboard',
+    'Something has to start the page first. On a Mac, the application does it: see Tools and monitor.',
+  ),
   inTerminal('run', 'Start an agent behind the governor, or contained', STARTS),
   inTerminal('record', 'Record a program without hooks', STARTS),
   inTerminal('leak-test', 'Give a program fake secrets and see what leaves', STARTS),

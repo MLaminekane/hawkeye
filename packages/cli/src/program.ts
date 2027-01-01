@@ -3,6 +3,7 @@
 import { Command } from 'commander';
 import { admissionCommand } from './commands/admission.js';
 import { analyzeCommand } from './commands/analyze.js';
+import { appCommand } from './commands/app.js';
 import {
   approveCommand,
   auditCommand,
@@ -63,6 +64,7 @@ export function createProgram(version: string): Command {
     accessCommand,
     admissionCommand,
     analyzeCommand,
+    appCommand,
     approveCommand,
     approversCommand,
     auditCommand,

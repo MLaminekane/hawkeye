@@ -342,6 +342,8 @@ export interface Evidence {
 }
 
 export interface HomeData {
+  /** Hawkeye changed on the disk since this server started. */
+  updated?: boolean;
   project: string;
   state: { level: Level; title: string; reason: string; since: string | null };
   frozen: StopOrder | null;

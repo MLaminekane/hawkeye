@@ -1,6 +1,15 @@
 import { useState } from 'react';
 import { ProvenButton } from '../../components/Proven';
-import { Button, Command, Empty, Failure, Loading, Panel, Tag } from '../../components/ui';
+import {
+  Button,
+  Command,
+  ConfirmButton,
+  Empty,
+  Failure,
+  Loading,
+  Panel,
+  Tag,
+} from '../../components/ui';
 import { manage, type ToolsData } from '../../manage';
 import { useLoad, useProtection } from '../../state';
 
@@ -16,9 +25,64 @@ export function Tools() {
     );
   return (
     <>
+      <MacApp app={data.app} onDone={reload} />
       <Monitor service={data.service} onDone={reload} />
       <Shims shims={data.shims} onDone={reload} />
     </>
+  );
+}
+
+export function MacApp({ app, onDone }: { app: ToolsData['app']; onDone: () => Promise<void> }) {
+  const { can, run } = useProtection();
+  const [busy, setBusy] = useState(false);
+  if (!app.supported) return null;
+  const install = async () => {
+    setBusy(true);
+    await run(manage.installApp);
+    await onDone();
+    setBusy(false);
+  };
+  const current = app.installed && !app.outdated;
+  return (
+    <Panel title="Hawkeye as an application">
+      <div className="space-y-3 px-5 py-4 text-sm text-hawk-text">
+        <p className="flex flex-wrap items-center gap-2">
+          <Tag tone={current ? 'good' : app.outdated ? 'warn' : 'neutral'}>
+            {current ? 'Installed' : app.outdated ? 'To update' : 'Not installed'}
+          </Tag>
+          {current && 'Open it from Spotlight, or from the Applications folder of your account.'}
+          {app.outdated && 'Hawkeye or Node changed since it was made.'}
+        </p>
+        <p className="text-hawk-text2">
+          This dashboard in its own window, without a terminal. Its icon in the Dock shows how many
+          requests wait, also when the window is closed. Quit it, and the dashboard stops: the hooks
+          go on protecting.
+        </p>
+        {!app.compiler && (
+          <>
+            <p>It is made on this machine, with the tools of Apple. They are missing:</p>
+            <Command>xcode-select --install</Command>
+          </>
+        )}
+        {can('admin') && (
+          <div className="flex flex-wrap items-start gap-2">
+            {!current && app.compiler && (
+              <Button look="primary" disabled={busy} onClick={() => void install()}>
+                {busy ? 'Making it' : app.outdated ? 'Update it' : 'Put it in my applications'}
+              </Button>
+            )}
+            {app.installed && (
+              <ConfirmButton
+                question="Remove the application? Nothing else changes."
+                onConfirm={() => void run(manage.removeApp).then(() => onDone())}
+              >
+                Remove it
+              </ConfirmButton>
+            )}
+          </div>
+        )}
+      </div>
+    </Panel>
   );
 }
 

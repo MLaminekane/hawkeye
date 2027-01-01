@@ -167,3 +167,11 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 106. **La première personne enregistrée est celle qui est connectée.** Un autre nom l'empêcherait de répondre ensuite.
 107. **Le projet affiché est nommé par chaque requête, et seul un projet connu est accepté.** Un chemin reçu du navigateur n'ouvre aucun dossier.
 108. **La liste des mauvais packages ne propose ni hôte ni empreinte de fichier.** La commande `shield add` les accepte, mais le moteur ne les lit pas. Un bouton aurait fait croire à une protection.
+
+## L'application Mac (1er janvier)
+
+109. **Une fenêtre autour du même tableau de bord, pas une deuxième interface.** Un seul fichier Swift, sans dépendance. Electron aurait ajouté un navigateur entier à livrer et à tenir à jour.
+110. **Elle est compilée sur la machine de la personne.** Un binaire prêt demanderait un compte Apple payant, et personne ne pourrait le comparer à sa source. Le prix : il faut les outils de développement d'Apple.
+111. **Son accès vit en mémoire et finit avec elle.** Le lien passe par un tuyau que seule l'application lit. Un cookie écrit sur le disque aurait pu servir à un agent.
+112. **Un agent surveillé ne peut pas modifier `Hawkeye.app`.** Une fausse fenêtre recueillerait le code de la personne.
+113. **Le serveur garde les pages de son démarrage.** Une mise à jour pendant qu'il tournait donnait une page neuve à un vieux serveur, et la page « Applications » plantait chez la première personne qui l'a essayée.

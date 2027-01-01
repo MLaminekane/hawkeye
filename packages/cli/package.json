@@ -42,6 +42,7 @@
   },
   "files": [
     "dist",
+    "app",
     "dashboard",
     "evidence.json"
   ],

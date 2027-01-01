@@ -1,13 +1,13 @@
 /** hawkeye serve and hawkeye access: the dashboard, its API and who may use them. */
 
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
 import { connect } from 'node:net';
 import type { TLSSocket } from 'node:tls';
 import { homedir } from 'node:os';
-import { dirname, extname, join, resolve, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 import chalk from 'chalk';
 import { Command, Option } from 'commander';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -19,6 +19,7 @@ import {
   allows,
   createLink,
   createToken,
+  endAppAccess,
   identify,
   isAllowedOrigin,
   listAccess,
@@ -33,20 +34,10 @@ import { ControlApi } from '../server/control-api.js';
 import { GuardApi, type Reply } from '../server/guard-api.js';
 import { ManageApi } from '../server/manage-api.js';
 import { watchActivity } from '../server/live.js';
+import { loadPages } from '../server/pages.js';
 import { ProofApi } from '../server/proof-api.js';
 import { person, refuseInsideAgent } from './control.js';
 import { initProject } from './init.js';
-
-const MIME_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json',
-  '.png': 'image/png',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-};
 
 const MAX_BODY = 5 * 1024 * 1024;
 
@@ -121,6 +112,7 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
       }),
     };
   };
+  const pages = loadPages(files);
   const clients = new Map<WebSocket, IncomingMessage>();
   const broadcast = (message: Record<string, unknown>): void => {
     const data = JSON.stringify(message);
@@ -177,6 +169,11 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
         (await control.get(pathname, searchParams)) ??
         (await proof.get(pathname, searchParams, who)) ??
         manage.get(pathname, searchParams, who);
+      if (reply && pathname === '/api/home')
+        return send(res, {
+          ...reply,
+          body: { ...(reply.body as object), updated: pages.updated() },
+        });
       if (reply) return send(res, reply);
       return handleApi(url, place.storage, res, place.project);
     }
@@ -237,7 +234,7 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
       if (await route?.(req, res)) return;
       if (url.startsWith('/api/')) return api(req, res, url);
       if (url.startsWith('/login?')) return login(req, res, url);
-      return serveStatic(url, files, res);
+      return pages.send(url, res);
     };
     work().catch((error: unknown) => {
       process.stderr.write(`hawkeye serve: ${String(error)}\n`);
@@ -273,31 +270,6 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
       server.closeAllConnections();
     },
   };
-}
-
-function serveStatic(url: string, folder: string, res: ServerResponse): void {
-  const root = resolve(folder);
-  let path: string;
-  try {
-    path = decodeURIComponent(url.split(/[?#]/)[0]!);
-  } catch {
-    path = '/';
-  }
-  let file = resolve(root, `.${path}`);
-  if (file !== root && !file.startsWith(root + sep)) {
-    res.writeHead(403);
-    res.end();
-    return;
-  }
-  // The dashboard has its own routes: an unknown path is one of them.
-  if (!existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html');
-  const type = MIME_TYPES[extname(file)] ?? 'application/octet-stream';
-  const hashed = file.startsWith(join(root, 'assets') + sep);
-  res.writeHead(200, {
-    'Content-Type': type,
-    'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
-  });
-  res.end(readFileSync(file));
 }
 
 /**
@@ -388,7 +360,10 @@ export const serveCommand = new Command('serve')
   .option('-p, --port <number>', 'port', '4242')
   .option('-H, --host <address>', 'address to listen on', '127.0.0.1')
   .option('--no-open', 'do not open the browser')
-  .action(async (options: { port: string; host: string; open: boolean }) => {
+  .addOption(new Option('--app', 'answer the Mac application on the standard output').hideHelp())
+  .action(async (options: { port: string; host: string; open: boolean; app?: boolean }) => {
+    // Its answer holds a sign-in link.
+    if (options.app) refuseInsideAgent();
     const files = dashboardFolder();
     if (!files) {
       console.error(chalk.red('  The dashboard is not built. Run `pnpm build`.'));
@@ -398,6 +373,11 @@ export const serveCommand = new Command('serve')
     const store = new GuardStore();
     const project = startProject(findProject(process.cwd()), store);
     if (!project) {
+      if (options.app) {
+        console.log(JSON.stringify({ noProject: true }));
+        store.close();
+        return;
+      }
       console.error(chalk.red('  Go to the folder of a project, then type `hawkeye serve` again.'));
       store.close();
       process.exitCode = 1;
@@ -407,10 +387,30 @@ export const serveCommand = new Command('serve')
     const dashboard = createDashboard({ project, storage, store, files });
     let port: number;
     try {
-      port = await listen(dashboard.server, Number(options.port), options.host);
+      port = options.app
+        ? await listen(dashboard.server, 0, '127.0.0.1')
+        : await listen(dashboard.server, Number(options.port), options.host);
     } catch (error) {
       console.error(chalk.red(`  Cannot listen: ${(error as Error).message}`));
       process.exit(1);
+    }
+
+    const stop = (): void => {
+      if (options.app) endAppAccess(store);
+      dashboard.close();
+      storage.close();
+      store.close();
+      process.exit(0);
+    };
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+    if (options.app) {
+      endAppAccess(store);
+      const code = createLink(store, { name: person(), role: 'admin' }, true);
+      console.log(JSON.stringify({ url: `http://127.0.0.1:${port}/login?code=${code}` }));
+      // The application holds the other end. It closes with it, also after a crash.
+      process.stdin.on('end', stop).on('error', stop).resume();
+      return;
     }
 
     const base = `http://localhost:${port}`;
@@ -436,15 +436,6 @@ export const serveCommand = new Command('serve')
     console.log('');
     if (options.open && terminal && loadConfig(project).dashboard?.openBrowser !== false)
       openBrowser(link);
-
-    const stop = (): void => {
-      dashboard.close();
-      storage.close();
-      store.close();
-      process.exit(0);
-    };
-    process.on('SIGINT', stop);
-    process.on('SIGTERM', stop);
   });
 
 // ── hawkeye access ──
