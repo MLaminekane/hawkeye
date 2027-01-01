@@ -55,8 +55,9 @@ export function MacApp({ app, onDone }: { app: ToolsData['app']; onDone: () => P
         </p>
         <p className="text-hawk-text2">
           This dashboard in its own window, without a terminal. Its icon in the Dock shows how many
-          requests wait, also when the window is closed. Quit it, and the dashboard stops: the hooks
-          go on protecting.
+          requests wait, even with the window closed. The app remembers your project. Confirm
+          changes with Touch ID or your Mac password. Quitting leaves installed hooks and the
+          background monitor running.
         </p>
         {!app.compiler && (
           <>
@@ -111,7 +112,7 @@ export function Monitor({
             {service.running ? 'Running' : 'Not running'}
           </Tag>
           {service.installed
-            ? 'It starts at each login, and again if it stops.'
+            ? 'It starts at each login, restarts if it stops and runs while you are signed in and the machine is awake.'
             : service.running
               ? 'Only while the terminal that started it stays open.'
               : ''}

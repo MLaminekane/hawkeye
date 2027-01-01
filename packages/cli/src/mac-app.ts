@@ -13,12 +13,14 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { delimiter, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { xml } from './commands/monitor.js';
 import { CLI_ENTRY } from './guard.js';
@@ -38,12 +40,40 @@ export interface AppState {
   file: string;
 }
 
+// Snapshot the actual runtime, not just its paths. The signed bundle holds the reference hashes.
+function manifest(): Record<string, string> {
+  const core = dirname(fileURLToPath(import.meta.resolve('@mklamine/hawkeye-core')));
+  const dashboard = [join(SOURCE, '../../dashboard/dist'), join(SOURCE, '../dashboard')].find(
+    (folder) => existsSync(join(folder, 'index.html')),
+  );
+  if (!dashboard) throw new Error('Build the dashboard before installing the application');
+  const paths = [
+    getStableNodePath(),
+    join(core, '../package.json'),
+    join(SOURCE, '../package.json'),
+  ];
+  for (const folder of [dirname(CLI_ENTRY), core, dashboard]) {
+    for (const file of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+      if (file.isFile() && (folder === dashboard || /\.(js|json|cjs|mjs)$/.test(file.name)))
+        paths.push(join(file.parentPath, file.name));
+    }
+  }
+  return Object.fromEntries(
+    paths
+      .sort()
+      .map((path) => [path, createHash('sha256').update(readFileSync(path)).digest('hex')]),
+  );
+}
+
 /** What the application depends on. Written in it, to know later if it is still right. */
-function fingerprint(): string {
+function fingerprint(files = manifest()): string {
   const hash = createHash('sha256');
-  for (const name of ['Hawkeye.swift', 'Hawkeye.icns'])
+  for (const name of ['Hawkeye.swift', 'Native.swift', 'Hawkeye.icns'])
     hash.update(readFileSync(join(SOURCE, name)));
-  return hash.update(`${getStableNodePath()}\n${CLI_ENTRY}`).digest('hex');
+  return hash
+    .update(JSON.stringify(files))
+    .update(`${getStableNodePath()}\n${CLI_ENTRY}`)
+    .digest('hex');
 }
 
 /** Asked first: `swiftc` alone opens a window of the system when the tools are missing. */
@@ -81,7 +111,11 @@ export function appState(folder = userApps()): AppState {
   };
 }
 
-export function infoPlist(version: string, env: NodeJS.ProcessEnv = process.env): string {
+export function infoPlist(
+  version: string,
+  env: NodeJS.ProcessEnv = process.env,
+  files = manifest(),
+): string {
   const values: Record<string, string> = {
     CFBundleIdentifier: ID,
     CFBundleName: 'Hawkeye',
@@ -94,7 +128,7 @@ export function infoPlist(version: string, env: NodeJS.ProcessEnv = process.env)
     LSApplicationCategoryType: 'public.app-category.developer-tools',
     HawkeyeNode: getStableNodePath(),
     HawkeyeEntry: CLI_ENTRY,
-    HawkeyeSource: fingerprint(),
+    HawkeyeSource: fingerprint(files),
     // An empty or relative entry means the current folder: a project could then replace git.
     HawkeyePath: (env.PATH ?? '')
       .split(delimiter)
@@ -133,9 +167,12 @@ export async function installApp(folder = userApps(), flags: string[] = []): Pro
     mkdirSync(join(contents, 'MacOS'), { recursive: true });
     mkdirSync(join(contents, 'Resources'));
     const { version } = JSON.parse(readFileSync(join(SOURCE, '..', 'package.json'), 'utf8'));
-    writeFileSync(join(contents, 'Info.plist'), infoPlist(version));
+    const files = manifest();
+    writeFileSync(join(contents, 'Resources', 'Integrity.json'), JSON.stringify(files));
+    writeFileSync(join(contents, 'Info.plist'), infoPlist(version, process.env, files));
     copyFileSync(join(SOURCE, 'Hawkeye.icns'), join(contents, 'Resources', 'Hawkeye.icns'));
     const arch = process.arch === 'x64' ? 'x86_64' : 'arm64';
+    copyFileSync(join(SOURCE, 'Hawkeye.swift'), join(work, 'main.swift'));
     await run('/usr/bin/swiftc', [
       '-O',
       '-swift-version',
@@ -145,7 +182,8 @@ export async function installApp(folder = userApps(), flags: string[] = []): Pro
       ...flags,
       '-o',
       join(contents, 'MacOS', 'Hawkeye'),
-      join(SOURCE, 'Hawkeye.swift'),
+      join(work, 'main.swift'),
+      join(SOURCE, 'Native.swift'),
     ]).catch((error: { stderr?: string }) => {
       throw new Error(`The application was not compiled: ${(error.stderr ?? '').slice(0, 1000)}`);
     });

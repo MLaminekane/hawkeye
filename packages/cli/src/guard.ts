@@ -346,6 +346,8 @@ export interface GuardRequest {
   cwd: string;
   /** A person can answer a question in the agent right now. */
   interactive: boolean;
+  /** Name the agent gives to this run. Two hooks that see the same one count it once. */
+  call?: string;
 }
 
 export interface Verdict {
@@ -572,7 +574,7 @@ export class Guard {
         project,
       );
       const tampering = evaluation.signals.some((s) => s.category === 'guard_tampering');
-      const scope = store.consumeApproval(key, request.session);
+      const scope = store.consumeApproval(key, request.session, undefined, request.call);
       if (scope) {
         decision = 'allow';
         note = `Approved by a person (${scope}). `;
@@ -609,9 +611,10 @@ export class Guard {
     if (decision === 'ask' && request.tool.startsWith('mcp__') && !request.agent.startsWith('mcp:'))
       store.set(this.askedKey(request.tool, request.input), String(Date.now()));
 
-    this.remember(request, state, evaluation, decision);
     const notable = evaluation.signals.some((s) => s.score >= 0.3);
-    if (decision !== 'allow' || notable) {
+    const told = (decision !== 'allow' || notable) && this.firstTo(decision, request);
+    this.remember(request, state, evaluation, decision, told);
+    if (told) {
       store.append({
         ...entry,
         decision,
@@ -621,7 +624,7 @@ export class Guard {
         ...(work ? { detail: { work: work.id } } : {}),
       });
     }
-    if (decision === 'deny') {
+    if (told && decision === 'deny') {
       this.alert(evaluation.decision === 'ask' ? 'approval_needed' : 'blocked', {
         ...entry,
         decision,
@@ -645,6 +648,11 @@ export class Guard {
       approvalId,
       stopped: false,
     };
+  }
+
+  /** False when another hook of the same agent already did it for this run. */
+  firstTo(what: string, { session, call }: Pick<GuardRequest, 'session' | 'call'>): boolean {
+    return !call || this.store.first(`call:${what}:${this.config.project}:${session}:${call}`);
   }
 
   /** Reading stays possible: an agent has to be able to say why it stops. */
@@ -725,6 +733,7 @@ export class Guard {
     state: SessionState,
     evaluation: Evaluation,
     decision: Decision,
+    told: boolean,
   ): void {
     const { facts, signals } = evaluation;
     const change: Partial<SessionState> = {};
@@ -735,11 +744,12 @@ export class Guard {
       if (decision === 'allow' && signals.some((s) => s.id === 'cost_limit'))
         change.budgetSteps = step;
     }
-    if (decision !== 'deny' && Object.keys(change).length === 0) return;
+    const denied = decision === 'deny' && told;
+    if (!denied && Object.keys(change).length === 0) return;
     this.store.updateSession(request.session, (current) => ({
       ...current,
       ...change,
-      ...(decision === 'deny'
+      ...(denied
         ? {
             denials: [
               ...(current.denials ?? []).filter((t) => Date.now() - t < DENIAL_WINDOW),
@@ -788,8 +798,10 @@ export class Guard {
         score: scan.score,
         reason: `The result ${injection}`,
       };
-      this.store.append(entry);
-      this.alert('injection', entry);
+      if (this.firstTo('injection', request)) {
+        this.store.append(entry);
+        this.alert('injection', entry);
+      }
     }
     if (Object.keys(change).length > 0)
       this.store.updateSession(request.session, (current) => ({ ...current, ...change }));

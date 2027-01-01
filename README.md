@@ -250,7 +250,13 @@ A project can make the rules stricter. It cannot weaken them, or send alerts som
 hawkeye app install       # or the button in Settings > Tools and monitor
 ```
 
-It is compiled on your machine, so it needs the command line tools of Apple. Its icon in the Dock shows how many requests wait. Closing the window keeps that number. Quitting stops the dashboard, not the hooks.
+The app needs Apple's command line tools. It remembers your project, checks the engine at startup and
+uses private pipes. Touch ID or your Mac password confirms changes. After updating Node or Hawkeye,
+verify the update and run `hawkeye app install` again.
+
+Closing the window keeps the Dock badge active. Quitting stops the dashboard. Installed hooks still
+check agent actions. For background monitoring while signed in and awake, choose **Settings > Tools
+and monitor > Keep it running in the background** or run `hawkeye service install`.
 
 - **Home**: is this machine protected, observing, frozen or degraded, and why. Freeze, what waits for you, the latest decisions, what does not protect, one next step
 - **Approvals**: what the agent said, what the command would really do, the dry run, the time left
@@ -261,9 +267,15 @@ It is compiled on your machine, so it needs the command line tools of Apple. Its
 - **This machine**: programs that look wrong, who starts your agents, what is connected outside. Each finding says why, when it is harmless and what to do
 - **Applications**, **Intrusion tests**: what is installed, and what still gets through
 - **Sessions**, **Compare**: replay, files, cost and drift. What nobody measured is written "Not measured", never 0
-- **Projects**: add a project, check its agents, work without questions for a time, take back what was allowed
+- **Projects**: check every project of a folder or of your account, new ones included, and leave some out. Add a project, check its agents, work without questions for a time, take back what was allowed
 - **Packages**: dependencies of the project against the list of known bad packages
 - **Settings**: rules, approvals, people, API keys, tools and monitor, alerts, local model, team, data
+
+### Check every project at once
+
+In **Projects > Automatic protection**, choose your account or one folder such as `~/Developer`, and the folders to leave out. Claude Code and Codex are then checked in every project there, also in one you create tomorrow. Each project keeps its own history and rules. Restart your agents afterwards, and accept the hooks with `/hooks` in Codex.
+
+Only agents are checked, not every program you run. A session that starts in a folder left out is not checked there.
 
 Sources of every number: [docs/DASHBOARD.md](docs/DASHBOARD.md).
 

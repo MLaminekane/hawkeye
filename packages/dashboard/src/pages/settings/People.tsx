@@ -188,9 +188,16 @@ function Newcomer({ onDone }: { onDone: () => Promise<void> }) {
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('viewer');
   const [made, setMade] = useState<{ kind: 'link' | 'token'; text: string } | null>(null);
+  const native = window.location.protocol === 'hawkeye:';
   const local = ['localhost', '127.0.0.1'].includes(window.location.hostname);
   return (
     <div className="space-y-3 border-t border-hawk-border-subtle px-5 py-4 text-sm">
+      {native && (
+        <p>
+          Links and tokens need a separate dashboard server. Add the link path to the address
+          printed by hawkeye serve.
+        </p>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <Choice
           label="What to make"
@@ -225,7 +232,7 @@ function Newcomer({ onDone }: { onDone: () => Promise<void> }) {
           const worked = await run(async () => {
             const text =
               kind === 'link'
-                ? `${window.location.origin}/login?code=${(await manage.makeLink(name.trim(), role, code)).code}`
+                ? `${native ? '' : window.location.origin}/login?code=${(await manage.makeLink(name.trim(), role, code)).code}`
                 : (await manage.makeToken(name.trim(), role, 90, code)).token;
             setMade({ kind, text });
           });

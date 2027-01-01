@@ -107,19 +107,49 @@ L3 to L5 do not exist: a destructive, exposing or unknown command always needs a
 - The server keeps the pages it started with. After an update, a line says to restart it: a new page would
   not understand an old server.
 
+## Automatic protection
+
+Projects > Automatic protection installs one hook for the account in Claude Code and in Codex, with
+`--automatic` at its end. The choice is in `guard.db`, where a project cannot change it.
+
+- The hook runs for every session and asks whether it is covered: in the folder or the account, and not
+  left out. Links and letter case are resolved first.
+- Claude Code says where the session started. Both that folder and the current one count: a `cd` to a
+  folder left out does not end the checks. Codex only gives the current one.
+- The project is the repository around the folder, or a folder of it that has its own `.hawkeye`. The
+  folder that holds all your projects never lends them its rules.
+- When the choice is missing or unreadable, every project is checked, and the page says to choose again.
+- The list of projects is only read: links are not followed, and it stops at 4,000 folders or 500 projects
+  and says so. Nothing is written in a project before its first recorded action or "Prepare and open".
+- `.hawkeye` made by a recording ignores itself in Git. It is never written through a link.
+- A folder left out keeps the hooks it has of its own. When they disappear, the monitor still says so.
+- With two hooks on one call, the yes of a person, the journal and the history count it once.
+- Installing it replaces our hooks of the account, and leaves those of others. Both actions ask for the
+  personal code.
+
 ## The Mac application
 
-`packages/cli/app/Hawkeye.swift`: one window, one web view, no decision. `hawkeye app install` compiles it and
-puts it in `~/Applications`, with the paths of Node and of Hawkeye written in it. When one of them changes,
-Settings offers the update.
+Run `hawkeye app install` in your terminal to install or update the app in `~/Applications`.
+Quit the previous version first. The app remembers the last project even before an agent runs.
+If that folder disappears, it opens another known project, or the Projects page when there is none.
 
-- It starts `hawkeye serve --app` on a free port, and reads the sign-in link in a pipe. The cookie stays in
-  memory. This access ends when the application quits, and at its next start after a crash.
-- The server reads the other end of that pipe: it stops with the application, also when it is killed.
-- Another site opens in the browser of the person, never in the window.
-- An agent with the hooks may not change `Hawkeye.app`: a false window would collect the code of the person.
-- It is signed for this machine only. To give a ready application to somebody else, an Apple developer
-  account is needed.
+- `Hawkeye.swift` starts `hawkeye serve --native`. WebKit loads `hawkeye://dashboard/`.
+  The app and the engine exchange requests, replies and live updates over inherited pipes.
+  No dashboard port opens. The sign-in secret stays in the engine. Closing the pipe ends access.
+  Use a separate `hawkeye serve` for browser links and scripts.
+- `Native.swift` accepts API messages from the main dashboard frame. Each POST goes through
+  macOS authentication (Touch ID or a system fallback) before dispatch. The normal role and
+  approval code checks still apply. This extra prompt applies only to the Mac interface.
+- At startup the app checks its local signature and compares Node, the compiled CLI and core,
+  their package metadata and dashboard assets with SHA-256 hashes saved at installation.
+  Every update of Node or Hawkeye needs `hawkeye app install` again. If you did not update anything,
+  find out what changed first. This assumes a trusted installation.
+  It does not cover all third-party dependencies, changes after startup or replacement of the
+  entire locally signed app by someone controlling the account.
+- Closing the window keeps the badge active. Quitting ends the dashboard session.
+  Install the monitor separately in Settings > Tools and monitor or with `hawkeye service install`.
+  The LaunchAgent runs while signed in and awake, restarting at login or following a crash.
+  The monitor only watches and warns. The hooks refuse: see Automatic protection.
 
 ## Every command has a place
 

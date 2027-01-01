@@ -170,8 +170,18 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 
 ## L'application Mac (1er janvier)
 
-109. **Une fenêtre autour du même tableau de bord, pas une deuxième interface.** Un seul fichier Swift, sans dépendance. Electron aurait ajouté un navigateur entier à livrer et à tenir à jour.
+109. **Une fenêtre autour du même tableau de bord, pas une deuxième interface.** Swift et WebKit, sans dépendance supplémentaire. Electron aurait ajouté un navigateur entier à livrer et à tenir à jour.
 110. **Elle est compilée sur la machine de la personne.** Un binaire prêt demanderait un compte Apple payant, et personne ne pourrait le comparer à sa source. Le prix : il faut les outils de développement d'Apple.
-111. **Son accès vit en mémoire et finit avec elle.** Le lien passe par un tuyau que seule l'application lit. Un cookie écrit sur le disque aurait pu servir à un agent.
+111. **Son accès vit en mémoire et finit avec elle.** Le moteur garde le secret de connexion. Deux tubes privés transportent les requêtes et les réponses sans ouvrir de port. Un cookie écrit sur le disque aurait pu servir à un agent.
 112. **Un agent surveillé ne peut pas modifier `Hawkeye.app`.** Une fausse fenêtre recueillerait le code de la personne.
 113. **Le serveur garde les pages de son démarrage.** Une mise à jour pendant qu'il tournait donnait une page neuve à un vieux serveur, et la page « Applications » plantait chez la première personne qui l'a essayée.
+114. **Chaque action demande Touch ID ou le mot de passe du Mac.** Un programme qui sait cliquer ne peut plus rien changer dans l'application. Le prix : une confirmation de plus par action.
+115. **L'application vérifie le moteur avant de le lancer.** Ses empreintes sont dans le paquet signé. Chaque mise à jour oblige donc à réinstaller l'application. Cela n'arrête pas quelqu'un qui contrôle tout le compte.
+
+## Tous les projets à la fois (1er janvier)
+
+116. **Un crochet pour le compte, et non un par projet.** Un projet créé demain est vérifié dès la première action, et rien n'est écrit dans les dépôts.
+117. **Une session ne sort pas de la protection en changeant de dossier.** La première version regardait seulement le dossier courant : un `cd` vers un dossier exclu suffisait à ne plus être vérifié.
+118. **Sans réglage lisible, tout est vérifié.** Tout refuser aurait bloqué chaque projet du compte pour un réglage perdu. Tout laisser passer aurait été une porte.
+119. **Deux crochets sur une même action comptent pour un.** Le crochet du compte s'ajoute à celui du projet. Le premier utilisait l'accord de la personne, et le second refusait. L'un des deux ne peut pas s'effacer : rien ne prouve que l'autre tourne vraiment.
+120. **Le dossier qui contient les projets n'en est pas un.** Il ne leur prête ni ses règles ni son historique.

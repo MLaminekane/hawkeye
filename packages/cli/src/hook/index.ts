@@ -6,7 +6,8 @@
  */
 
 import { failureVerdict, findProject, Guard, type GuardRequest, type Verdict } from '../guard.js';
-import { sessionId, toolCall, toolOutput, type HookCall, type HookData } from './events.js';
+import { automaticProject } from '../workspaces.js';
+import { callId, sessionId, toolCall, toolOutput, type HookCall, type HookData } from './events.js';
 
 export type Source = 'claude' | 'codex';
 
@@ -47,7 +48,7 @@ export async function runHook(args: string[]): Promise<void> {
   const source: Source = option(args, 'source', 'claude') === 'codex' ? 'codex' : 'claude';
   let answer: Answer;
   try {
-    answer = await handle(event, source, await readStdin());
+    answer = await handle(event, source, await readStdin(), args.includes('--automatic'));
   } catch (error) {
     answer = isBefore(event)
       ? decisionAnswer(event, source, failureVerdict('', error))
@@ -65,7 +66,12 @@ export async function runHook(args: string[]): Promise<void> {
 const isBefore = (event: string): boolean =>
   event === 'PreToolUse' || event === 'PermissionRequest';
 
-export async function handle(event: string, source: Source, raw: string): Promise<Answer> {
+export async function handle(
+  event: string,
+  source: Source,
+  raw: string,
+  automatic = false,
+): Promise<Answer> {
   let data: HookData;
   try {
     data = JSON.parse(raw) as HookData;
@@ -75,12 +81,16 @@ export async function handle(event: string, source: Source, raw: string): Promis
     return decisionAnswer(event, source, failureVerdict('', error));
   }
   const cwd = typeof data.cwd === 'string' && data.cwd ? data.cwd : process.cwd();
+  // Claude Code also names where the session started, which a `cd` of the agent does not change.
+  const started = source === 'claude' ? process.env.CLAUDE_PROJECT_DIR : undefined;
+  const project = automatic ? automaticProject(started ? [started, cwd] : [cwd]) : findProject(cwd);
+  if (!project) return PASS;
   const context: HookContext = {
     event,
     source,
     data,
     cwd,
-    project: findProject(cwd),
+    project,
     agent: source === 'codex' ? 'codex' : 'claude-code',
     session: sessionId(data),
   };
@@ -107,7 +117,8 @@ async function beforeTool(context: HookContext): Promise<Answer> {
   try {
     guard = await Guard.open(context.project);
     const verdict = await guard.check(toRequest(context, call));
-    if (verdict.decision === 'deny') await recordRefusal(context, call, verdict);
+    if (verdict.decision === 'deny' && guard.firstTo('refused', toRequest(context, call)))
+      await recordRefusal(context, call, verdict);
     return decisionAnswer(event, source, verdict, guard.config.problem);
   } catch (error) {
     const failMode = guard?.config.failMode ?? 'closed';
@@ -144,6 +155,7 @@ function toRequest(context: HookContext, call: HookCall): GuardRequest {
     agent: context.agent,
     cwd: context.cwd,
     interactive: isInteractive(context),
+    call: callId(context.data),
   };
 }
 
@@ -183,11 +195,37 @@ export function decisionAnswer(
 
 // ── After a tool ran ──
 
+async function recordRun(
+  context: HookContext,
+  guard: Guard | null,
+  call: HookCall,
+  output: string,
+): Promise<void> {
+  const { data, project, session, agent, cwd, event } = context;
+  const [{ recordToolCall, openTraces }, { openSession }] = await Promise.all([
+    import('./record.js'),
+    import('./sessions.js'),
+  ]);
+  const storage = openTraces(project);
+  try {
+    const tracked = openSession(project, session, storage, agent, objective(data));
+    const { costUsd, drift } = recordToolCall(project, storage, tracked, call, output, data, {
+      cwd,
+      failed: event === 'PostToolUseFailure',
+      agent,
+    });
+    guard?.recordCost(session, costUsd);
+    await guard?.chargePassport(session, costUsd);
+    if (guard && drift?.flag === 'critical') onCriticalDrift(guard, context, drift);
+  } finally {
+    storage.close();
+  }
+}
+
 async function afterTool(context: HookContext): Promise<Answer> {
   const { data, project, session, agent, cwd, event } = context;
   const call = toolCall(data);
   const output = toolOutput(data);
-  const failed = event === 'PostToolUseFailure';
   const problems: string[] = [];
   let injection: string | null = null;
   let guard: Guard | null = null;
@@ -195,30 +233,17 @@ async function afterTool(context: HookContext): Promise<Answer> {
   try {
     guard = await Guard.open(project);
     guard.store.seen(project);
-    injection = guard.inspectResult({ ...call, session, agent, cwd }, output).injection;
+    injection = guard.inspectResult(
+      { ...call, session, agent, cwd, call: callId(data) },
+      output,
+    ).injection;
   } catch (error) {
     problems.push(text(error));
   }
 
   try {
-    const [{ recordToolCall, openTraces }, { openSession }] = await Promise.all([
-      import('./record.js'),
-      import('./sessions.js'),
-    ]);
-    const storage = openTraces(project);
-    try {
-      const tracked = openSession(project, session, storage, agent, objective(data));
-      const { costUsd, drift } = recordToolCall(project, storage, tracked, call, output, data, {
-        cwd,
-        failed,
-        agent,
-      });
-      guard?.recordCost(session, costUsd);
-      await guard?.chargePassport(session, costUsd);
-      if (guard && drift?.flag === 'critical') onCriticalDrift(guard, context, drift);
-    } finally {
-      storage.close();
-    }
+    if (!guard || guard.firstTo('ran', { session, call: callId(data) }))
+      await recordRun(context, guard, call, output);
   } catch (error) {
     problems.push(text(error));
   } finally {

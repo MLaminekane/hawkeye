@@ -158,11 +158,25 @@ const quietly = (steps: string[][]): void => {
 /** Starts the monitor now and at each login. Returns the file it wrote. */
 export function installService(service = serviceFor()): string {
   mkdirSync(dirname(service.file), { recursive: true });
-  if (existsSync(service.file)) quietly(service.stop);
+  const replaced = existsSync(service.file);
+  if (replaced) quietly(service.stop);
   writeFileSync(service.file, service.content);
-  for (const [command, ...args] of service.start)
-    execFileSync(command!, args, { stdio: ['ignore', 'inherit', 'inherit'] });
+  // launchd answers before the old monitor has ended, gives it 20 seconds, and refuses the new one
+  // in the meantime.
+  const deadline = Date.now() + (replaced ? 25_000 : 0);
+  for (const step of service.start) startStep(step, deadline);
   return service.file;
+}
+
+function startStep([command, ...args]: string[], deadline: number): void {
+  for (;;)
+    try {
+      execFileSync(command!, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+      return;
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
 }
 
 export function uninstallService(service = serviceFor()): boolean {

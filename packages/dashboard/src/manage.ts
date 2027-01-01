@@ -6,6 +6,7 @@ export type Target = 'claude' | 'codex';
 export type Scope = 'project' | 'local' | 'user';
 
 export interface Hook {
+  automatic?: boolean;
   target: Target;
   scope?: Scope;
   guards: boolean;
@@ -14,9 +15,17 @@ export interface Hook {
   problem: string | null;
 }
 
+export interface Coverage {
+  mode: 'folder' | 'account';
+  root: string | null;
+  excluded: string[];
+}
 export interface ProjectsData {
+  machine?: boolean;
+  incomplete?: boolean;
+  coverage?: Coverage | null;
   current: string;
-  projects: { path: string; hooks: Hook[] }[];
+  projects: { path: string; hooks: Hook[]; covered?: boolean; discovered?: boolean }[];
   /** Hooks of the account: they check every project. */
   everywhere: Hook[];
 }
@@ -134,6 +143,9 @@ const post = <T = { ok: boolean }>(path: string, body: object = {}): Promise<T> 
 
 export const manage = {
   projects: () => get<ProjectsData>('projects'),
+  cover: (choice: Coverage, code?: string) =>
+    post<Coverage>('projects/coverage', { ...choice, code }),
+  stopCoverage: (code?: string) => post('projects/coverage/stop', { code }),
   folders: (under: string) => get<{ folders: string[] }>('projects/folders', { under }),
   addProject: (folder: string) => post<{ path: string }>('projects/add', { folder }),
   installHooks: (place: { target: Target; scope: Scope; project?: string }) =>

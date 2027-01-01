@@ -1,7 +1,7 @@
 /** Writes what the agent did to `.hawkeye/traces.db`. Problems here never affect a decision. */
 
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, lstatSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DRIFT_CHECK,
@@ -22,7 +22,15 @@ import { withSessions, type HookSession } from './sessions.js';
 import { readClaudeCodeUsage } from './usage.js';
 
 export function openTraces(project: string): Storage {
-  mkdirSync(join(project, '.hawkeye'), { recursive: true, mode: 0o700 });
+  const state = join(project, '.hawkeye');
+  const created = mkdirSync(state, { recursive: true, mode: 0o700 });
+  if (
+    !lstatSync(state).isDirectory() ||
+    lstatSync(join(state, 'traces.db'), { throwIfNoEntry: false })?.isSymbolicLink()
+  )
+    throw new Error('Cannot record through a symbolic link');
+  // Account hooks may start before anyone has prepared the repository.
+  if (created) writeFileSync(join(state, '.gitignore'), '*\n', { flag: 'wx', mode: 0o600 });
   return new Storage(join(project, '.hawkeye', 'traces.db'));
 }
 

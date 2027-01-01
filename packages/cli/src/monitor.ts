@@ -16,6 +16,7 @@ import {
   type AlertTarget,
   type ProjectGuardConfig,
 } from './guard.js';
+import { coverage, covers } from './workspaces.js';
 import { hookStates } from './hook-config.js';
 import { serveKeys } from './key-door.js';
 import { watchMachine } from './watch/machine/index.js';
@@ -122,9 +123,16 @@ export async function inspect(store: GuardStore): Promise<string[]> {
   });
   if (audit.problem) problems.push(`Audit log: ${audit.problem}`);
 
+  const scope = coverage(store);
   for (const project of store.projects(Date.now() - 7 * 24 * HOUR)) {
     if (!existsSync(join(project, '.hawkeye'))) continue;
     const states = hookStates(project).filter((s) => s.guards && !s.problem);
+    if (scope && !covers(scope, project)) {
+      // Left out by a person, but hooks of its own can still protect it: say when they go away.
+      const own = `monitor.own-hooks:${project}`;
+      if (states.length > 0) store.set(own, 'yes');
+      else if (!store.get(own)) continue;
+    }
     const problem = states.length === 0 ? 'No agent hook is installed any more' : null;
     if (problem) problems.push(`${project}: ${problem}`);
     const { alerts } = await loadGuardConfig(project, store, store.home);

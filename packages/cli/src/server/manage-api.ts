@@ -37,6 +37,7 @@ import { parsePolicy, signSource, trustSignerKey } from '../governor/signed.js';
 import { endWork, grants, MOST_HOURS, startWork, takeBack } from '../grants.js';
 import { Guard, projectTrust, readProjectConfig } from '../guard.js';
 import {
+  configureAutomatic,
   buildHookConfig,
   hookStates,
   installHooks,
@@ -45,6 +46,7 @@ import {
   type HookScope,
   type HookTarget,
 } from '../hook-config.js';
+import { coverage, covers, discover, machineFolder, parseCoverage } from '../workspaces.js';
 import { appState, installApp, removeApp } from '../mac-app.js';
 import { addKey, DOOR_PORT, keys, PROVIDERS, removeKey } from '../key-door.js';
 import { proxyServer } from '../mcp-config.js';
@@ -112,6 +114,8 @@ export const NEEDS_CODE = new Set([
   'governor/shims/remove',
   'governor/trust-signer',
   'hooks/remove',
+  'projects/coverage',
+  'projects/coverage/stop',
   'journal/prune',
   'mcp/direct',
   'policies/replace',
@@ -145,31 +149,45 @@ export class ManageApi {
     );
   }
 
-  private projects(): Reply {
+  private projects(admin: boolean): Reply {
+    const scope = coverage(this.store);
+    const known = this.knownProjects().filter(
+      (path) => path !== machineFolder(this.store) && path !== scope?.root,
+    );
+    const scan = admin && scope ? discover(scope) : { paths: [], incomplete: false };
+    const installed = hookStates(this.project, true).filter(
+      (s) => s.scope === 'user' && (s.guards || s.problem),
+    );
     return ok({
       current: this.project,
-      projects: this.knownProjects().map((path) => ({
+      machine: this.project === machineFolder(this.store),
+      coverage: admin ? scope : null,
+      incomplete: scan.incomplete,
+      projects: [...new Set([...known, ...scan.paths])].map((path) => ({
+        discovered: !known.includes(path),
+        covered: scope ? covers(scope, path) : false,
         path,
-        hooks: hookStates(path)
-          .filter((s) => s.scope !== 'user' && (s.guards || s.problem))
-          .map(({ target, scope, guards, failsClosed, records, problem }) => ({
-            target,
-            scope,
-            guards,
-            failsClosed,
-            records,
-            problem,
-          })),
+        hooks: !known.includes(path)
+          ? []
+          : hookStates(path, true)
+              .filter((s) => s.scope !== 'user' && (s.guards || s.problem))
+              .map(({ target, scope, guards, failsClosed, records, problem }) => ({
+                target,
+                scope,
+                guards,
+                failsClosed,
+                records,
+                problem,
+              })),
       })),
-      everywhere: hookStates(this.project)
-        .filter((s) => s.scope === 'user' && (s.guards || s.problem))
-        .map(({ target, guards, failsClosed, records, problem }) => ({
-          target,
-          guards,
-          failsClosed,
-          records,
-          problem,
-        })),
+      everywhere: installed.map(({ target, guards, failsClosed, records, problem, command }) => ({
+        automatic: command.endsWith(' --automatic'),
+        target,
+        guards,
+        failsClosed,
+        records,
+        problem,
+      })),
     });
   }
 
@@ -308,7 +326,7 @@ export class ManageApi {
     try {
       switch (path) {
         case '/api/projects':
-          return this.projects();
+          return this.projects(admin);
         case '/api/projects/folders':
           return admin ? this.folders(get('under')) : bad('This needs the role admin', 403);
         case '/api/hooks/file': {
@@ -362,6 +380,16 @@ export class ManageApi {
   }
 
   private readonly actions: Record<string, Action> = {
+    'projects/coverage': (body, who) => {
+      const scope = parseCoverage(body);
+      configureAutomatic(this.store, this.project, scope);
+      this.note(who, 'Automatic agent checks updated', { action: JSON.stringify(scope) });
+      return scope;
+    },
+    'projects/coverage/stop': (_, who) => {
+      configureAutomatic(this.store, this.project, null);
+      this.note(who, 'Automatic agent checks stopped');
+    },
     'projects/add': ({ folder }) => {
       const typed = line(folder, 1000).replace(/^~(?=\/|$)/, homedir());
       if (!isAbsolute(typed)) throw new Error('Write the whole path of the folder');
@@ -377,6 +405,8 @@ export class ManageApi {
 
     'hooks/install': (body, who) => {
       const { target, scope, project } = this.hookPlace(body);
+      if (scope === 'user' && coverage(this.store))
+        throw new Error('Use automatic protection to change the account scope');
       const file = installHooks(target, scope, {
         project,
         guardrailsOnly: body.guardrailsOnly === true,

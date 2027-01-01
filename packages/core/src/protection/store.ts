@@ -723,10 +723,21 @@ export class GuardStore {
     return { ...request, status: approve ? 'approved' : 'refused' };
   }
 
-  /** Looks for a valid approval of this exact action, and uses it up when it covers one run. */
-  consumeApproval(key: string, session: string, lifetime = ONCE_LIFETIME): ApprovalScope | null {
+  /**
+   * Looks for a valid approval of this exact action, and uses it up when it covers one run. A
+   * project and the account can both have the hook: `call` names the run, so that the second one
+   * finds the same yes.
+   */
+  consumeApproval(
+    key: string,
+    session: string,
+    lifetime = ONCE_LIFETIME,
+    call?: string,
+  ): ApprovalScope | null {
+    const run = call && `call:used:${session}:${call}:${key}`;
     return this.db
       .transaction(() => {
+        if (run && this.get(run)) return 'once';
         const row = this.db
           .prepare(
             `SELECT id, scope FROM approvals WHERE fingerprint = @key AND status = 'approved' AND (
@@ -737,8 +748,10 @@ export class GuardStore {
           .get({ key, session, since: new Date(Date.now() - lifetime).toISOString() }) as
           { id: string; scope: ApprovalScope } | undefined;
         if (!row) return null;
-        if (row.scope === 'once')
+        if (row.scope === 'once') {
           this.db.prepare(`UPDATE approvals SET status = 'used' WHERE id = ?`).run(row.id);
+          if (run) this.first(run);
+        }
         return row.scope;
       })
       .immediate();
@@ -1005,7 +1018,9 @@ export class GuardStore {
   sweep(): void {
     const old = Date.now() - 24 * 60 * 60_000;
     this.db
-      .prepare(`DELETE FROM kv WHERE key LIKE 'asked:%' AND CAST(value AS INTEGER) < ?`)
+      .prepare(
+        `DELETE FROM kv WHERE (key LIKE 'asked:%' OR key LIKE 'call:%') AND CAST(value AS INTEGER) < ?`,
+      )
       .run(old);
     this.db
       .prepare(`DELETE FROM kv WHERE key LIKE 'osv:%' AND json_extract(value, '$.at') < ?`)
@@ -1013,6 +1028,14 @@ export class GuardStore {
     this.db
       .prepare(`DELETE FROM kv WHERE key LIKE 'offer:%' AND json_extract(value, '$.at') < ?`)
       .run(old);
+  }
+
+  /** True for the first one who says it, when several hooks see the same call. */
+  first(key: string): boolean {
+    return (
+      this.db.prepare('INSERT OR IGNORE INTO kv VALUES (?, ?)').run(key, String(Date.now()))
+        .changes > 0
+    );
   }
 
   set(key: string, value: string): void {

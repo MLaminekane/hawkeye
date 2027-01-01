@@ -3,6 +3,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { GuardStore } from '@mklamine/hawkeye-core/protection';
+import { coverage, covers, saveCoverage, type Coverage } from './workspaces.js';
 import { CLI_ENTRY } from './guard.js';
 import { refusesAttack } from './hook-check.js';
 
@@ -86,7 +88,7 @@ export function hookProgram(scope: HookScope): string {
 export function buildHookConfig(
   target: HookTarget,
   program: string,
-  options: { guardrailsOnly?: boolean } = {},
+  options: { automatic?: boolean; guardrailsOnly?: boolean } = {},
 ): HookConfig {
   const events = options.guardrailsOnly
     ? ['PreToolUse', ...(target === 'claude' ? ['ConfigChange'] : [])]
@@ -101,7 +103,7 @@ export function buildHookConfig(
           hooks: [
             {
               type: 'command',
-              command: `${program} hook-handler --source ${target} --event ${event}`,
+              command: `${program} hook-handler --source ${target} --event ${event}${options.automatic ? ' --automatic' : ''}`,
               ...(event === 'PreToolUse' ? { timeout: 30 } : {}),
               // Without this, Claude Code runs the tool when the hook cannot start or times out.
               // Codex has no equivalent.
@@ -164,7 +166,7 @@ export function removeHooks(settings: Settings): number {
 export function installHooks(
   target: HookTarget,
   scope: HookScope,
-  options: { guardrailsOnly?: boolean; project?: string } = {},
+  options: { automatic?: boolean; guardrailsOnly?: boolean; project?: string } = {},
 ): string {
   const file = hookFile(target, scope, options.project);
   const settings = readSettings(file);
@@ -220,7 +222,7 @@ export interface HookState {
 }
 
 /** Every hook file that exists for this project, with what it really covers. */
-export function hookStates(project = process.cwd()): HookState[] {
+export function hookStates(project = process.cwd(), raw = false): HookState[] {
   const states: HookState[] = [];
   for (const [target, scope] of [
     ['claude', 'user'],
@@ -250,6 +252,18 @@ export function hookStates(project = process.cwd()): HookState[] {
       state.failsClosed = before?.onFailure === 'block';
       state.records = find('PostToolUse') !== undefined;
       state.command = before?.command ?? '';
+      if (!raw && scope === 'user' && state.command.endsWith(' --automatic')) {
+        const store = new GuardStore();
+        try {
+          const chosen = coverage(store);
+          if (chosen && !covers(chosen, project)) continue;
+          if (!chosen)
+            state.problem =
+              'The choice of folders is missing, so every project is checked. Choose again in Projects';
+        } finally {
+          store.close();
+        }
+      }
       if (settings.disableAllHooks === true) state.problem = 'disableAllHooks is on';
     } catch (error) {
       state.problem = (error as Error).message;
@@ -257,4 +271,31 @@ export function hookStates(project = process.cwd()): HookState[] {
     states.push(state);
   }
   return states;
+}
+
+// Validate both destinations before writing. Restore only Hawkeye's changes if a later step fails.
+export function configureAutomatic(
+  store: GuardStore,
+  project: string,
+  next: Coverage | null,
+): void {
+  const account = hookStates(project, true).filter((state) => state.scope === 'user');
+  const issue = account.find((state) => state.problem);
+  if (issue) throw new Error(issue.problem!);
+  const changed: { file: string; before: Settings }[] = [];
+  try {
+    for (const target of ['claude', 'codex'] as const) {
+      const file = hookFile(target, 'user');
+      const automatic = account.find((s) => s.target === target)?.command.endsWith(' --automatic');
+      if (!next && !automatic) continue;
+      const before = readSettings(file);
+      if (next) installHooks(target, 'user', { automatic: true });
+      else uninstallHooks(target, 'user');
+      changed.push({ file, before });
+    }
+    saveCoverage(store, next);
+  } catch (error) {
+    for (const { file, before } of changed.reverse()) writeSettings(file, before);
+    throw error;
+  }
 }

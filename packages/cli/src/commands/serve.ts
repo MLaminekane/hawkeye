@@ -34,9 +34,11 @@ import { ControlApi } from '../server/control-api.js';
 import { GuardApi, type Reply } from '../server/guard-api.js';
 import { ManageApi } from '../server/manage-api.js';
 import { watchActivity } from '../server/live.js';
+import { nativeChannel, notifyApp } from '../server/native.js';
 import { loadPages } from '../server/pages.js';
 import { ProofApi } from '../server/proof-api.js';
 import { person, refuseInsideAgent } from './control.js';
+import { coverage, machineFolder } from '../workspaces.js';
 import { initProject } from './init.js';
 
 const MAX_BODY = 5 * 1024 * 1024;
@@ -57,6 +59,7 @@ const OPERATOR_ACTIONS =
 const isLoopback = (host: string): boolean => ['127.0.0.1', '::1', 'localhost'].includes(host);
 
 export interface DashboardOptions {
+  native?: () => boolean;
   project: string;
   storage: Storage;
   store: GuardStore;
@@ -90,7 +93,16 @@ async function readBody(req: IncomingMessage): Promise<string | null> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function createDashboard({ project, storage, store, files, tls, route }: DashboardOptions): {
+export function createDashboard({
+  project,
+  storage,
+  store,
+  files,
+  tls,
+  route,
+  native,
+}: DashboardOptions): {
+  answer: (req: IncomingMessage, res: ServerResponse) => void;
   server: Server;
   close: () => void;
 } {
@@ -108,13 +120,14 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
         store,
         project: path,
         broadcast,
-        watched: () => clients.size > 0,
+        watched: () => !!native || clients.size > 0,
       }),
     };
   };
   const pages = loadPages(files);
   const clients = new Map<WebSocket, IncomingMessage>();
   const broadcast = (message: Record<string, unknown>): void => {
+    if (native?.()) notifyApp({ event: message });
     const data = JSON.stringify(message);
     for (const [client, req] of clients) {
       // The access may have ended since this page was opened.
@@ -162,6 +175,14 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
     if (!place) return send(res, { status: 410, body: { error: 'This project is not here' } });
     const { guard, control, proof, manage } = place;
 
+    if (
+      native &&
+      pathname === '/api/home' &&
+      place.project !== machineFolder(store) &&
+      req.method === 'GET' &&
+      store.get('app.project') !== place.project
+    )
+      store.set('app.project', place.project);
     if (req.method === 'GET') {
       if (pathname === '/api/me') return send(res, { status: 200, body: who });
       const reply =
@@ -172,7 +193,11 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
       if (reply && pathname === '/api/home')
         return send(res, {
           ...reply,
-          body: { ...(reply.body as object), updated: pages.updated() },
+          body: {
+            ...(reply.body as object),
+            updated: pages.updated(),
+            machineOnly: place.project === machineFolder(store),
+          },
         });
       if (reply) return send(res, reply);
       return handleApi(url, place.storage, res, place.project);
@@ -261,6 +286,7 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
 
   return {
     server,
+    answer,
     close: () => {
       for (const { stopWatching } of [first, ...others.values()]) stopWatching();
       for (const other of others.values()) other.storage.close();
@@ -360,83 +386,120 @@ export const serveCommand = new Command('serve')
   .option('-p, --port <number>', 'port', '4242')
   .option('-H, --host <address>', 'address to listen on', '127.0.0.1')
   .option('--no-open', 'do not open the browser')
-  .addOption(new Option('--app', 'answer the Mac application on the standard output').hideHelp())
-  .action(async (options: { port: string; host: string; open: boolean; app?: boolean }) => {
-    // Its answer holds a sign-in link.
-    if (options.app) refuseInsideAgent();
-    const files = dashboardFolder();
-    if (!files) {
-      console.error(chalk.red('  The dashboard is not built. Run `pnpm build`.'));
-      process.exitCode = 1;
-      return;
-    }
-    const store = new GuardStore();
-    const project = startProject(findProject(process.cwd()), store);
-    if (!project) {
+  .addOption(new Option('--app', 'obsolete Mac app').hideHelp())
+  .addOption(new Option('--native', 'use private pipes for the Mac app').hideHelp())
+  .action(
+    async (options: {
+      port: string;
+      host: string;
+      open: boolean;
+      app?: boolean;
+      native?: boolean;
+    }) => {
       if (options.app) {
-        console.log(JSON.stringify({ noProject: true }));
-        store.close();
+        console.error(
+          'This Mac app needs an update. Quit it and run hawkeye app install in your terminal.',
+        );
+        process.exitCode = 1;
         return;
       }
-      console.error(chalk.red('  Go to the folder of a project, then type `hawkeye serve` again.'));
-      store.close();
-      process.exitCode = 1;
-      return;
-    }
-    const storage = new Storage(join(project, '.hawkeye', 'traces.db'));
-    const dashboard = createDashboard({ project, storage, store, files });
-    let port: number;
-    try {
-      port = options.app
-        ? await listen(dashboard.server, 0, '127.0.0.1')
-        : await listen(dashboard.server, Number(options.port), options.host);
-    } catch (error) {
-      console.error(chalk.red(`  Cannot listen: ${(error as Error).message}`));
-      process.exit(1);
-    }
-
-    const stop = (): void => {
-      if (options.app) endAppAccess(store);
-      dashboard.close();
-      storage.close();
-      store.close();
-      process.exit(0);
-    };
-    process.on('SIGINT', stop);
-    process.on('SIGTERM', stop);
-    if (options.app) {
-      endAppAccess(store);
-      const code = createLink(store, { name: person(), role: 'admin' }, true);
-      console.log(JSON.stringify({ url: `http://127.0.0.1:${port}/login?code=${code}` }));
-      // The application holds the other end. It closes with it, also after a crash.
-      process.stdin.on('end', stop).on('error', stop).resume();
-      return;
-    }
-
-    const base = `http://localhost:${port}`;
-    const link = `${base}/login?code=${createLink(store, { name: person(), role: 'admin' })}`;
-    const terminal = process.stdout.isTTY === true;
-    console.log('');
-    console.log(`  ${chalk.green('Hawkeye')} ${chalk.dim(project)}`);
-    if (port !== Number(options.port))
-      console.log(
-        chalk.yellow(
-          `  Port ${options.port} is taken, maybe by an older Hawkeye. This one uses ${port}.`,
-        ),
-      );
-    console.log(`  ${chalk.cyan(base)}`);
-    // Not in a log file, where another program could use it.
-    if (terminal) console.log(`  Sign in, once, within 10 minutes: ${chalk.cyan(link)}`);
-    else console.log('  To sign in: hawkeye access link');
-    if (!isLoopback(options.host))
-      console.log(
-        chalk.yellow('  Reachable from the network without encryption: put it behind HTTPS.'),
-      );
-    console.log(chalk.dim('  Ctrl+C to stop'));
-    console.log('');
-    if (options.open && terminal && loadConfig(project).dashboard?.openBrowser !== false)
-      openBrowser(link);
-  });
+      if (options.native) refuseInsideAgent();
+      const files = dashboardFolder();
+      if (!files) {
+        console.error(chalk.red('  The dashboard is not built. Run `pnpm build`.'));
+        process.exitCode = 1;
+        return;
+      }
+      const store = new GuardStore();
+      const here = options.native ? process.cwd() : findProject(process.cwd());
+      const last = options.native && here === homedir() ? store.get('app.project') : null;
+      let project: string | null;
+      if (options.native && here !== homedir() && dirname(here) !== here) {
+        // An explicit choice in the folder panel wins over an older project.
+        initProject(here);
+        project = here;
+      } else {
+        project =
+          last &&
+          last !== homedir() &&
+          store.projects(0).includes(last) &&
+          existsSync(join(last, '.hawkeye'))
+            ? last
+            : startProject(here, store);
+      }
+      if (options.native && (!project || project === coverage(store)?.root))
+        project = machineFolder(store);
+      if (!project) {
+        console.error(
+          chalk.red('  Go to the folder of a project, then type `hawkeye serve` again.'),
+        );
+        store.close();
+        process.exitCode = 1;
+        return;
+      }
+      const machine = project === machineFolder(store);
+      const storage = new Storage(machine ? ':memory:' : join(project, '.hawkeye', 'traces.db'));
+      let cookie = '';
+      const dashboard = createDashboard({
+        project,
+        storage,
+        store,
+        files,
+        native: options.native ? () => !!identify(store, { headers: { cookie } }) : undefined,
+      });
+      const stop = (): void => {
+        if (options.native) endAppAccess(store);
+        dashboard.close();
+        storage.close();
+        store.close();
+        process.exit(0);
+      };
+      process.on('SIGINT', stop);
+      process.on('SIGTERM', stop);
+      if (options.native) {
+        endAppAccess(store);
+        if (!machine) {
+          store.seen(project);
+          store.set('app.project', project);
+        }
+        const code = createLink(store, { name: person(), role: 'admin' }, true);
+        cookie = signIn(store, code, false)!.split(';')[0]!;
+        notifyApp({ ready: true, project: machine ? null : project });
+        nativeChannel(cookie, dashboard.answer, stop);
+        return;
+      }
+      let port: number;
+      try {
+        port = await listen(dashboard.server, Number(options.port), options.host);
+      } catch (error) {
+        console.error(chalk.red(`  Cannot listen: ${(error as Error).message}`));
+        process.exit(1);
+      }
+      const base = `http://localhost:${port}`;
+      const link = `${base}/login?code=${createLink(store, { name: person(), role: 'admin' })}`;
+      const terminal = process.stdout.isTTY === true;
+      console.log('');
+      console.log(`  ${chalk.green('Hawkeye')} ${chalk.dim(project)}`);
+      if (port !== Number(options.port))
+        console.log(
+          chalk.yellow(
+            `  Port ${options.port} is taken, maybe by an older Hawkeye. This one uses ${port}.`,
+          ),
+        );
+      console.log(`  ${chalk.cyan(base)}`);
+      // Not in a log file, where another program could use it.
+      if (terminal) console.log(`  Sign in, once, within 10 minutes: ${chalk.cyan(link)}`);
+      else console.log('  To sign in: hawkeye access link');
+      if (!isLoopback(options.host))
+        console.log(
+          chalk.yellow('  Reachable from the network without encryption: put it behind HTTPS.'),
+        );
+      console.log(chalk.dim('  Ctrl+C to stop'));
+      console.log('');
+      if (options.open && terminal && loadConfig(project).dashboard?.openBrowser !== false)
+        openBrowser(link);
+    },
+  );
 
 // ── hawkeye access ──
 

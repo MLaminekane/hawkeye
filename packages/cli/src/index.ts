@@ -78,7 +78,10 @@ if (process.env.HAWKEYE_BROKER && Object.hasOwn(BROKERED, userArgs[0] ?? '')) {
   // In a contained session, Hawkeye itself is out of reach: ask the part that runs outside.
   const { askBroker } = await import('./contain/client.js');
   const kind = BROKERED[userArgs[0] as keyof typeof BROKERED];
-  process.exit(await askBroker(kind, userArgs.slice(1), kind === 'hook' ? 2 : 77));
+  // Containment always checks against the broker's pinned project, regardless of account filters.
+  const args = userArgs.slice(1);
+  if (kind === 'hook' && args.at(-1) === '--automatic') args.pop();
+  process.exit(await askBroker(kind, args, kind === 'hook' ? 2 : 77));
 }
 if (userArgs[0] === 'hook-handler') {
   // Runs before every tool call: load nothing else.

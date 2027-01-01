@@ -34,6 +34,9 @@ export function sessionId(data: HookData): string {
   );
 }
 
+/** Given by the agent to each run of a tool, never by the model. */
+export const callId = (data: HookData): string | undefined => string(data.tool_use_id);
+
 /** Gives Codex tools the names and arguments Claude Code uses, so one policy covers both. */
 export function toolCall(data: HookData): HookCall {
   const tool = string(data.tool_name) ?? string(data.toolName) ?? '';

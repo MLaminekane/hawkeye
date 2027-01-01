@@ -75,6 +75,27 @@ afterEach(() => {
 });
 
 describe('projects and hooks', () => {
+  it('discovers projects without changing them, then picks up new ones and respects exclusions', async () => {
+    mkdirSync(at('other/first/.git'), { recursive: true });
+    mkdirSync(at('other/private/.git'), { recursive: true });
+    mkdirSync(at('other/first/sub'), { recursive: true });
+    writeFileSync(at('other/first/sub/package.json'), '{}');
+    const config = { mode: 'folder', root: at('other'), excluded: [at('other/private')] };
+    expect((await call('projects/coverage', config)).status).toBe(200);
+    expect(file('home/.codex/hooks.json')).toContain('--automatic');
+    expect(file('home/.claude/settings.json')).toContain('--automatic');
+    const listed = async () =>
+      (await call('projects')).body.projects.map((p: { path: string }) => p.path);
+    expect(await listed()).toEqual([at('shop'), at('other/first')]);
+    expect(existsSync(at('other/first/.hawkeye'))).toBe(false);
+    mkdirSync(at('other/second/.git'), { recursive: true });
+    expect(await listed()).toContain(at('other/second'));
+    expect((await call('projects/coverage', { ...config, root: '/' })).status).toBe(400);
+    expect((await call('projects/coverage/stop', {})).status).toBe(200);
+    expect(file('home/.claude/settings.json')).not.toContain('--automatic');
+    expect(await listed()).toEqual([at('shop')]);
+  });
+
   it('prepares a folder, connects the agents, and shows it', async () => {
     expect((await call('projects/folders?under=' + encodeURIComponent(at('oth')))).body).toEqual({
       folders: [at('other')],
@@ -134,6 +155,8 @@ describe('who may do what', () => {
     for (const role of ['viewer', 'operator'] as const)
       for (const [path, body] of [
         ['hooks/install', place],
+        ['projects/coverage', { mode: 'account', excluded: [] }],
+        ['projects/coverage/stop', {}],
         ['work/start', { hours: 1 }],
         ['access/link', { name: 'eve', role: 'admin' }],
         ['keys/add', { name: 'openai', provider: 'openai', value: 'sk-123456789' }],
@@ -156,6 +179,8 @@ describe('who may do what', () => {
   it('wants the personal code for what lowers the protection', async () => {
     expect((await call('approvers/add', { name: 'eve', newCode: 'other-code' })).status).toBe(400);
     expect((await call('approvers/add', { name: 'lea', newCode: 'first-code' })).status).toBe(200);
+    expect((await call('projects/coverage', { mode: 'account', excluded: [] })).status).toBe(403);
+    expect((await call('projects/coverage/stop', {})).status).toBe(403);
     await call('hooks/install', { target: 'claude', scope: 'local' });
     const place = { target: 'claude', scope: 'local' };
     expect((await call('hooks/remove', place)).body.error).toBe('Type your approval code');

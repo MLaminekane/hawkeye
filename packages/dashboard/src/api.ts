@@ -174,13 +174,39 @@ export function placed(): Record<string, string> {
   return project ? { 'X-Hawkeye-Project': encodeURIComponent(project) } : {};
 }
 
+interface NativeBridge {
+  webkit: {
+    messageHandlers: {
+      hawkeye: {
+        postMessage(message: object): Promise<{ status: number; type: string; data: string }>;
+      };
+    };
+  };
+}
+
+export async function dashboardRequest(path: string, options: RequestInit): Promise<Response> {
+  if (window.location.protocol !== 'hawkeye:') return fetch(path, options);
+  const bridge = (window as unknown as NativeBridge).webkit.messageHandlers.hawkeye;
+  const response = await bridge.postMessage({
+    method: options.method ?? 'GET',
+    path,
+    body: options.body ?? '',
+    project: new Headers(options.headers).get('X-Hawkeye-Project') ?? '',
+  });
+  const bytes = Uint8Array.from(atob(response.data), (c) => c.charCodeAt(0));
+  return new Response(bytes, {
+    status: response.status,
+    headers: { 'Content-Type': response.type },
+  });
+}
+
 export async function fetchJson<T>(url: string): Promise<T> {
-  return read<T>(await fetch(url, { cache: 'no-store', headers: placed() }));
+  return read<T>(await dashboardRequest(url, { cache: 'no-store', headers: placed() }));
 }
 
 export async function postJson<T>(url: string, body: unknown): Promise<T> {
   return read<T>(
-    await fetch(url, {
+    await dashboardRequest(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...placed() },
       body: JSON.stringify(body),
@@ -342,6 +368,7 @@ export interface Evidence {
 }
 
 export interface HomeData {
+  machineOnly?: boolean;
   /** Hawkeye changed on the disk since this server started. */
   updated?: boolean;
   project: string;
@@ -1018,7 +1045,15 @@ class HawkeyeWs {
   private listeners = new Set<WsListener>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
+  private readonly update = (event: Event) => {
+    for (const fn of this.listeners) fn((event as CustomEvent<WsMessage>).detail);
+  };
+
   connect(): void {
+    if (window.location.protocol === 'hawkeye:') {
+      window.addEventListener('hawkeye-update', this.update);
+      return;
+    }
     if (
       this.ws &&
       (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
@@ -1068,6 +1103,8 @@ class HawkeyeWs {
   }
 
   disconnect(): void {
+    if (window.location.protocol === 'hawkeye:')
+      window.removeEventListener('hawkeye-update', this.update);
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.ws) {
       this.ws.onclose = null;

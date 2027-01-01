@@ -301,11 +301,39 @@ try {
     await page.click(yes, scope);
   };
 
+  await journey('automatic checks can cover a folder and skip a private repository', async () => {
+    const collection = lab.path('collection');
+    for (const name of ['visible', 'private'])
+      mkdirSync(join(collection, name, '.git'), { recursive: true });
+    await page.open(`${base}/projects`);
+    await page.click('Inside one folder');
+    await page.fill('Folder containing projects', collection);
+    await page.fill('Excluded folders', join(collection, 'private'));
+    await proven('Enable protection', 'Yes, enable protection');
+    await page.sees('Restart your agents after installation');
+    await page.sees('Prepare and open');
+    assert.ok((await page.text()).includes('visible'));
+    assert.equal(
+      await page.evaluate(
+        () => document.querySelectorAll('[aria-label^="Project "][aria-label$="/private"]').length,
+      ),
+      0,
+    );
+    const file = lab.path('home/.codex/hooks.json');
+    assert.match(readFileSync(file, 'utf8'), /--automatic/);
+    mkdirSync(join(collection, 'new-shop', '.git'), { recursive: true });
+    await page.click('Refresh projects');
+    await page.sees('new-shop');
+    await proven('Stop automatic checks', 'Yes, stop automatic checks');
+    await page.sees('Enable protection');
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /--automatic/);
+  });
+
   await journey('a project is added and its agent checked, without a terminal', async () => {
     await page.open(`${base}/projects`);
     await page.fill('Add the folder of a project', second);
     await page.click('Add this project');
-    await page.sees('Its agents are not checked yet');
+    await page.sees('Check the status of each agent above');
     await page.click('Agents', row);
     await page.click('Check this agent', row);
     await page.sees('Written. Restart the agent');
@@ -427,6 +455,7 @@ try {
         'Send an agent',
         'Change the policy',
         'Add this project',
+        'Enable protection',
         'Stop asking me',
         'Register this person',
         'Make the link',

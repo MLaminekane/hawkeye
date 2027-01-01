@@ -16,13 +16,22 @@ import {
 } from '../../components/ui';
 import { manage, type Hook, type ProjectsData, type Scope, type Target } from '../../manage';
 import { useLoad, useProtection } from '../../state';
+import { Automatic, Browse } from './Automatic';
 import { Permissions, Trust, WorkSession } from './Allowed';
 import { AGENTS, checked, place, SCOPES } from './words';
 
 export function ProjectsPage() {
   const { can } = useProtection();
-  const { data, error, reload } = useLoad(manage.projects);
+  const { data, error, reload } = useLoad(manage.projects, '', false);
   const allowed = useLoad(manage.allowed);
+  const automatic = !!data?.coverage;
+  useEffect(() => {
+    if (!automatic) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) void reload();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [automatic, reload]);
   return (
     <>
       <Head title="Projects">
@@ -30,13 +39,22 @@ export function ProjectsPage() {
         project you open here.
       </Head>
       {error && <Failure message={error} onRetry={() => void reload()} />}
+      {data && can('admin') && (
+        <Automatic key={JSON.stringify(data.coverage)} data={data} onDone={reload} />
+      )}
       <Panel title="On this machine">
+        {data?.incomplete && (
+          <p className="px-5 py-3 text-sm text-hawk-text2">
+            Some folders could not be listed or the scan limit was reached. Agent checks still use
+            your chosen scope.
+          </p>
+        )}
         {!data && !error && <Loading />}
         {data && <ProjectList data={data} onDone={reload} />}
         {can('admin') && <AddProject onDone={reload} />}
       </Panel>
       {allowed.error && <Failure message={allowed.error} onRetry={() => void allowed.reload()} />}
-      {allowed.data && (
+      {allowed.data && !data?.machine && (
         <>
           <Trust data={allowed.data} onDone={allowed.reload} />
           <WorkSession data={allowed.data} onDone={allowed.reload} />
@@ -49,13 +67,13 @@ export function ProjectsPage() {
 }
 
 export function ProjectList({ data, onDone }: { data: ProjectsData; onDone: () => Promise<void> }) {
-  const { can } = useProtection();
+  const { can, run } = useProtection();
   const [open, setOpen] = useState<string | null>(null);
   if (data.projects.length === 0)
     return <Empty title="No project yet">Add the folder where your agent works.</Empty>;
   return (
     <ul>
-      {data.projects.map(({ path, hooks }) => (
+      {data.projects.map(({ path, hooks, covered, discovered }) => (
         <li key={path} aria-label={`Project ${path}`} className="row space-y-3 px-5 py-3.5">
           <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-1 basis-60">
@@ -67,9 +85,16 @@ export function ProjectList({ data, onDone }: { data: ProjectsData; onDone: () =
             {path === data.current ? (
               <span className="text-sm text-hawk-text2">On the screen</span>
             ) : (
-              <Button onClick={() => chooseProject(path)}>Open</Button>
+              <Button
+                onClick={async () => {
+                  if (discovered && !(await run(() => manage.addProject(path)))) return;
+                  chooseProject(path);
+                }}
+              >
+                {discovered ? 'Prepare and open' : 'Open'}
+              </Button>
             )}
-            {can('admin') && (
+            {can('admin') && !discovered && (
               <Button
                 aria-expanded={open === path}
                 onClick={() => setOpen(open === path ? null : path)}
@@ -80,7 +105,11 @@ export function ProjectList({ data, onDone }: { data: ProjectsData; onDone: () =
           </div>
           <dl className="space-y-1 text-sm">
             {AGENTS.map(({ target, name }) => {
-              const { tone, label, detail } = checked(target, hooks, data.everywhere);
+              const { tone, label, detail } = checked(
+                target,
+                hooks,
+                data.everywhere.filter((h) => !h.automatic || covered),
+              );
               return (
                 <div key={target} className="flex flex-wrap gap-x-3">
                   <dt className="w-28 text-hawk-text">{name}</dt>
@@ -92,7 +121,12 @@ export function ProjectList({ data, onDone }: { data: ProjectsData; onDone: () =
             })}
           </dl>
           {open === path && (
-            <Connect project={path} hooks={[...hooks, ...data.everywhere]} onDone={onDone} />
+            <Connect
+              automatic={!!data.coverage}
+              project={path}
+              hooks={[...hooks, ...data.everywhere.filter((h) => !h.automatic)]}
+              onDone={onDone}
+            />
           )}
         </li>
       ))}
@@ -101,10 +135,12 @@ export function ProjectList({ data, onDone }: { data: ProjectsData; onDone: () =
 }
 
 function Connect({
+  automatic,
   project,
   hooks,
   onDone,
 }: {
+  automatic: boolean;
   project: string;
   hooks: Hook[];
   onDone: () => Promise<void>;
@@ -114,7 +150,7 @@ function Connect({
   const [wanted, setWanted] = useState<Scope>('local');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const scopes = SCOPES[target];
+  const scopes = SCOPES[target].filter((s) => !automatic || s.value !== 'user');
   const scope = scopes.find((s) => s.value === wanted) ?? scopes[0]!;
   const installed = hooks.filter((h) => h.guards || h.problem);
   const install = async () => {
@@ -243,6 +279,7 @@ function AddProject({ onDone }: { onDone: () => Promise<void> }) {
           onChange={(event) => setFolder(event.target.value)}
         />
       </Labelled>
+      <Browse select={setFolder} />
       <datalist id="folders">
         {found.map((path) => (
           <option key={path} value={path} />
@@ -253,7 +290,7 @@ function AddProject({ onDone }: { onDone: () => Promise<void> }) {
       </Button>
       {added && (
         <p role="status" className="text-sm text-hawk-text">
-          Added. Its agents are not checked yet: choose “Agents” on its line.
+          Added. Check the status of each agent above.
         </p>
       )}
     </form>

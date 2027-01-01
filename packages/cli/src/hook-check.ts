@@ -46,7 +46,7 @@ export function refusesAttack(program: string, args: string[] = [], source = 'cl
 }
 
 const COMMAND =
-  /^(?:(hawkeye)|('[^']+'|[^\s']+) ('[^']+'|[^\s']+)) hook-handler --source (claude|codex) --event PreToolUse$/;
+  /^(?:(hawkeye)|('[^']+'|[^\s']+) ('[^']+'|[^\s']+)) hook-handler --source (claude|codex) --event PreToolUse(?: --automatic)?$/;
 
 /**
  * What is wrong with an installed hook, or null. The command comes from a file of the project, so

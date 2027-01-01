@@ -118,6 +118,24 @@ describe('dashboard api', () => {
     await expect(api.getStats()).rejects.toMatchObject({ status: 503, message: 'unavailable' });
   });
 
+  it('uses the native channel without a network fallback when authentication is cancelled', async () => {
+    const { postJson, fetchJson } = await loadApiModule();
+    const postMessage = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 200, type: 'application/json', data: btoa('{"ok":true}') })
+      .mockRejectedValueOnce(new Error('Cancelled'));
+    vi.stubGlobal('window', {
+      location: { protocol: 'hawkeye:' },
+      webkit: { messageHandlers: { hawkeye: { postMessage } } },
+    });
+    await expect(fetchJson('/api/me')).resolves.toEqual({ ok: true });
+    await expect(postJson('/api/resume', {})).rejects.toThrow('Cancelled');
+    expect(postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ method: 'POST', path: '/api/resume', body: '{}' }),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('builds the websocket URL from the current browser location', async () => {
     const listener = vi.fn();
 

@@ -1,28 +1,46 @@
-// The dashboard in a window of its own, without a terminal and without a browser.
-//
-// It decides nothing. It starts `hawkeye serve --app`, shows the page it gives, and stops it at the end.
-// The sign-in link comes through a pipe that only this process reads, and the cookie stays in memory:
-// another program of this account finds neither of them on the disk.
-//
-// `hawkeye app install` compiles this file on the machine and writes the paths below in Info.plist.
-
 import AppKit
+// The Mac dashboard uses private pipes to the verified engine.
+import LocalAuthentication
 import WebKit
 
 /// The same folder as the one the server calls home.
 let home = URL(
-  fileURLWithPath: ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory(), isDirectory: true)
+  fileURLWithPath: ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory(),
+  isDirectory: true)
 
-func setting(_ name: String) -> String? { Bundle.main.object(forInfoDictionaryKey: name) as? String }
+func setting(_ name: String) -> String? {
+  Bundle.main.object(forInfoDictionaryKey: name) as? String
+}
 
 enum Answer {
   case page(URL)
-  case noProject
   case failed(String)
 }
 
-/// One `hawkeye serve --app`. It ends with its input, so it never outlives the window, even after a crash.
 final class Server {
+  private var pending = [Int: Reply]()
+  private var serial = 0
+  var event: ((Frame) -> Void)?
+  private let writer = DispatchQueue(label: "ai.hawkeye.requests")
+
+  func request(
+    path: String, method: String = "GET", project: String = "", body: String = "",
+    reply: @escaping Reply
+  ) {
+    guard !stopping, process.isRunning else { return reply(nil) }
+    serial += 1
+    let id = serial
+    let frame: Frame = ["id": id, "path": path, "method": method, "project": project, "body": body]
+    guard var data = try? JSONSerialization.data(withJSONObject: frame) else { return reply(nil) }
+    data.append(10)
+    pending[id] = reply
+    writer.async { [weak self, input, data] in
+      do { try input.fileHandleForWriting.write(contentsOf: data) } catch {
+        DispatchQueue.main.async { [weak self] in self?.pending.removeValue(forKey: id)?(nil) }
+      }
+    }
+  }
+
   private let process = Process()
   private let input = Pipe()
   private let output = Pipe()
@@ -33,16 +51,26 @@ final class Server {
   private var stopping = false
 
   /// `answer` comes once. `ended` comes when a server that worked stops by itself. Both on the main thread.
-  func start(in folder: URL, answer: @escaping (Answer) -> Void, ended: @escaping (String) -> Void) {
+  func start(in folder: URL, answer: @escaping (Answer) -> Void, ended: @escaping (String) -> Void)
+  {
     guard let node = setting("HawkeyeNode"), let entry = setting("HawkeyeEntry") else {
       return answer(.failed("This copy of the application has no settings."))
     }
+    guard verifiedRuntime(node: node, entry: entry) else {
+      return answer(
+        .failed(
+          "Integrity check failed: Node or Hawkeye is not the one this application was installed with. If you updated it yourself, run `hawkeye app install` in your terminal. If you did not, find out what changed first."
+        ))
+    }
     var environment = ProcessInfo.processInfo.environment
+    for key in ["NODE_OPTIONS", "NODE_PATH", "CLAUDE_PROJECT_DIR"] {
+      environment.removeValue(forKey: key)
+    }
     // An application does not get the PATH of a terminal, and kubectl or git would look absent.
     if let path = setting("HawkeyePath") { environment["PATH"] = path }
     if let home = setting("HawkeyeHome") { environment["HAWKEYE_HOME"] = home }
     process.executableURL = URL(fileURLWithPath: node)
-    process.arguments = [entry, "serve", "--app"]
+    process.arguments = [entry, "serve", "--native"]
     process.currentDirectoryURL = folder
     process.environment = environment
     process.standardInput = input
@@ -58,17 +86,24 @@ final class Server {
       let data = handle.availableData
       if data.isEmpty { handle.readabilityHandler = nil }
       DispatchQueue.main.async {
-        guard let self, !self.answered else { return }
+        guard let self, !self.stopping else { return }
         self.heard.append(data)
-        guard let end = self.heard.firstIndex(of: 10) else { return }
-        let line = self.heard[..<end]
-        let said = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
-        if let text = said?["url"] as? String, let url = URL(string: text) {
-          once(.page(url))
-        } else if said?["noProject"] as? Bool == true {
-          // It ends after this answer, as expected.
-          self.stopping = true
-          once(.noProject)
+        while let end = self.heard.firstIndex(of: 10) {
+          let line = self.heard[..<end]
+          self.heard.removeSubrange(...end)
+          guard let frame = try? JSONSerialization.jsonObject(with: line) as? Frame else {
+            continue
+          }
+          if let id = frame["id"] as? Int {
+            self.pending.removeValue(forKey: id)?(frame)
+          } else if let update = frame["event"] as? Frame {
+            self.event?(update)
+          } else if frame["ready"] as? Bool == true {
+            once(
+              .page(
+                frame["project"] is NSNull
+                  ? dashboardURL.appendingPathComponent("projects") : dashboardURL))
+          }
         }
       }
     }
@@ -84,6 +119,7 @@ final class Server {
       // Its last words can arrive after its end.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
         guard let self, !self.stopping else { return }
+        self.stop()
         if self.answered { ended(self.complaint) } else { once(.failed(self.complaint)) }
       }
     }
@@ -94,23 +130,31 @@ final class Server {
 
   func stop() {
     stopping = true
+    let callbacks = pending.values
+    pending.removeAll()
+    for reply in callbacks { reply(nil) }
     if process.isRunning { process.terminate() }
   }
 }
 
 final class App: NSObject, NSApplicationDelegate {
   private var window: NSWindow!
-  private var web: WKWebView!
-  private var server: Server?
+  var authentication: LAContext?
+  var tasks = Set<ObjectIdentifier>()
+  var web: WKWebView!
+  var server: Server?
   private var origin: URL?
   private var title: NSKeyValueObservation?
   private var waiting = 0
 
-  /// What the page keeps in the browser. Its address changes at each start, so it is kept here.
+  /// WebKit storage is ephemeral. Keep only the selected project and theme.
   private let kept = ["hawkeye-theme", "hawkeye-project"]
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let settings = WKWebViewConfiguration()
+    settings.setURLSchemeHandler(self, forURLScheme: "hawkeye")
+    settings.userContentController.addScriptMessageHandler(
+      self, contentWorld: .page, name: "hawkeye")
     settings.websiteDataStore = .nonPersistent()
     if #available(macOS 14.0, *) {
       // A closed window still has to learn that an agent waits.
@@ -136,19 +180,35 @@ final class App: NSObject, NSApplicationDelegate {
       window.makeKeyAndOrderFront(nil)
       NSApp.activate(ignoringOtherApps: true)
     #endif
-    open(home)
+    let saved = UserDefaults.standard.string(forKey: "hawkeye-project").map {
+      URL(fileURLWithPath: $0)
+    }
+    if let saved, saved != home, saved.path != "/",
+      FileManager.default.fileExists(atPath: saved.appendingPathComponent(".hawkeye").path)
+    {
+      open(saved)
+    } else {
+      open(home)
+    }
   }
 
   private func open(_ folder: URL) {
+    authentication?.invalidate()
+    authentication = nil
     server?.stop()
     let next = Server()
     server = next
+    next.event = { [weak self] frame in
+      self?.web.callAsyncJavaScript(
+        "window.dispatchEvent(new CustomEvent('hawkeye-update', {detail: update}))",
+        arguments: ["update": frame], in: nil, in: .page
+      ) { _ in }
+    }
     next.start(
       in: folder,
       answer: { [weak self] answer in
         switch answer {
         case .page(let url): self?.show(url)
-        case .noProject: self?.chooseProject()
         case .failed(let why): self?.failed("Hawkeye did not start", why)
         }
       },
@@ -175,17 +235,6 @@ final class App: NSObject, NSApplicationDelegate {
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
     web.load(URLRequest(url: link))
-  }
-
-  /// Nothing was ever recorded on this machine: the person shows where their agent works.
-  private func chooseProject() {
-    let panel = NSOpenPanel()
-    panel.canChooseDirectories = true
-    panel.canChooseFiles = false
-    panel.message = "Choose the folder of a project where an agent works. Hawkeye creates .hawkeye in it."
-    panel.prompt = "Choose"
-    guard panel.runModal() == .OK, let folder = panel.url else { return NSApp.terminate(nil) }
-    open(folder)
   }
 
   private func failed(_ what: String, _ why: String) {
@@ -254,13 +303,16 @@ final class App: NSObject, NSApplicationDelegate {
     return .terminateLater
   }
 
-  func applicationWillTerminate(_ notification: Notification) { server?.stop() }
+  func applicationWillTerminate(_ notification: Notification) {
+    authentication?.invalidate()
+    server?.stop()
+  }
 
   @objc func reload(_ sender: Any?) { web.reload() }
 }
 
 extension App: WKNavigationDelegate {
-  private func ours(_ url: URL) -> Bool {
+  func ours(_ url: URL) -> Bool {
     url.scheme == origin?.scheme && url.host == origin?.host && url.port == origin?.port
   }
 
@@ -274,7 +326,7 @@ extension App: WKNavigationDelegate {
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {
     guard let url = action.request.url else { return decisionHandler(.cancel) }
-    if action.shouldPerformDownload { return decisionHandler(.download) }
+    if action.shouldPerformDownload && url.scheme == "blob" { return decisionHandler(.download) }
     if ours(url) { return decisionHandler(.allow) }
     decisionHandler(.cancel)
     if action.navigationType == .linkActivated { outside(url) }

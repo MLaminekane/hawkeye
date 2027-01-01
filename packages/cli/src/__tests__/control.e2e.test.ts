@@ -1,12 +1,12 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer as createHttp, type Server } from 'node:http';
 import { createServer as createTcp, type AddressInfo, type Server as TcpServer } from 'node:net';
 import { delimiter, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { GuardStore } from '@mklamine/hawkeye-core/protection';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { serviceFor } from '../commands/monitor.js';
+import { installService, serviceFor } from '../commands/monitor.js';
 import { CLI, sandbox, type Sandbox } from './harness.js';
 
 let box: Sandbox;
@@ -404,6 +404,25 @@ describe('the monitor', () => {
     expect(serviceFor('darwin', '/Users/me').content).toContain('<key>KeepAlive</key><true/>');
     expect(serviceFor('linux', '/home/me').content).toContain('Restart=always');
     expect(() => serviceFor('win32')).toThrow(/macOS and Linux/);
+  });
+
+  it('is replaced once the old one has ended, as launchd wants', () => {
+    const at = (name: string): string => join(box.root, name);
+    const sh = (script: string): string[] => ['/bin/sh', '-c', script];
+    const service = {
+      file: at('service'),
+      content: 'new',
+      start: [
+        sh(`test ! -e '${at('ending')}' && touch '${at('started')}' || { echo busy >&2; exit 5; }`),
+      ],
+      stop: [sh(`touch '${at('ending')}'; (sleep 1; rm '${at('ending')}') >/dev/null 2>&1 &`)],
+    };
+    writeFileSync(at('ending'), '');
+    // Nothing to wait for at the first installation: the reason is given at once.
+    expect(() => installService(service)).toThrow(/busy/);
+    expect(existsSync(at('started'))).toBe(false);
+    expect(installService(service)).toBe(service.file);
+    expect(existsSync(at('started'))).toBe(true);
   });
 });
 

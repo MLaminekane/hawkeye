@@ -1,6 +1,7 @@
 /** The Mac application: the server it starts on every system, and the real window on a Mac. */
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,55 +35,83 @@ const access = () => {
 
 /** What the application does, without its window. */
 async function serve(env: NodeJS.ProcessEnv = {}, cwd = box.project) {
-  const started = spawn(process.execPath, [CLI, 'serve', '--app'], {
+  const started = spawn(process.execPath, [CLI, 'serve', '--native'], {
     cwd,
     env: { ...box.env, ...env },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   child = started;
   const ended = once(started, 'exit');
-  let text = '';
-  for await (const chunk of started.stdout) {
-    text += chunk;
-    if (text.includes('\n')) break;
-  }
-  return { started, ended, text };
+  const lines = createInterface({ input: started.stdout })[Symbol.asyncIterator]();
+  const text = (await lines.next()).value ?? '';
+  return { started, ended, text, lines };
 }
 
-describe('serve --app', () => {
-  it('gives its link to the one who started it, and stops with it', async () => {
-    const { started, ended, text } = await serve();
-    const { url } = JSON.parse(text) as { url: string };
-    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/login\?code=/);
-    const answer = await fetch(url, { redirect: 'manual' });
-    const cookie = answer.headers.get('set-cookie')!.split(';')[0]!;
-    const me = await fetch(new URL('/api/me', url), { headers: { cookie } });
-    expect(await me.json()).toMatchObject({ role: 'admin' });
+describe('serve --native', () => {
+  it('serves the API on pipes without exposing a sign-in URL, and stops on EOF', async () => {
+    const { started, ended, text, lines } = await serve();
+    expect(JSON.parse(text)).toEqual({ ready: true, project: box.project });
+    started.stdin!.write(
+      JSON.stringify({ id: 1, method: 'GET', path: '/api/me', body: '', project: '' }) + '\n',
+    );
+    const frame = JSON.parse((await lines.next()).value);
+    expect(frame).toMatchObject({ id: 1, status: 200 });
+    expect(JSON.parse(Buffer.from(frame.data, 'base64').toString())).toMatchObject({
+      role: 'admin',
+    });
     expect(access()).toMatchObject([{ kind: 'browser', app: true }]);
-
     started.stdin!.end();
     expect((await ended)[0]).toBe(0);
     expect(access()).toEqual([]);
   });
 
-  it('ends what a crash left behind, and nothing else', async () => {
+  it('remembers a folder without agent activity and cleans up after a crash', async () => {
     const first = await serve();
-    const { url } = JSON.parse(first.text) as { url: string };
-    await fetch(url, { redirect: 'manual' });
     first.started.kill('SIGKILL');
     await first.ended;
     box.cli(['access', 'token', '--name', 'ci']);
     expect(access()).toHaveLength(2);
-    const second = await serve();
-    expect(access()).toMatchObject([{ name: 'ci' }]);
+    const second = await serve({}, box.home);
+    expect(JSON.parse(second.text)).toEqual({ ready: true, project: box.project });
+    expect(access().filter((a) => !a.app)).toMatchObject([{ name: 'ci' }]);
     second.started.stdin!.end();
     await second.ended;
   });
 
-  it('asks for a project when there is none, and answers no agent', async () => {
+  it('uses an explicit new folder and forgets it when deleted', async () => {
+    const store = new GuardStore(box.env.HAWKEYE_HOME);
+    store.seen(box.project);
+    store.close();
+    const other = join(box.root, 'other');
+    mkdirSync(other);
+    const first = await serve({}, other);
+    expect(JSON.parse(first.text).project).toBe(other);
+    first.started.stdin!.end();
+    await first.ended;
+    rmSync(other, { recursive: true });
+    const again = await serve({}, box.home);
+    expect(JSON.parse(again.text).project).toBe(box.project);
+    again.started.stdin!.end();
+    await again.ended;
+    expect(existsSync(other)).toBe(false);
+  });
+
+  it('opens without a project and answers no agent', async () => {
     rmSync(join(box.project, '.hawkeye'), { recursive: true });
-    const { ended, text } = await serve({ CLAUDE_PROJECT_DIR: undefined }, box.home);
-    expect(JSON.parse(text)).toEqual({ noProject: true });
+    const { started, ended, text, lines } = await serve(
+      { CLAUDE_PROJECT_DIR: undefined },
+      box.home,
+    );
+    expect(JSON.parse(text)).toEqual({ ready: true, project: null });
+    started.stdin!.write(
+      JSON.stringify({ id: 2, method: 'GET', path: '/api/projects', project: '', body: '' }) + '\n',
+    );
+    const frame = JSON.parse((await lines.next()).value);
+    expect(JSON.parse(Buffer.from(frame.data, 'base64').toString())).toMatchObject({
+      machine: true,
+      projects: [],
+    });
+    started.stdin!.end();
     await ended;
     const agent = await serve({ CLAUDECODE: '1' });
     expect(agent.text).toBe('');
@@ -113,6 +142,17 @@ describe.skipIf(!appState().compiler)('the window', () => {
     expect(appState(folder)).toMatchObject({ installed: true, outdated: false });
     expect(spawnSync('codesign', ['--verify', join(folder, 'Hawkeye.app')]).status).toBe(0);
 
+    const fresh = spawnSync(join(folder, 'Hawkeye.app/Contents/MacOS/Hawkeye'), [], {
+      env: { ...box.env, CFFIXED_USER_HOME: box.home },
+      timeout: 20000,
+      encoding: 'utf8',
+    });
+    expect(fresh.status, fresh.stderr).toBe(0);
+    const firstScreen = JSON.parse(fresh.stdout);
+    expect(firstScreen[0]).toBe('/projects');
+    expect(firstScreen[4]).toContain('Automatic protection');
+    expect(firstScreen[4]).toContain('Choose folder');
+    expect(existsSync(join(box.home, '.gitignore'))).toBe(false);
     // The last project is the one it opens: it starts from the home folder.
     const store = new GuardStore(box.env.HAWKEYE_HOME);
     store.seen(box.project);
@@ -136,6 +176,24 @@ describe.skipIf(!appState().compiler)('the window', () => {
     });
     expect(page).toContain('Freeze changes');
     await expect.poll(access, { timeout: 5000 }).toEqual([]);
+
+    // Change only the test bundle's expected digest and re-sign it. Even a valid
+    // bundle signature must not let a different runtime start.
+    const bundle = join(folder, 'Hawkeye.app');
+    const manifest = join(bundle, 'Contents/Resources/Integrity.json');
+    const files = JSON.parse(readFileSync(manifest, 'utf8'));
+    expect(files[CLI]).toMatch(/^[0-9a-f]{64}$/);
+    files[CLI] = '0'.repeat(64);
+    writeFileSync(manifest, JSON.stringify(files));
+    expect(spawnSync('/usr/bin/codesign', ['--force', '--sign', '-', bundle]).status).toBe(0);
+    const blocked = spawnSync(join(bundle, 'Contents/MacOS/Hawkeye'), [], {
+      env: { ...box.env, CFFIXED_USER_HOME: box.home },
+      timeout: 10000,
+      encoding: 'utf8',
+    });
+    expect(blocked.status).toBe(1);
+    expect(blocked.stdout).toContain('Integrity check failed');
+    expect(access()).toEqual([]);
   }, 120_000);
 
   it('never replaces or removes another application with the same name', async () => {

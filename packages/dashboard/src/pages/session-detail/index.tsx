@@ -13,6 +13,7 @@ import {
 import {
   api,
   hawkeyeWs,
+  dashboardRequest,
   placed,
   type SessionData,
   type EventData,
@@ -278,7 +279,9 @@ export function SessionDetailPage() {
   const handleExportPDF = async () => {
     setPdfLoading(true);
     try {
-      const res = await fetch(`/api/sessions/${session.id}/export-pdf`, { headers: placed() });
+      const res = await dashboardRequest(`/api/sessions/${session.id}/export-pdf`, {
+        headers: placed(),
+      });
       if (!res.ok) throw new Error('PDF export failed');
       save(`hawkeye-${session.id.slice(0, 8)}.pdf`, await res.blob(), 'application/pdf');
       setFeedback({ tone: 'success', message: 'PDF exported' });

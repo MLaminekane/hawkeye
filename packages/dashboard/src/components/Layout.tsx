@@ -242,7 +242,7 @@ function Shell() {
             className="block rounded-[10px] bg-hawk-text/5 px-2.5 py-1.5 text-sm font-medium text-hawk-text hover:bg-hawk-text/10"
           >
             <span className="block text-xs font-normal text-hawk-text2">Project</span>
-            <Folder path={home.project} />
+            {home.machineOnly ? 'This Mac' : <Folder path={home.project} />}
           </Link>
         )}
         <Menu />
