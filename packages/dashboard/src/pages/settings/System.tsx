@@ -1,10 +1,14 @@
+import { useState } from 'react';
 import { api, type SystemData } from '../../api';
-import { Code, Command, Empty, Facts, Loading, Panel, Tag } from '../../components/ui';
+import { ProvenButton } from '../../components/Proven';
+import { Empty, Facts, INPUT, Labelled, Loading, More, Panel, Tag } from '../../components/ui';
+import { manage } from '../../manage';
 import { ago, moment } from '../../protection';
-import { useLoad } from '../../state';
+import { useLoad, useProtection } from '../../state';
 import { bytes } from './status';
+import { Cluster, Invite, Join, Leave, RemoveMachine } from './TeamActions';
 
-/** Who answers, and how. People are added in a terminal: an agent can reach this page's server. */
+/** Who answers, and how. */
 export function ApprovalSettings() {
   const { data, error } = useLoad(api.policy);
   const people = useLoad(api.approvals);
@@ -47,10 +51,9 @@ export function ApprovalSettings() {
         />
         <div className="space-y-2 text-sm text-hawk-text2">
           <p>
-            Give each person a code. An agent that opened this page could click; it does not have
-            the code.
+            An agent that opened this page could click; it does not have the code of a person.{' '}
+            <More to="/settings?part=people">Give each person a code</More>
           </p>
-          <Command>hawkeye approvers add &lt;name&gt;</Command>
           <p>
             Times, two people and Slack are part of the policy, so that they are versioned with it.
           </p>
@@ -60,19 +63,26 @@ export function ApprovalSettings() {
   );
 }
 
-export function Team({ system: { team, access } }: { system: SystemData }) {
+export function Team({
+  system: { team, serves },
+  onDone,
+}: {
+  system: SystemData;
+  onDone: () => Promise<void>;
+}) {
+  const { can } = useProtection();
   return (
     <>
       <Panel title="Team server">
         {!team && (
           <Empty title="This machine works alone">
             A team server keeps a copy of the journal somewhere an agent of this machine cannot
-            rewrite it. To start one: <Code>hawkeye team serve</Code>. To follow one:{' '}
-            <Code>hawkeye team join &lt;url&gt; &lt;code&gt;</Code>
+            rewrite it, and answers for several machines.
           </Empty>
         )}
+        {!team && !serves && can('admin') && <Join onDone={onDone} />}
         {team?.role === 'member' && (
-          <div className="px-5 py-4">
+          <div className="space-y-4 px-5 py-4">
             <Facts
               rows={[
                 ['Follows', `${team.name}, ${team.url}`],
@@ -87,6 +97,7 @@ export function Team({ system: { team, access } }: { system: SystemData }) {
                 ],
               ]}
             />
+            {can('admin') && <Leave name={team.name} onDone={onDone} />}
           </div>
         )}
         {team?.role === 'server' && (
@@ -104,47 +115,24 @@ export function Team({ system: { team, access } }: { system: SystemData }) {
                       ? 'Blocks'
                       : 'Only observes'}
                 </Tag>
-                <span className="text-hawk-text2">
+                <span className="min-w-0 flex-1 basis-40 text-hawk-text2">
                   Hawkeye {machine.version}, {ago(machine.seen)}
                 </span>
+                {can('admin') && <RemoveMachine name={machine.name} onDone={onDone} />}
               </li>
             ))}
           </ul>
         )}
+        {/* A server shows it is one as soon as a machine joined. The first is invited from here too. */}
+        {team?.role !== 'member' && can('admin') && (team || serves) && <Invite onDone={onDone} />}
       </Panel>
-      <Panel title="Who can open this dashboard">
-        {access === null && <Empty title="Only an admin sees this list" />}
-        {access && (
-          <ul>
-            {access.map((grant) => (
-              <li
-                key={grant.id}
-                className="flex flex-wrap items-center gap-3 row px-5 py-2.5 text-sm"
-              >
-                <span className="font-medium text-hawk-text">{grant.name}</span>
-                <span className="text-hawk-text2">
-                  {grant.role}, {grant.kind === 'token' ? 'program' : 'browser'},{' '}
-                  {grant.expires === null
-                    ? 'without end'
-                    : `until ${moment(new Date(grant.expires).toISOString())}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="space-y-2 border-t border-hawk-border-subtle px-5 py-3 text-sm text-hawk-text2">
-          <p>
-            Sign-in with your company account (SSO) does not exist. People open a link made in a
-            terminal, which works once:
-          </p>
-          <Command>hawkeye access link --name &lt;name&gt; --role viewer</Command>
-        </div>
-      </Panel>
+      {can('admin') && <Cluster />}
     </>
   );
 }
 
 export function Data({ system }: { system: SystemData }) {
+  const { can } = useProtection();
   return (
     <Panel title="What is kept, and where">
       <div className="px-5 py-4">
@@ -177,6 +165,43 @@ export function Data({ system }: { system: SystemData }) {
           ]}
         />
       </div>
+      {can('admin') && <Prune />}
     </Panel>
+  );
+}
+
+function Prune() {
+  const { run } = useProtection();
+  const [days, setDays] = useState('90');
+  const [removed, setRemoved] = useState<number | null>(null);
+  return (
+    <div className="space-y-3 border-t border-hawk-border-subtle px-5 py-4 text-sm">
+      <div className="max-w-xs">
+        <Labelled label="Remove the entries of the journal older than, in days">
+          <input
+            className={INPUT}
+            type="number"
+            min={1}
+            value={days}
+            onChange={(event) => setDays(event.target.value)}
+          />
+        </Labelled>
+      </div>
+      <ProvenButton
+        look="danger"
+        disabled={!(Number(days) >= 1)}
+        why={`Everything decided more than ${days} days ago is deleted for good. The rest stays verifiable.`}
+        onConfirm={(code) =>
+          run(async () => setRemoved((await manage.prune(Number(days), code)).removed))
+        }
+      >
+        Remove them
+      </ProvenButton>
+      {removed !== null && (
+        <p role="status" className="text-hawk-text">
+          {removed.toLocaleString()} entries removed.
+        </p>
+      )}
+    </div>
   );
 }

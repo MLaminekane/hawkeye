@@ -9,7 +9,7 @@ import { makeCertificate } from '../governor/certificate.js';
 import { identify, type PersonOptions } from '../governor/person.js';
 import { monitorAlive } from '../monitor.js';
 import { fingerprintOf, join, leave, sync, teamServer, teamState } from '../team/member.js';
-import { invite, machines, removeMachine, teamRoute } from '../team/server.js';
+import { announce, invitation, machines, removeMachine, teamRoute } from '../team/server.js';
 import { printable, refuseInsideAgent } from './control.js';
 import { asPerson, withGuardStore } from './governor.js';
 import { createDashboard, dashboardFolder, listen } from './serve.js';
@@ -18,7 +18,6 @@ const files = (home: string): { cert: string; key: string } => ({
   cert: joinPath(home, 'team', 'tls.crt'),
   key: joinPath(home, 'team', 'tls.key'),
 });
-const URL_KEY = 'team:url';
 const day = (iso: string): string => iso.slice(0, 16).replace('T', ' ');
 
 // ── On the server ──
@@ -60,7 +59,7 @@ const serve = new Command('serve')
       try {
         const port = await listen(server, Number(o.port), o.host);
         const url = `https://${o.name.includes(':') ? `[${o.name}]` : o.name}:${port}`;
-        store.set(URL_KEY, JSON.stringify({ url, fingerprint: fingerprintOf(cert) }));
+        announce(store, url, fingerprintOf(cert));
         console.log(`  Team server on ${chalk.cyan(url)}`);
         console.log('  Add a machine:     hawkeye team invite <name>');
         console.log(
@@ -83,11 +82,8 @@ const inviteCommand = asPerson(
 ).action((name: string, options: PersonOptions) => {
   refuseInsideAgent();
   return withGuardStore(async (store) => {
-    const saved = store.get(URL_KEY);
-    if (!saved) throw new Error('Start the server first: hawkeye team serve --name <host>');
-    const { url, fingerprint } = JSON.parse(saved) as { url: string; fingerprint: string };
-    const code = invite(store, name, await identify(store, options));
-    console.log(`  hawkeye team join ${url} ${code}.${fingerprint}`);
+    const { url, code } = invitation(store, name, await identify(store, options));
+    console.log(`  hawkeye team join ${url} ${code}`);
   });
 });
 

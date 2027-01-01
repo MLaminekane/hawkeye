@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, type SentinelData } from '../../api';
+import { ProvenButton } from '../../components/Proven';
 import {
   Button,
   Choice,
-  Code,
   Command,
   ConfirmButton,
   Empty,
@@ -16,6 +16,7 @@ import {
   Tag,
   type Tone,
 } from '../../components/ui';
+import { manage } from '../../manage';
 import { ago, count, moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
 import { Safety } from './Safety';
@@ -66,7 +67,7 @@ export function SentinelPage() {
         <>
           <Inventory data={data} onDone={reload} />
           <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-6">
-            <Traps data={data} />
+            <Traps data={data} onDone={reload} />
             <Contained data={data} />
           </div>
           <Destinations list={data.destinations} />
@@ -187,7 +188,14 @@ export function Inventory({
   );
 }
 
-function Traps({ data: { honeytokens } }: { data: SentinelData }) {
+export function Traps({
+  data: { honeytokens },
+  onDone,
+}: {
+  data: SentinelData;
+  onDone: () => Promise<void>;
+}) {
+  const { can, run } = useProtection();
   const { planted, missing, touched } = honeytokens;
   return (
     <Panel title="Traps">
@@ -198,7 +206,15 @@ function Traps({ data: { honeytokens } }: { data: SentinelData }) {
               None. A honeytoken is a fake credential that no program needs: an agent that reads one
               is stopped.
             </p>
-            <Command>hawkeye honeytokens plant</Command>
+            <p className="text-hawk-text2">
+              Hawkeye writes them in your home folder, and never replaces a file that exists. Only
+              agents with the hooks are watched.
+            </p>
+            {can('admin') && (
+              <Button onClick={() => void run(manage.plantTraps).then(() => onDone())}>
+                Plant them
+              </Button>
+            )}
           </>
         ) : (
           <>
@@ -220,6 +236,26 @@ function Traps({ data: { honeytokens } }: { data: SentinelData }) {
               <Link to="/activity?show=all&q=honeytoken" className="underline">
                 See who
               </Link>
+            )}
+            {can('admin') && (
+              <div className="flex flex-wrap items-start gap-2">
+                {missing > 0 && (
+                  <Button onClick={() => void run(manage.plantTraps).then(() => onDone())}>
+                    Plant what is missing
+                  </Button>
+                )}
+                <ProvenButton
+                  look="danger"
+                  why="The fake credentials are deleted, and nothing tells you when an agent collects credentials that way."
+                  onConfirm={async (code) => {
+                    const worked = await run(() => manage.removeTraps(code));
+                    await onDone();
+                    return worked;
+                  }}
+                >
+                  Remove them
+                </ProvenButton>
+              </div>
             )}
           </>
         )}
@@ -335,7 +371,7 @@ function NotSeen() {
         <Link to="/settings?part=protection" className="underline">
           settings
         </Link>
-        . In a terminal: <Code>hawkeye inventory</Code>
+        .
       </p>
     </Panel>
   );

@@ -64,7 +64,10 @@ describe('dashboard api', () => {
     const { api } = await loadApiModule();
 
     await expect(api.listSessions(10)).resolves.toEqual(sessions);
-    expect(fetchMock).toHaveBeenCalledWith('/api/sessions?limit=10', { cache: 'no-store' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/sessions?limit=10', {
+      cache: 'no-store',
+      headers: {},
+    });
   });
 
   it('posts to delete a session', async () => {
@@ -87,7 +90,24 @@ describe('dashboard api', () => {
     const { api } = await loadApiModule();
 
     await expect(api.compareSessions(['a', 'b'])).resolves.toEqual(comparison);
-    expect(fetchMock).toHaveBeenCalledWith('/api/compare?ids=a,b', { cache: 'no-store' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/compare?ids=a,b', {
+      cache: 'no-store',
+      headers: {},
+    });
+  });
+
+  it('names the chosen project in each request, whatever its letters', async () => {
+    const api = await loadApiModule();
+    const kept = new Map([['hawkeye-project', '/work/été']]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      removeItem: (key: string) => kept.delete(key),
+    });
+    fetchMock.mockResolvedValue(createJsonResponse([]));
+    await api.api.listSessions(10);
+    expect(fetchMock.mock.calls[0]![1].headers).toEqual({
+      'X-Hawkeye-Project': encodeURIComponent('/work/été'),
+    });
   });
 
   it('throws a readable error when a request fails', async () => {
@@ -125,6 +145,7 @@ describe('dashboard api', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('/api/activity?decision=ask%2Cdeny&session=a%26b', {
       cache: 'no-store',
+      headers: {},
     });
   });
 });

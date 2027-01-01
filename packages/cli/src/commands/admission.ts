@@ -25,16 +25,40 @@ const readCertificate = (store: GuardStore, file?: string): string => {
   return readFileSync(path, 'utf8');
 };
 
+export function admissionCertificate(store: GuardStore, hosts: string[]): string {
+  const { cert: out, key } = certificate(store.home);
+  makeCertificate(out, key, hosts);
+  return out;
+}
+
+/** What to apply to the cluster. Its address is a secret of the cluster. */
+export async function clusterFile(
+  store: GuardStore,
+  { url, cluster, ca }: { url: string; cluster: string; ca?: string },
+): Promise<{ text: string; observe: boolean }> {
+  const base = new URL(url);
+  if (base.protocol !== 'https:') throw new Error('Kubernetes only calls https addresses');
+  const { stringify } = await import('yaml');
+  const observe = activePolicy(store).policy.mode === 'observe';
+  const text = stringify(
+    admissionManifest({
+      cluster,
+      url: new URL(admissionPath(store, cluster), base).href,
+      ca: readCertificate(store, ca),
+      observe,
+    }),
+  );
+  return { text, observe };
+}
+
 const cert = new Command('cert')
   .description('make a certificate for the address the cluster will call')
   .requiredOption('--host <names...>', 'names or IP addresses of this machine')
   .action(({ host }: { host: string[] }) => {
     refuseInsideAgent();
-    return withGuardStore((store) => {
-      const { cert: out, key } = certificate(store.home);
-      makeCertificate(out, key, host);
-      console.log(`  ${out}, valid one year`);
-    });
+    return withGuardStore((store) =>
+      console.log(`  ${admissionCertificate(store, host)}, valid one year`),
+    );
   });
 
 const manifest = new Command('manifest')
@@ -46,20 +70,8 @@ const manifest = new Command('manifest')
     // The address it prints is a secret of the cluster.
     refuseInsideAgent();
     return withGuardStore(async (store) => {
-      const base = new URL(url);
-      if (base.protocol !== 'https:') throw new Error('Kubernetes only calls https addresses');
-      const { stringify } = await import('yaml');
-      const observe = activePolicy(store).policy.mode === 'observe';
-      process.stdout.write(
-        stringify(
-          admissionManifest({
-            cluster,
-            url: new URL(admissionPath(store, cluster), base).href,
-            ca: readCertificate(store, ca),
-            observe,
-          }),
-        ),
-      );
+      const { text, observe } = await clusterFile(store, { url, cluster, ...(ca ? { ca } : {}) });
+      process.stdout.write(text);
       if (observe)
         console.error(
           chalk.yellow(

@@ -19,22 +19,34 @@ import type {
   SystemData,
   Waiting,
 } from '../api';
+import { ProvenButton } from '../components/Proven';
 import { Entry } from '../components/Entry';
 import { HoldBar } from '../components/Freeze';
 import { Request } from '../components/Request';
 import { ProtectionContext, type Protection } from '../state';
+import type { AllowedData, CommandPlace, ProjectsData, SentLine, ToolsData } from '../manage';
 import { PassportCard } from './agents';
 import { AppCard } from './apps';
 import { Covered, Proofs, State } from './home';
 import { Missed, Numbers } from './intrusion';
 import { Verdict } from './journal';
 import { Guardrails, InForce, Setup } from './policy';
+import { CopyVerdict, SentList } from './journal/Copies';
+import { Found } from './packages';
 import { Impact } from './policy/Editor';
+import { Answer } from './policy/TestCommand';
+import { ProjectList } from './projects';
+import { Permissions, Trust, WorkSession } from './projects/Allowed';
+import { checked } from './projects/words';
 import { Inventory } from './sentinel';
 import { Agents, IncidentCard, Programs, Summary, Trackers } from './sentinel/Safety';
 import { Totals } from './sessions';
 import { LocalModel } from './settings/Model';
 import { AlertState } from './settings/Notifications';
+import { KeyList } from './settings/AgentKeys';
+import { Approvers } from './settings/People';
+import { Commands } from './settings/Terminal';
+import { Monitor, Shims } from './settings/Tools';
 
 const NOW = Date.parse('2026-01-02T12:00:00Z');
 const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
@@ -52,6 +64,7 @@ const home: HomeData = {
   approvals: [],
   decisions: [],
   proofs: null,
+  needsCode: false,
 };
 
 function draw(what: ReactNode, change: Partial<Protection> = {}, role = 'admin'): string {
@@ -633,5 +646,190 @@ describe('settings', () => {
     expect(draw(<LocalModel provider="ollama" model="m" found={found} />)).toMatch(
       /Not running .*Nothing is less protected.*ollama serve/,
     );
+  });
+});
+
+describe('what used to need a terminal', () => {
+  const hook = {
+    target: 'claude',
+    scope: 'local',
+    guards: true,
+    failsClosed: true,
+    records: true,
+    problem: null,
+  } as const;
+  const projects: ProjectsData = {
+    current: '/work/shop',
+    projects: [
+      { path: '/work/shop', hooks: [hook] },
+      { path: '/work/blog', hooks: [] },
+    ],
+    everywhere: [],
+  };
+
+  it('says for each project and agent whether it is checked', () => {
+    expect(checked('claude', [hook], [])).toMatchObject({ tone: 'good' });
+    expect(checked('codex', [hook], [])).toMatchObject({ label: 'Not checked' });
+    expect(checked('claude', [], [hook]).detail).toContain('hooks of your account');
+    expect(checked('claude', [{ ...hook, problem: 'disableAllHooks is on' }], [])).toMatchObject({
+      tone: 'bad',
+      detail: 'disableAllHooks is on',
+    });
+    expect(checked('codex', [{ ...hook, target: 'codex', failsClosed: false }], []).tone).toBe(
+      'warn',
+    );
+    const text = draw(<ProjectList data={projects} onDone={nothing} />);
+    expect(text).toContain('On the screen');
+    expect(text).toContain('Agents</button>');
+    const viewer = draw(<ProjectList data={projects} onDone={nothing} />, {}, 'viewer');
+    expect(viewer).toContain('Not checked');
+    expect(viewer).not.toContain('Agents</button>');
+  });
+
+  const allowed: AllowedData = {
+    project: '/work/shop',
+    work: null,
+    mostHours: 8,
+    grants: [
+      {
+        id: 'a1',
+        kind: 'host',
+        label: 'api.example.com',
+        by: 'lea',
+        until: '2026-02-01T00:00:00Z',
+      },
+    ],
+    approvals: [],
+    trust: { needed: ['trustedHosts: cdn.example.com'], hash: 'h', trusted: false },
+  };
+
+  it('shows what was allowed in advance, whole, and who can take it back', () => {
+    expect(draw(<Trust data={allowed} onDone={nothing} />)).toContain('cdn.example.com');
+    expect(draw(<Trust data={allowed} onDone={nothing} />)).toContain('Ignored');
+    expect(draw(<Trust data={allowed} onDone={nothing} />, {}, 'operator')).not.toContain('Accept');
+    const permissions = draw(<Permissions data={allowed} onDone={nothing} />, {}, 'operator');
+    expect(permissions).toContain('May send data to api.example.com');
+    expect(permissions).toContain('Take back');
+    const open = {
+      ...allowed,
+      work: {
+        open: true,
+        work: { by: 'lea', why: 'migration', from: at(0), until: at(3600) },
+        through: [],
+        refused: [],
+      },
+    };
+    expect(draw(<WorkSession data={open} onDone={nothing} />, {}, 'operator')).toContain(
+      'Ask me again',
+    );
+    expect(draw(<WorkSession data={allowed} onDone={nothing} />, {}, 'operator')).not.toContain(
+      'Stop asking me',
+    );
+  });
+
+  it('has nothing to confirm before the person asks', () => {
+    const button = (
+      <ProvenButton why="The agents are free." onConfirm={async () => true}>
+        Stop checking
+      </ProvenButton>
+    );
+    expect(draw(button)).not.toContain('The agents are free.');
+  });
+
+  it('tells the first approver to register with their own name', () => {
+    const text = draw(<Approvers names={[]} onDone={nothing} />);
+    expect(text).toContain('value="lea"');
+    expect(text).toContain('a program that clicks for them');
+    expect(draw(<Approvers names={['lea']} onDone={nothing} />, {}, 'viewer')).not.toContain(
+      'Register this person',
+    );
+  });
+
+  it('never shows a key, and says when its door is closed', () => {
+    const data = {
+      open: false,
+      providers: ['openai'],
+      problem: null,
+      keys: [
+        { name: 'openai', host: 'api.openai.com', project: '/work/shop', by: 'lea', until: at(0) },
+      ],
+    };
+    expect(draw(<KeyList data={data} onDone={nothing} />)).toContain('Closed');
+    expect(draw(<KeyList data={{ ...data, open: true }} onDone={nothing} />)).not.toContain(
+      'Closed',
+    );
+    expect(
+      draw(
+        <KeyList data={{ ...data, keys: [], problem: 'Its seal is broken' }} onDone={nothing} />,
+      ),
+    ).toContain('Its seal is broken');
+  });
+
+  const service: ToolsData['service'] = {
+    supported: true,
+    installed: false,
+    file: '/x.plist',
+    running: false,
+  };
+
+  it('offers the monitor, and a command only where no button can work', () => {
+    expect(draw(<Monitor service={service} onDone={nothing} />)).toContain('Keep it running');
+    const other = draw(<Monitor service={{ ...service, supported: false }} onDone={nothing} />);
+    expect(other).toContain('hawkeye monitor');
+    expect(other).not.toContain('Keep it running');
+    const terminal = { ...service, running: true };
+    expect(draw(<Monitor service={terminal} onDone={nothing} />)).toContain(
+      'terminal that started',
+    );
+    const shims = [{ tool: 'kubectl', usual: true, installed: true, found: false }];
+    const text = draw(<Shims shims={shims} onDone={nothing} />);
+    expect(text).toContain('not on this machine');
+    expect(text).toContain('Step aside');
+  });
+
+  it('gives the answer for a command, a package and a copy, without a false good', () => {
+    const tested = { command: 'rm -rf ~', decision: 'deny' as const, score: 1, signals: [] };
+    expect(draw(<Answer result={tested} />)).toContain('It would be refused');
+    const scan = { project: '/work/shop', scanned: 0, time: at(0), threats: [] };
+    expect(draw(<Found scan={scan} />)).toContain('Nothing to read');
+    const copy = {
+      ok: true,
+      entries: 12,
+      problem: null,
+      key: 'K',
+      machine: 'build',
+      created: at(0),
+      before: null,
+    };
+    expect(draw(<CopyVerdict check={copy} sure={false} />)).toContain('from an unknown machine');
+    expect(draw(<CopyVerdict check={{ ...copy, ok: false, problem: 'line 3' }} sure />)).toContain(
+      'Not valid',
+    );
+  });
+
+  it('does not take silence for proof that nothing left', () => {
+    expect(draw(<SentList lines={[]} />)).toContain('can send without being counted');
+    const line: SentLine = {
+      address: 'collect.example',
+      decision: 'deny',
+      model: false,
+      read: true,
+      requests: 2,
+      bytes: 2048,
+      found: ['code'],
+      entries: [7],
+    };
+    expect(draw(<SentList lines={[line]} />)).toContain('#7');
+  });
+
+  it('says why a command stays in a terminal', () => {
+    const list: CommandPlace[] = [
+      { command: 'run', what: 'Start an agent', why: 'It starts a program.' },
+      { command: 'init', what: 'Prepare a project', page: '/projects' },
+    ];
+    const text = draw(<Commands list={list} />);
+    expect(text).toContain('hawkeye run');
+    expect(text).toContain('It starts a program.');
+    expect(text).toContain('href="/projects"');
   });
 });

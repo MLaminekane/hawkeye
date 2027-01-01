@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { openBrowser } from './browser.mjs';
@@ -288,13 +288,147 @@ try {
     assert.ok(written.every((e) => e.actor === PERSON));
   });
 
+  // What needed a terminal. The service of the monitor is left alone: it belongs to the real machine.
+  mkdirSync(lab.path('second'));
+  const second = realpathSync(lab.path('second'));
+  const row = `[aria-label="Project ${second}"]`;
+  const settings = () => readFileSync(join(second, '.claude/settings.local.json'), 'utf8');
+  const proven = async (button, yes, scope) => {
+    await page.click(button, scope);
+    await page.fill('Your approval code', CODE);
+    await page.click(yes, scope);
+  };
+
+  await journey('a project is added and its agent checked, without a terminal', async () => {
+    await page.open(`${base}/projects`);
+    await page.fill('Add the folder of a project', second);
+    await page.click('Add this project');
+    await page.sees('Its agents are not checked yet');
+    await page.click('Agents', row);
+    await page.click('Check this agent', row);
+    await page.sees('Written. Restart the agent');
+    assert.match(settings(), /hook-handler/);
+    // The command written in the settings is the one the agent runs: it has to work.
+    const { command } = JSON.parse(settings()).hooks.PreToolUse[0].hooks[0];
+    const { spawnSync } = await import('node:child_process');
+    const run = spawnSync('/bin/sh', ['-c', command], {
+      env: { ...lab.env, CLAUDE_PROJECT_DIR: second },
+      cwd: second,
+      encoding: 'utf8',
+      input: JSON.stringify({
+        session_id: 'second',
+        cwd: second,
+        permission_mode: 'default',
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+        tool_input: { command: 'rm -rf ~' },
+      }),
+    });
+    assert.ok(run.status === 2 || /"deny"/.test(run.stdout), 'the agent is stopped');
+  });
+
+  await journey('questions stop for a time, in one project, and come back', async () => {
+    const ask = (folder) =>
+      lab.hook(
+        'Bash',
+        { command: 'sudo ls' },
+        { env: { CLAUDE_PROJECT_DIR: folder }, data: { cwd: folder, session_id: 'work' } },
+      ).decision;
+    await page.click('Open', row);
+    await page.settled();
+    assert.ok((await page.text()).includes(second), 'every page shows the other project');
+    await page.open(`${base}/projects`);
+    await page.sees('On the screen');
+    assert.equal(ask(second), 'ask');
+    await page.fill('What you are doing, for the journal', 'migration');
+    await proven('Stop asking me', 'Yes, stop asking me');
+    await page.sees('Ask me again');
+    assert.equal(ask(second), 'allow');
+    assert.equal(ask(lab.path('project')), 'ask', 'the other project still asks');
+    await page.click('Ask me again');
+    await page.sees('Stop asking me');
+    assert.equal(ask(second), 'ask');
+  });
+
+  await journey('an agent is no longer checked only with the code of a person', async () => {
+    const from = lastSeq();
+    await page.click('Agents', row);
+    await page.click('Stop checking', row);
+    await page.fill('Your approval code', 'not-the-code');
+    await page.click('Yes, stop checking', row);
+    await page.click('Cancel', row);
+    assert.match(settings(), /hook-handler/, 'a wrong code changes nothing');
+    await proven('Stop checking', 'Yes, stop checking', row);
+    for (let i = 0; i < 50 && settings().includes('hook-handler'); i++)
+      await new Promise((done) => setTimeout(done, 100));
+    assert.doesNotMatch(settings(), /hook-handler/);
+    assert.ok(since(from).some((e) => e.actor === PERSON && /no longer checked/.test(e.reason)));
+  });
+
+  await journey('a command is tried without running it', async () => {
+    const from = lastSeq();
+    const field = 'What would Hawkeye answer if an agent wanted to run this?';
+    await page.open(`${base}/policy`);
+    await page.fill(field, 'rm -rf ~');
+    await page.click('See the answer');
+    await page.sees('It would be refused');
+    await page.fill(field, 'npm test');
+    await page.click('See the answer');
+    await page.sees('It would run');
+    assert.equal(lastSeq(), from, 'the journal has nothing new');
+  });
+
+  await journey('a colleague gets a link that works once', async () => {
+    await page.open(`${base}/settings?part=people`);
+    await page.fill('Who it is for', 'omar');
+    await proven('Make the link', 'Yes, make the link');
+    await page.sees('Give this link to the person');
+    const made = await page.evaluate(() => document.querySelector('main pre').innerText.trim());
+    const open = () => fetch(made, { redirect: 'manual' });
+    const cookie = (await open()).headers.get('set-cookie')?.split(';')[0];
+    assert.ok(cookie, 'the link signs in');
+    assert.equal((await open()).headers.get('set-cookie'), null, 'not twice');
+    const me = await fetch(`${base}/api/home`, { headers: { cookie } });
+    assert.equal(me.status, 200);
+  });
+
+  await journey('an agent gets a pass, and the key is shown nowhere', async () => {
+    const key = `sk-${'journey'.repeat(5)}`;
+    await page.open(`${base}/settings?part=keys`);
+    await page.fill('The key', key);
+    await page.click('Store it and give a pass');
+    await page.sees('Put this in the settings of the project');
+    assert.ok(!(await page.text()).includes(key));
+    assert.ok(!JSON.stringify(lab.journal()).includes(key));
+    // Back to the first project: the rest of the day happens there.
+    await page.open(`${base}/projects`);
+    await page.click('Open', 'main');
+    await page.settled();
+  });
+
   await journey('a viewer reads everything and changes nothing', async () => {
     await page.open(link('sam', 'viewer'));
     await page.sees('Protected');
-    for (const path of ['/', '/approvals', '/agents', '/policy']) {
+    for (const path of [
+      '/',
+      '/approvals',
+      '/agents',
+      '/policy',
+      '/projects',
+      '/settings?part=people',
+    ]) {
       await page.open(`${base}${path}`);
       const text = await page.text();
-      for (const word of ['Freeze changes', 'Refuse\n', 'Send an agent', 'Change the policy'])
+      for (const word of [
+        'Freeze changes',
+        'Refuse\n',
+        'Send an agent',
+        'Change the policy',
+        'Add this project',
+        'Stop asking me',
+        'Register this person',
+        'Make the link',
+      ])
         assert.ok(!text.includes(word), `${path} offers ${word}`);
     }
     const status = await page.evaluate(

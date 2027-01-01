@@ -66,7 +66,7 @@ export function Editor({
           Applying changes this machine. It does not write <code>hawkeye.yaml</code>: keep that file
           in Git so that a colleague can review it.
           {data.signers.length > 0 &&
-            ` This machine only accepts a policy signed by ${data.signers.join(', ')}: paste the signed file made by hawkeye governor sign.`}
+            ` This machine only accepts a policy signed by ${data.signers.join(', ')}: paste the signed file.`}
         </p>
         <Changes lines={changes} first={!data.active} />
         <Button

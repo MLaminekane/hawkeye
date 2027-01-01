@@ -157,3 +157,13 @@ Chaque choix important, avec sa raison. L'état de départ est dans [AUDIT.md](A
 99. **Une fonction shell est jugée à chaque appel, avec ses vrais arguments.** Avant, `t npm test` et `t rm -rf ~` posaient la même question. Le premier passe, le second est refusé.
 100.  **Un prompt qui se protège n'est reconnu que dans ses formes simples.** Près d'un mot qui peut désigner les consignes de l'agent, il reste signalé.
 101.  **Après un texte suspect, le travail local continue.** Compiler, tester et commiter passent. Envoyer, installer ou lire un secret attend une personne.
+
+## Tout faire depuis le tableau de bord (31 décembre)
+
+102. **Chaque commande a une page, ou une raison écrite de ne pas en avoir.** La table est dans `parity.ts` et un test lit la vraie liste des commandes. Sans ce test, `journal verify` avait déjà été oublié.
+103. **La commande et la page appellent la même fonction.** Deux versions d'un même geste finissent par ne plus dire la même chose.
+104. **La décision 64 tient toujours.** Le tableau de bord ne démarre ni agent ni serveur : il donne la commande à copier et dit pourquoi.
+105. **Ce qui baisse la protection demande le code de la personne, sur le serveur.** Un agent peut cliquer, il ne connaît pas le code. Sans approbateur enregistré, ce code n'existe pas, et la page l'écrit au lieu de rassurer.
+106. **La première personne enregistrée est celle qui est connectée.** Un autre nom l'empêcherait de répondre ensuite.
+107. **Le projet affiché est nommé par chaque requête, et seul un projet connu est accepté.** Un chemin reçu du navigateur n'ouvre aucun dossier.
+108. **La liste des mauvais packages ne propose ni hôte ni empreinte de fichier.** La commande `shield add` les accepte, mais le moteur ne les lit pas. Un bouton aurait fait croire à une protection.

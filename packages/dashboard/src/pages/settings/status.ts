@@ -45,10 +45,14 @@ export function localState(
 export const PARTS = [
   { value: 'protection', label: 'Protection' },
   { value: 'approvals', label: 'Approvals' },
+  { value: 'people', label: 'People' },
+  { value: 'keys', label: 'API keys' },
+  { value: 'tools', label: 'Tools and monitor' },
   { value: 'notifications', label: 'Notifications' },
   { value: 'model', label: 'Local model' },
   { value: 'team', label: 'Team' },
   { value: 'data', label: 'Data' },
+  { value: 'terminal', label: 'Terminal' },
 ] as const;
 export type Part = (typeof PARTS)[number]['value'];
 

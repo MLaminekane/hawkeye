@@ -3,14 +3,19 @@ import { useSearchParams } from 'react-router-dom';
 import { api, type SettingsData, type SystemData } from '../../api';
 import { Button, Choice, Code, Failure, Head, Loading, Panel } from '../../components/ui';
 import { useLoad, useProtection } from '../../state';
+import { AgentKeys } from './AgentKeys';
 import { Health } from './Health';
 import { McpTools } from './Mcp';
 import { Drift, Keys } from './Model';
 import { AlertState } from './Notifications';
-import { PolicyFile, Rules } from './RuleList';
+import { Rules } from './RuleList';
 import { clean, newRule, problems } from './rules';
+import { People } from './People';
+import { SharedRules } from './SharedRules';
 import { PARTS, readPart, type Part } from './status';
 import { ApprovalSettings, Data, Team } from './System';
+import { Terminal } from './Terminal';
+import { Tools } from './Tools';
 
 /** Parts whose content is written in the settings file of the project. */
 const SAVED: Part[] = ['protection', 'model'];
@@ -126,11 +131,15 @@ export function SettingsPage() {
         ))}
       {part === 'protection' && (
         <>
-          <PolicyFile />
+          <SharedRules />
           <McpTools />
         </>
       )}
       {part === 'approvals' && <ApprovalSettings />}
+      {part === 'people' && <People />}
+      {part === 'keys' && <AgentKeys />}
+      {part === 'tools' && <Tools />}
+      {part === 'terminal' && <Terminal />}
       {(part === 'notifications' || part === 'team' || part === 'data') && (
         <FromSystem part={part} {...system} />
       )}
@@ -186,7 +195,7 @@ function FromSystem({
       </Panel>
     );
   if (part === 'notifications') return <AlertState system={data} onDone={reload} />;
-  if (part === 'team') return <Team system={data} />;
+  if (part === 'team') return <Team system={data} onDone={reload} />;
   return (
     <>
       <Data system={data} />

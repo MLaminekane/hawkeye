@@ -74,6 +74,27 @@ export function invite(store: GuardStore, name: string, by: string): string {
   return code;
 }
 
+const URL_KEY = 'team:url';
+
+/** Where the other machines find this server, and the certificate they pin. */
+export const announce = (store: GuardStore, url: string, fingerprint: string): void =>
+  store.set(URL_KEY, JSON.stringify({ url, fingerprint }));
+
+/** `hawkeye team serve` ran with this state. */
+export const serves = (store: GuardStore): boolean => store.get(URL_KEY) !== null;
+
+/** What `hawkeye team join` needs on the other machine. */
+export function invitation(
+  store: GuardStore,
+  name: string,
+  by: string,
+): { url: string; code: string } {
+  const saved = store.get(URL_KEY);
+  if (!saved) throw new Error('Start the server first: hawkeye team serve --name <host>');
+  const { url, fingerprint } = JSON.parse(saved) as { url: string; fingerprint: string };
+  return { url, code: `${invite(store, name, by)}.${fingerprint}` };
+}
+
 export function removeMachine(store: GuardStore, name: string, by: string): boolean {
   const found = store.list(MACHINE).filter(({ key }) => readMachine(store, key)?.name === name);
   for (const { key } of found) store.forget(key);

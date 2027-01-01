@@ -6,7 +6,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createServer as createSecureServer } from 'node:https';
 import { connect } from 'node:net';
 import type { TLSSocket } from 'node:tls';
-import { extname, join, resolve, sep } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, extname, join, resolve, sep } from 'node:path';
 import chalk from 'chalk';
 import { Command, Option } from 'commander';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -30,9 +31,11 @@ import {
 import { handleApi, handlePostApi } from '../server/api.js';
 import { ControlApi } from '../server/control-api.js';
 import { GuardApi, type Reply } from '../server/guard-api.js';
+import { ManageApi } from '../server/manage-api.js';
 import { watchActivity } from '../server/live.js';
 import { ProofApi } from '../server/proof-api.js';
 import { person, refuseInsideAgent } from './control.js';
+import { initProject } from './init.js';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -58,7 +61,7 @@ const SECURITY_HEADERS = {
 
 /** What an operator may do. Every other change needs an administrator. */
 const OPERATOR_ACTIONS =
-  /^\/api\/(approvals\/[0-9a-f]{8}|passports\/[0-9a-f]{8}\/revoke|policy\/check|sentinel\/scan|incidents\/[0-9a-f]{8}\/(close|pause|continue)|apps\/inspect|explain|stop|resume|freeze|unfreeze|ingest|sessions\/[^/]+\/end)$/;
+  /^\/api\/(approvals\/[0-9a-f]{8}|allowed\/revoke|work\/stop|policy\/test|packages\/scan|journal\/check|passports\/[0-9a-f]{8}\/revoke|policy\/check|sentinel\/scan|incidents\/[0-9a-f]{8}\/(close|pause|continue)|apps\/inspect|explain|stop|resume|freeze|unfreeze|ingest|sessions\/[^/]+\/end)$/;
 
 const isLoopback = (host: string): boolean => ['127.0.0.1', '::1', 'localhost'].includes(host);
 
@@ -72,6 +75,17 @@ export interface DashboardOptions {
   tls?: { cert: string; key: string };
   /** Answers other addresses first, and says if it did. */
   route?: (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
+}
+
+/** One project, with everything that answers about it. */
+interface Served {
+  project: string;
+  storage: Storage;
+  guard: GuardApi;
+  control: ControlApi;
+  proof: ProofApi;
+  manage: ManageApi;
+  stopWatching: () => void;
 }
 
 async function readBody(req: IncomingMessage): Promise<string | null> {
@@ -89,9 +103,24 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
   server: Server;
   close: () => void;
 } {
-  const guard = new GuardApi(store, project, storage);
-  const control = new ControlApi(store, project, () => guard.verify());
-  const proof = new ProofApi(store, project, () => guard.verify(true));
+  const open = (path: string, sessions: Storage): Served => {
+    const guard = new GuardApi(store, path, sessions);
+    return {
+      project: path,
+      storage: sessions,
+      guard,
+      control: new ControlApi(store, path, () => guard.verify()),
+      proof: new ProofApi(store, path, () => guard.verify(true)),
+      manage: new ManageApi(store, path, sessions, project),
+      stopWatching: watchActivity({
+        storage: sessions,
+        store,
+        project: path,
+        broadcast,
+        watched: () => clients.size > 0,
+      }),
+    };
+  };
   const clients = new Map<WebSocket, IncomingMessage>();
   const broadcast = (message: Record<string, unknown>): void => {
     const data = JSON.stringify(message);
@@ -101,6 +130,27 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
       else if (client.readyState === client.OPEN) client.send(data);
     }
   };
+
+  const first = open(project, storage);
+  const others = new Map<string, Served>();
+  /** The project a page looks at. Only one that Hawkeye knows: a path of a request opens nothing. */
+  function served(req: IncomingMessage): Served | null {
+    const wanted = req.headers['x-hawkeye-project'];
+    if (typeof wanted !== 'string' || !wanted) return first;
+    let path: string;
+    try {
+      path = decodeURIComponent(wanted);
+    } catch {
+      return null;
+    }
+    if (path === project) return first;
+    if (!first.manage.knownProjects().includes(path)) return null;
+    const found = others.get(path);
+    if (found) return found;
+    const next = open(path, new Storage(join(path, '.hawkeye', 'traces.db')));
+    others.set(path, next);
+    return next;
+  }
 
   const send = (res: ServerResponse, { status, body }: Reply): void => {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -116,14 +166,19 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
     if (!who)
       return send(res, { status: 401, body: { error: 'Sign in with `hawkeye access link`' } });
 
+    const place = served(req);
+    if (!place) return send(res, { status: 410, body: { error: 'This project is not here' } });
+    const { guard, control, proof, manage } = place;
+
     if (req.method === 'GET') {
       if (pathname === '/api/me') return send(res, { status: 200, body: who });
       const reply =
         (await guard.get(pathname, searchParams)) ??
         (await control.get(pathname, searchParams)) ??
-        (await proof.get(pathname, searchParams, who));
+        (await proof.get(pathname, searchParams, who)) ??
+        manage.get(pathname, searchParams, who);
       if (reply) return send(res, reply);
-      return handleApi(url, storage, res, project);
+      return handleApi(url, place.storage, res, place.project);
     }
     if (req.method !== 'POST') return send(res, { status: 405, body: { error: 'Not allowed' } });
 
@@ -147,12 +202,17 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
     const reply =
       guard.post(pathname, input, who) ??
       (await control.post(pathname, input, who)) ??
-      (await proof.post(pathname, input, who));
+      (await proof.post(pathname, input, who)) ??
+      (await manage.post(pathname, input, who));
     if (reply) {
       broadcast({ type: 'guard' });
       return send(res, reply);
     }
-    return handlePostApi(pathname, parsed, storage, res, broadcast, { project, store, who });
+    return handlePostApi(pathname, parsed, place.storage, res, broadcast, {
+      project: place.project,
+      store,
+      who,
+    });
   }
 
   function login(req: IncomingMessage, res: ServerResponse, url: string): void {
@@ -202,17 +262,11 @@ export function createDashboard({ project, storage, store, files, tls, route }: 
     });
   });
 
-  const stopWatching = watchActivity({
-    storage,
-    store,
-    project,
-    broadcast,
-    watched: () => clients.size > 0,
-  });
   return {
     server,
     close: () => {
-      stopWatching();
+      for (const { stopWatching } of [first, ...others.values()]) stopWatching();
+      for (const other of others.values()) other.storage.close();
       for (const client of clients.keys()) client.terminate();
       sockets.close();
       server.close();
@@ -315,26 +369,41 @@ function openBrowser(url: string): void {
     .unref();
 }
 
+/**
+ * This folder when it is prepared, else the last project where an agent worked. The first time ever,
+ * this folder is prepared: a person who types `serve` in it wants to see something.
+ */
+export function startProject(here: string, store: GuardStore, home = homedir()): string | null {
+  const ready = (path: string): boolean => path !== home && existsSync(join(path, '.hawkeye'));
+  if (ready(here)) return here;
+  const last = store.projects(0).find(ready);
+  if (last) return last;
+  if (here === home || dirname(here) === here) return null;
+  initProject(here);
+  return here;
+}
+
 export const serveCommand = new Command('serve')
   .description('open the dashboard')
   .option('-p, --port <number>', 'port', '4242')
   .option('-H, --host <address>', 'address to listen on', '127.0.0.1')
   .option('--no-open', 'do not open the browser')
   .action(async (options: { port: string; host: string; open: boolean }) => {
-    const project = findProject(process.cwd());
-    if (!existsSync(join(project, '.hawkeye'))) {
-      console.error(chalk.red('  Nothing recorded here. Start with `hawkeye init`.'));
-      process.exitCode = 1;
-      return;
-    }
     const files = dashboardFolder();
     if (!files) {
       console.error(chalk.red('  The dashboard is not built. Run `pnpm build`.'));
       process.exitCode = 1;
       return;
     }
-    const storage = new Storage(join(project, '.hawkeye', 'traces.db'));
     const store = new GuardStore();
+    const project = startProject(findProject(process.cwd()), store);
+    if (!project) {
+      console.error(chalk.red('  Go to the folder of a project, then type `hawkeye serve` again.'));
+      store.close();
+      process.exitCode = 1;
+      return;
+    }
+    const storage = new Storage(join(project, '.hawkeye', 'traces.db'));
     const dashboard = createDashboard({ project, storage, store, files });
     let port: number;
     try {

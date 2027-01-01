@@ -350,6 +350,31 @@ function line(entry: AuditEntry): string {
   return `  ${chalk.dim(day(entry.time))} ${label} ${printable(entry.action).slice(0, 90)}\n${' '.repeat(28)}${chalk.dim(printable(entry.reason).slice(0, 160))}`;
 }
 
+/** The log as another tool reads it. */
+export function auditText(
+  store: GuardStore,
+  format: ExportFormat,
+  since?: string,
+): { text: string; count: number } {
+  const all: AuditEntry[] = [];
+  for (;;) {
+    const page = store.entries({
+      ascending: true,
+      limit: 10_000,
+      ...(since ? { since } : {}),
+      ...(all.length > 0 ? { after: all.at(-1)!.seq } : {}),
+    });
+    all.push(...page);
+    if (page.length < 10_000) break;
+  }
+  const text =
+    format === 'otlp'
+      ? `${JSON.stringify(toOtlpLogs(all, version))}\n`
+      : all.map((e) => JSON.stringify(format === 'ocsf' ? toOcsf(e, version) : e)).join('\n') +
+        (all.length > 0 ? '\n' : '');
+  return { text, count: all.length };
+}
+
 export const auditCommand = new Command('audit')
   .description('read, verify and export the audit log')
   .addCommand(
@@ -400,28 +425,12 @@ export const auditCommand = new Command('audit')
           process.exitCode = 1;
           return;
         }
-        const entries = withStore((store) => {
-          const all: AuditEntry[] = [];
-          for (;;) {
-            const page = store.entries({
-              ascending: true,
-              limit: 10_000,
-              ...(since ? { since: since.toISOString() } : {}),
-              ...(all.length > 0 ? { after: all.at(-1)!.seq } : {}),
-            });
-            all.push(...page);
-            if (page.length < 10_000) return all;
-          }
-        });
-        const text =
-          options.format === 'otlp'
-            ? `${JSON.stringify(toOtlpLogs(entries, version))}\n`
-            : entries
-                .map((e) => JSON.stringify(options.format === 'ocsf' ? toOcsf(e, version) : e))
-                .join('\n') + (entries.length > 0 ? '\n' : '');
+        const { text, count } = withStore((store) =>
+          auditText(store, options.format, since?.toISOString()),
+        );
         if (options.output) {
           writeFileSync(options.output, text, { mode: 0o600 });
-          console.log(`  ${entries.length} entries written to ${options.output}`);
+          console.log(`  ${count} entries written to ${options.output}`);
         } else process.stdout.write(text);
       }),
   )

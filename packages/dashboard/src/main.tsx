@@ -11,7 +11,9 @@ import { ComparePage } from './pages/compare';
 import { HomePage } from './pages/home';
 import { IntrusionPage } from './pages/intrusion';
 import { JournalPage } from './pages/journal';
+import { PackagesPage } from './pages/packages';
 import { PolicyPage } from './pages/policy';
+import { ProjectsPage } from './pages/projects';
 import { SentinelPage } from './pages/sentinel';
 import { SessionsPage } from './pages/sessions';
 import { SettingsPage } from './pages/settings';
@@ -54,6 +56,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               }
             />
             <Route path="/compare" element={<ComparePage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/packages" element={<PackagesPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

@@ -10,6 +10,7 @@ import {
   Failure,
   Head,
   Loading,
+  More,
   Panel,
   Tag,
 } from '../../components/ui';
@@ -17,6 +18,8 @@ import { moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
 import { Editor } from './Editor';
 import { decisionTable, ruleFrom, withRule, wording } from './text';
+import { Signing } from './Signing';
+import { TestCommand } from './TestCommand';
 import { Versions } from './Versions';
 
 export function PolicyPage() {
@@ -82,6 +85,8 @@ export function PolicyPage() {
           <InForce data={data} />
           <Guardrails data={data} />
           <Versions data={data} />
+          <TestCommand />
+          {can('admin') && <Signing data={data} onDone={reload} />}
         </>
       )}
     </>
@@ -191,7 +196,7 @@ export function InForce({ data }: { data: GovernorData }) {
               ) : (
                 <>
                   None: this policy decides about nothing yet.{' '}
-                  <Code>hawkeye governor shims install</Code>
+                  <More to="/settings?part=tools">Put Hawkeye in front of them</More>
                 </>
               ),
             ],
@@ -297,7 +302,7 @@ export function Guardrails({ data }: { data: GovernorData }) {
       {data.untrusted.length > 0 && (
         <p className="px-5 pt-3 text-sm text-hawk-text">
           Settings of this project that would lower the protection are ignored:{' '}
-          {data.untrusted.join(', ')}. To accept them: <Code>hawkeye policy trust</Code>
+          {data.untrusted.join(', ')}. <More to="/projects">Read and accept them</More>
         </p>
       )}
       {none && (

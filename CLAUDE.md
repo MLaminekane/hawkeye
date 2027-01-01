@@ -39,7 +39,9 @@ Hawkeye does not launch agents. Arena, swarm, tasks and the daemon were removed 
 - `packages/cli/src/guard.ts`: the engine with its state, used by the hook, the MCP proxy and the API
 - `packages/cli/src/commands/hook-handler.ts`, `packages/cli/src/hook/`: what agents call
 - `packages/cli/src/hook-config.ts`: the hooks written in the settings of the agents
-- `packages/cli/src/server/`: dashboard API, access and roles, live updates. `control-room.ts` says in words what protects and what does not, `control-api.ts` acts (approvals, freeze, policy, passports), `proof-api.ts` reads (journal, evidence, applications, inventory)
+- `packages/cli/src/server/`: dashboard API, access and roles, live updates. `control-room.ts` says in words what protects and what does not, `control-api.ts` acts (approvals, freeze, policy, passports), `proof-api.ts` reads (journal, evidence, applications, inventory), `manage-api.ts` does what the other commands do. `prove.ts` asks for the personal code: put in `NEEDS_CODE` what lowers the protection
+- `packages/cli/src/server/parity.ts`: where each command is in the dashboard, or why it is not. A new command needs a line there, and a command and its page call the same function
+- `packages/cli/src/program.ts`: every command. `main.ts` only starts it
 - `packages/core/src/governor/classify.ts`, `policy.ts`: what an infrastructure command does, and what `hawkeye.yaml` says about it
 - `packages/cli/src/governor/shim.ts`: what runs in place of the tool. `place.ts` finds the cluster or account, `look.ts` makes the preview
 - `packages/cli/src/contain/`: `run --contain`. `profile.ts` is what the macOS kernel allows, `egress.ts` the gateway, `window.ts` reads what goes to the hosts of `codeOnlyTo` and `content.ts` recognises code in it, `broker.ts` what runs outside for the session

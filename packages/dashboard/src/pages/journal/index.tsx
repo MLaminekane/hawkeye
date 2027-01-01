@@ -18,6 +18,7 @@ import { moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
 import { Incident } from './Incident';
 import { readBlocks, readSpans, type Block } from './blocks';
+import { CheckCopy, Raw, Sent } from './Copies';
 import { save } from './save';
 
 const DAY = 24 * 60 * 60_000;
@@ -25,6 +26,7 @@ const DAY = 24 * 60 * 60_000;
 export function JournalPage() {
   const [params, setParams] = useSearchParams();
   const event = params.get('event') ?? '';
+  const { can } = useProtection();
   return (
     <>
       <Head
@@ -44,6 +46,9 @@ export function JournalPage() {
         <Export />
       </div>
       <Report />
+      <Sent />
+      {can('admin') && <Raw />}
+      <CheckCopy />
       <p className="text-sm text-hawk-text2">
         What was tried against this version, and what got through:{' '}
         <Link to="/intrusion" className="underline">
@@ -128,12 +133,13 @@ function Export() {
         {made ? (
           <div role="status" className="space-y-2">
             <p>
-              {made.entries.toLocaleString()} entries in <code>{made.name}</code>. To check it on
-              another machine:
+              {made.entries.toLocaleString()} entries in <code>{made.name}</code>. Its key:
             </p>
-            <Command>{`hawkeye journal verify ${made.name} --key ${made.key}`}</Command>
+            <Command>{made.key}</Command>
             <p className="text-hawk-text2">
-              Give the key by another way than the file, otherwise both could be replaced.
+              Give the key by another way than the file, otherwise both could be replaced. Whoever
+              receives them checks the copy on this same page, or with{' '}
+              <Code>hawkeye journal verify</Code>.
             </p>
             {problem && (
               <p className="text-hawk-red">

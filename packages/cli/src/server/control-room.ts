@@ -286,7 +286,7 @@ export function coverage(facts: RoomFacts): Coverage {
     blind: [
       ...(facts.work
         ? [
-            `A work session of ${facts.work.by} is open until ${facts.work.until.slice(11, 16)} UTC: most questions are skipped, refusals stay. To end it: hawkeye work stop.`,
+            `A work session of ${facts.work.by} is open until ${facts.work.until.slice(11, 16)} UTC: most questions are skipped, refusals stay. To end it: the page “Projects”.`,
           ]
         : []),
       ...(others.length > 0 ? [`${list(others)}: no working hook, so nothing is checked.`] : []),
@@ -332,14 +332,14 @@ export function setup(facts: RoomFacts): SetupStep[] {
       title: 'Check the agents',
       why: 'Each action of an agent is checked before it runs.',
       done: guarded(facts).length > 0,
-      command: 'hawkeye hooks install',
+      page: '/projects',
     },
     {
       id: 'shims',
       title: 'Put Hawkeye in front of the infrastructure tools',
       why: 'kubectl, terraform, aws and the others then go through Hawkeye. It starts by observing: nothing is blocked.',
       done: shims.length > 0,
-      command: 'hawkeye governor shims install',
+      page: '/settings?part=tools',
     },
     {
       id: 'policy',
@@ -353,7 +353,7 @@ export function setup(facts: RoomFacts): SetupStep[] {
       title: 'Give a code to each person who approves',
       why: 'Without a code, an answer proves an account, not a person.',
       done: approvers.length > 0,
-      command: 'hawkeye approvers add <name>',
+      page: '/settings?part=people',
     },
     {
       id: 'simulate',
@@ -393,7 +393,7 @@ export function posture(facts: RoomFacts): PostureItem[] {
           label: 'Agents checked',
           state: 'problem',
           detail: `${agentName(broken.target)}: ${broken.problem}`,
-          command: 'hawkeye hooks install',
+          page: '/projects',
         }
       : agents.length === 0
         ? {
@@ -401,7 +401,7 @@ export function posture(facts: RoomFacts): PostureItem[] {
             label: 'Agents checked',
             state: 'off',
             detail: 'No agent asks Hawkeye before it acts.',
-            command: 'hawkeye hooks install',
+            page: '/projects',
           }
         : {
             id: 'hooks',
@@ -425,7 +425,7 @@ export function posture(facts: RoomFacts): PostureItem[] {
           label: 'Infrastructure governor',
           state: 'off',
           detail: 'kubectl, terraform, aws and the others run without preview or approval.',
-          command: 'hawkeye governor shims install',
+          page: '/settings?part=tools',
         }
       : {
           id: 'governor',
@@ -468,7 +468,7 @@ export function posture(facts: RoomFacts): PostureItem[] {
             gap: `Two people are wanted in ${list(policy.twoPeople)}, and only one is registered: one answer is enough today.`,
           }
         : {}),
-    command: 'hawkeye approvers add <name>',
+    page: '/settings?part=people',
   });
   out.push({
     id: 'contained',
@@ -490,7 +490,7 @@ export function posture(facts: RoomFacts): PostureItem[] {
       admission.count > 0
         ? `${plural(admission.count, 'change')} checked in 7 days.`
         : 'No cluster asked in 7 days. A cluster called without kubectl is not covered.',
-    command: 'hawkeye admission --help',
+    page: '/settings?part=team',
   });
   out.push(
     team === null
@@ -499,7 +499,7 @@ export function posture(facts: RoomFacts): PostureItem[] {
           label: 'Team server',
           state: 'off',
           detail: 'Not used. The journal has no copy on another machine.',
-          command: 'hawkeye team --help',
+          page: '/settings?part=team',
         }
       : team.role === 'server'
         ? {
@@ -524,8 +524,7 @@ export function posture(facts: RoomFacts): PostureItem[] {
     detail: facts.monitor
       ? `Running: it watches the hooks${facts.machine.watching ? ' and this machine' : ''}, and retries the alerts.`
       : 'Not running. The hooks still protect; nobody notices if they disappear, or if a program of this machine turns bad.',
-    // In a terminal first: a service that stays is another decision.
-    command: 'hawkeye monitor',
+    page: '/settings?part=tools',
   });
   out.push({
     id: 'alerts',
@@ -547,7 +546,7 @@ export function posture(facts: RoomFacts): PostureItem[] {
       facts.honeytokens > 0
         ? `${plural(facts.honeytokens, 'fake credential')} in place: whoever reads one is stopped.`
         : 'No trap for an agent that collects credentials.',
-    command: 'hawkeye honeytokens plant',
+    page: '/sentinel?view=inventory',
   });
   return out;
 }
@@ -587,7 +586,7 @@ export function nextStep(facts: RoomFacts): NextStep {
     return {
       title: 'Install the hooks',
       why: 'Without them, no action of an agent is checked.',
-      command: 'hawkeye hooks install',
+      page: '/projects',
     };
   if (policy.altered)
     return {
@@ -599,19 +598,19 @@ export function nextStep(facts: RoomFacts): NextStep {
     return {
       title: 'Repair your settings file',
       why: facts.settingsProblem,
-      command: 'hawkeye doctor',
+      page: '/settings?part=data',
     };
   if (facts.untrusted.length > 0)
     return {
       title: 'Accept or remove settings of this project',
       why: `They would lower the protection, so they are ignored: ${list(facts.untrusted)}.`,
-      command: 'hawkeye policy trust',
+      page: '/projects',
     };
   if (facts.shims.length === 0)
     return {
       title: 'Govern your infrastructure tools',
       why: 'kubectl, terraform and aws then show what they would change before they run. It starts by observing: nothing is blocked.',
-      command: 'hawkeye governor shims install',
+      page: '/settings?part=tools',
     };
   if (policy.version === null)
     return {
@@ -623,7 +622,7 @@ export function nextStep(facts: RoomFacts): NextStep {
     return {
       title: 'Give yourself an approval code',
       why: 'Any program of this account can answer today. A code is what an agent does not have.',
-      command: 'hawkeye approvers add <name>',
+      page: '/settings?part=people',
     };
   if (policy.mode === 'observe')
     return {
@@ -635,7 +634,7 @@ export function nextStep(facts: RoomFacts): NextStep {
     return {
       title: 'Start the monitor',
       why: 'It watches this machine, notices when a hook disappears and retries the alerts.',
-      command: 'hawkeye monitor',
+      page: '/settings?part=tools',
     };
   if (!facts.inventoryAccepted)
     return {

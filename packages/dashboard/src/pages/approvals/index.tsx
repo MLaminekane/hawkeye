@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, type ClosedApproval } from '../../api';
 import { Icon, Sign } from '../../components/icons';
 import { Request } from '../../components/Request';
-import { Choice, Code, Empty, Facts, Failure, Head, Loading, Panel } from '../../components/ui';
+import { Choice, Empty, Facts, Failure, Head, Loading, More, Panel } from '../../components/ui';
 import { blast, count, moment, plain } from '../../protection';
 import { useLoad } from '../../state';
 import { ending, sortRequests, type Order } from './order';
@@ -50,7 +50,7 @@ export function ApprovalsPage() {
             {pending.length === 0 ? (
               <Empty title="Nothing to approve">
                 Risky actions will appear here before they run. To see a decision without running
-                anything: <Code>hawkeye policy test -- cat ~/.ssh/id_rsa</Code>
+                anything, try a command in <More to="/policy">Policy</More>
               </Empty>
             ) : (
               pending.map((item, i) => <Request key={item.id} item={item} open={i === 0} />)
@@ -60,7 +60,7 @@ export function ApprovalsPage() {
           <p className="text-xs leading-5 text-hawk-text2">
             {data.approvers.length > 0
               ? `${count(data.approvers.length, 'person', 'people')} can answer for infrastructure: ${data.approvers.join(', ')}.`
-              : 'Anybody signed in as an operator can answer. Register people with hawkeye approvers add.'}{' '}
+              : 'Anybody signed in as an operator can answer. Register people in Settings, People.'}{' '}
             Answers can also be given in a terminal and on Slack. Teams and a phone application do
             not exist yet.
           </p>

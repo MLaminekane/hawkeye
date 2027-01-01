@@ -177,6 +177,34 @@ export function installHooks(
   return file;
 }
 
+/** `null` when there is no such file. The hooks of others stay. */
+export function uninstallHooks(
+  target: HookTarget,
+  scope: HookScope,
+  project?: string,
+): { file: string; removed: number } | null {
+  const file = hookFile(target, scope, project);
+  if (!existsSync(file)) return null;
+  const settings = readSettings(file);
+  const removed = removeHooks(settings);
+  if (removed > 0) writeSettings(file, settings);
+  return { file, removed };
+}
+
+/** Older versions wrote a block in `.codex/config.toml` that names tools that no longer exist. */
+export function removeOldCodexBlock(project = process.cwd()): string | null {
+  const file = join(project, '.codex', 'config.toml');
+  if (!existsSync(file)) return null;
+  const content = readFileSync(file, 'utf8');
+  const next = content.replace(
+    /\n?# >>> hawkeye codex integration >>>[\s\S]*?# <<< hawkeye codex integration <<<\n?/,
+    '\n',
+  );
+  if (next === content) return null;
+  writeFileSync(file, next.trim() ? `${next.trim()}\n` : '');
+  return file;
+}
+
 export interface HookState {
   target: HookTarget;
   scope: HookScope;

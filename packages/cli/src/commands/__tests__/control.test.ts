@@ -104,7 +104,7 @@ describe('home', () => {
   it('says that nothing is checked when no hook is installed', async () => {
     const home = await get('/api/home');
     expect(home.state).toMatchObject({ level: 'degraded', since: null });
-    expect(home.next.command).toBe('hawkeye hooks install');
+    expect(home.next.page).toBe('/projects');
     expect(home.approvals).toEqual([]);
   });
 

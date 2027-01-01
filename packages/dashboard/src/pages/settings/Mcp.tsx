@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type McpData } from '../../api';
-import { Code, ConfirmButton, Empty, Loading, Panel, Tag } from '../../components/ui';
+import { ProvenButton } from '../../components/Proven';
+import { Button, ConfirmButton, Empty, Loading, Panel, Tag } from '../../components/ui';
+import { manage } from '../../manage';
 import { useProtection } from '../../state';
 
 const KINDS = {
@@ -10,7 +12,8 @@ const KINDS = {
 } as const;
 
 export function McpTools() {
-  const { can } = useProtection();
+  const { can, run } = useProtection();
+  const [changed, setChanged] = useState(false);
   const [data, setData] = useState<McpData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -31,8 +34,19 @@ export function McpTools() {
       setError((cause as Error).message);
     }
   };
+  const change = async (action: () => Promise<unknown>) => {
+    const worked = await run(action);
+    await load();
+    setChanged(worked);
+    return worked;
+  };
   return (
     <Panel title="MCP servers">
+      {changed && (
+        <p role="status" className="px-5 pt-3 text-sm text-hawk-text">
+          Written in .mcp.json. Restart the agent: it starts its servers when it starts.
+        </p>
+      )}
       {error && <Empty title={error} />}
       {!data && !error && <Loading />}
       {data && data.servers.length === 0 && held.length === 0 && (
@@ -45,17 +59,26 @@ export function McpTools() {
               <span className="font-mono text-hawk-text">{name}</span>
               <Tag tone={KINDS[kind].tone}>{KINDS[kind].label}</Tag>
               <span className="text-hawk-text2">
-                {kind === 'proxied' ? (
-                  'Definitions are pinned, calls and results are checked.'
-                ) : kind === 'direct' ? (
-                  <>
-                    To pin its tools, start it with{' '}
-                    <Code>hawkeye mcp-proxy --name {name} -- …</Code>
-                  </>
-                ) : (
-                  'A remote server: its tool definitions are not pinned.'
-                )}
+                {kind === 'proxied'
+                  ? 'Definitions are pinned, calls and results are checked.'
+                  : kind === 'direct'
+                    ? 'Its calls are checked. Its tools can change without anybody knowing.'
+                    : 'A remote server: its tool definitions are not pinned.'}
               </span>
+              {can('admin') && kind === 'direct' && (
+                <Button onClick={() => void change(() => manage.proxy(name))}>
+                  Put Hawkeye in front
+                </Button>
+              )}
+              {can('admin') && kind === 'proxied' && (
+                <ProvenButton
+                  look="danger"
+                  why={`The tools of ${name} are no longer pinned, and its results are no longer checked.`}
+                  onConfirm={(code) => change(() => manage.unproxy(name, code))}
+                >
+                  Step aside
+                </ProvenButton>
+              )}
             </li>
           ))}
           {held.map(({ server, tool, detail }) => (

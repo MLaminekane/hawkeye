@@ -12,6 +12,7 @@ import {
   Loading,
   Panel,
   Tag,
+  More,
 } from '../../components/ui';
 import { count, moment } from '../../protection';
 import { useProtection } from '../../state';
@@ -120,8 +121,8 @@ export function SessionsPage() {
 
         {sessions.length === 0 ? (
           <Empty title="No session yet">
-            Install the hooks with <Code>hawkeye hooks install</Code>, then use Claude Code or Codex
-            as usual. Start any other program with <Code>hawkeye record</Code>.
+            <More to="/projects">Check the agents of this project</More>, then use Claude Code or
+            Codex as usual. Any other program starts with <Code>hawkeye record</Code>.
           </Empty>
         ) : (
           shown.length === 0 && <Empty title="No session matches" />

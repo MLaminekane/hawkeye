@@ -5,6 +5,30 @@ import chalk from 'chalk';
 import PDFDocument from 'pdfkit';
 import { Storage, type SessionRow, type EventRow } from '@mklamine/hawkeye-core';
 
+/** A recorded session as one text, to keep or to send. */
+export function sessionText(storage: Storage, id: string, format: 'json' | 'html'): string {
+  const found = storage.getSession(id);
+  const events = storage.getEvents(id);
+  if (!found.ok || !found.value || !events.ok) throw new Error(`Session not found: ${id}`);
+  if (format === 'html')
+    return generateHtmlReport(
+      found.value as unknown as Record<string, unknown>,
+      events.value as unknown as Array<Record<string, unknown>>,
+    );
+  const drifts = storage.getDriftSnapshots(id);
+  return JSON.stringify(
+    {
+      session: found.value,
+      events: events.value.map((e) => ({ ...e, data: JSON.parse(e.data) as unknown })),
+      driftSnapshots: drifts.ok ? drifts.value : [],
+      exportedAt: new Date().toISOString(),
+      generator: 'hawkeye-cli',
+    },
+    null,
+    2,
+  );
+}
+
 export const exportCommand = new Command('export')
   .description('Export a session report')
   .argument('<session-id>', 'Session ID (or prefix)')
@@ -39,10 +63,10 @@ export const exportCommand = new Command('export')
     const eventsResult = storage.getEvents(session.id);
     const driftResult = storage.getDriftSnapshots(session.id);
     const costByFileResult = storage.getCostByFile(session.id);
-    storage.close();
 
     if (!eventsResult.ok) {
       console.error(chalk.red('Failed to get events.'));
+      storage.close();
       return;
     }
 
@@ -55,27 +79,14 @@ export const exportCommand = new Command('export')
     const outputPath = options.output || `hawkeye-${session.id.slice(0, 8)}${defaultExt}`;
 
     if (format === 'json') {
-      const data = {
-        session,
-        events: events.map((e) => ({
-          ...e,
-          data: JSON.parse(e.data),
-        })),
-        driftSnapshots: drifts,
-        exportedAt: new Date().toISOString(),
-        generator: 'hawkeye-cli',
-      };
-      writeFileSync(outputPath, JSON.stringify(data, null, 2));
+      writeFileSync(outputPath, sessionText(storage, session.id, 'json'));
     } else if (format === 'pdf') {
       await generatePdfReport(outputPath, session, events, drifts, costByFile);
     } else {
-      const html = generateHtmlReport(
-        session as unknown as Record<string, unknown>,
-        events as unknown as Array<Record<string, unknown>>,
-      );
-      writeFileSync(outputPath, html);
+      writeFileSync(outputPath, sessionText(storage, session.id, 'html'));
     }
 
+    storage.close();
     console.log(chalk.green(`✓ Exported to ${chalk.bold(outputPath)}`));
     console.log(chalk.dim(`  Format: ${format}`));
     console.log(chalk.dim(`  Session: ${session.id.slice(0, 8)} — ${session.objective}`));

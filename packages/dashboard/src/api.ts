@@ -144,19 +144,45 @@ export class ApiError extends Error {
 
 async function read<T>(res: Response): Promise<T> {
   if (res.ok) return res.json() as Promise<T>;
+  // Its folder was moved or removed since. The first project is always there.
+  if (res.status === 410 && chosenProject()) chooseProject(null);
   const body = (await res.json().catch(() => null)) as { error?: string } | null;
   throw new ApiError(res.status, body?.error ?? `The server answered ${res.status}`);
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
-  return read<T>(await fetch(url, { cache: 'no-store' }));
+const PROJECT = 'hawkeye-project';
+
+/** Project these pages look at. Nothing chosen: the one `hawkeye serve` was started in. */
+export function chosenProject(): string | null {
+  try {
+    return localStorage.getItem(PROJECT);
+  } catch {
+    return null;
+  }
 }
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
+/** Everything on the screen belongs to the old one: the page starts again. */
+export function chooseProject(path: string | null): void {
+  if (path === null) localStorage.removeItem(PROJECT);
+  else localStorage.setItem(PROJECT, path);
+  window.location.assign('/');
+}
+
+/** Says which project. A header only holds simple letters, a folder can have others. */
+export function placed(): Record<string, string> {
+  const project = chosenProject();
+  return project ? { 'X-Hawkeye-Project': encodeURIComponent(project) } : {};
+}
+
+export async function fetchJson<T>(url: string): Promise<T> {
+  return read<T>(await fetch(url, { cache: 'no-store', headers: placed() }));
+}
+
+export async function postJson<T>(url: string, body: unknown): Promise<T> {
   return read<T>(
     await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...placed() },
       body: JSON.stringify(body),
     }),
   );
@@ -328,6 +354,8 @@ export interface HomeData {
   approvals: Waiting[];
   decisions: AuditEntry[];
   proofs: Evidence | null;
+  /** What lowers the protection wants the personal code of who is signed in. */
+  needsCode: boolean;
 }
 
 export interface ActivityQuery {
@@ -526,6 +554,8 @@ export interface AppSummary {
 }
 
 export interface AppsData {
+  /** Applications that are not known to run agents, not read yet. */
+  others: string[];
   supported: boolean;
   apps: {
     path: string;
@@ -674,6 +704,8 @@ export interface SystemData {
       }
     | null;
   access: { id: string; name: string; role: Role; kind: string; expires: number | null }[] | null;
+  /** This machine is the server of a team, with or without a machine in it. */
+  serves: boolean;
   model: { name: string; local: boolean };
   /** Those `hawkeye init` writes. They do nothing until a person saves them. */
   suggestedRules: SettingsData['guardrails'];

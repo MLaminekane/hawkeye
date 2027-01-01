@@ -56,6 +56,10 @@ On a phone, a bar at the bottom keeps Home, Approvals, Activity and Agents. "Mor
 | Machine, safety   | the monitor every ten seconds, or `hawkeye machine` on demand                | time of the last look |
 | Machine, changes  | `hawkeye inventory`, on demand                                               | time of the scan      |
 | Sessions, Compare | `.hawkeye/traces.db`                                                         | live                  |
+| Projects          | folders seen by Hawkeye, and the settings of their agents on the disk        | on opening            |
+| Packages          | `package.json` of the project and `~/.hawkeye/ioc.json`                      | on demand             |
+| People, API keys  | `guard.db`. A key, a pass, a token and a code are never sent to the page     | on opening            |
+| Tools, monitor    | shims on the disk, service of the system, last sign of life of the monitor   | on opening            |
 
 A value nobody measured is written "Not measured", never `0`. Cost is an estimate at the public price
 of the API, from the tokens written in the transcript of Claude Code. It is not a bill.
@@ -86,14 +90,27 @@ L3 to L5 do not exist: a destructive, exposing or unknown command always needs a
 | Role     | May                                                                             |
 | -------- | ------------------------------------------------------------------------------- |
 | viewer   | read                                                                            |
-| operator | answer, freeze, stop, revoke a passport, ask a local model for words            |
-| admin    | also apply a policy, issue a passport, accept an inventory, change the settings |
+| operator | answer, freeze, stop, take back a permission, end a work session, try a command |
+| admin    | also apply a policy, issue a passport, add a project, give access, and the rest |
 
-- Once approvers exist, applying a policy and issuing a passport also need the personal code of the
-  person who signed in.
+- Once approvers exist, what lowers the protection, gives rights or sends something away also needs the
+  personal code of the person who signed in. The list is `NEEDS_CODE` in `manage-api.ts`, with applying a
+  policy and issuing a passport. Without an approver, a program that can click can do all of it: the page
+  says so.
+- The first approver is the person who signed in. Another name would lock them out.
+- A page works on one project. Its requests name it, and the server answers only for a project it knows.
+- A key, a token or a link is shown once. The journal says that it was made, never what it is.
 - A machine that only accepts signed policies refuses an unsigned text here too.
 - Applying a policy never writes `hawkeye.yaml`, and the page says when both differ.
 - The page never starts an agent. It creates the passport and shows the command to type.
+
+## Every command has a place
+
+`packages/cli/src/server/parity.ts` names the page of each command, or the reason why it has none. A test
+reads the real list of commands: a new one without a place fails. **Settings > Terminal** shows the table.
+
+The reasons: it starts a program, it answers other machines, only an agent calls it, or the monitor
+already does it. And `hawkeye serve`, which opens the page.
 
 ## Said on the screens, because it does not exist yet
 

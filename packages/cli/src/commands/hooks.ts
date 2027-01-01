@@ -1,18 +1,14 @@
 /** hawkeye hooks install | status | uninstall | print */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import chalk from 'chalk';
 import { Command, Option } from 'commander';
 import {
   buildHookConfig,
-  hookFile,
   hookProgram,
   hookStates,
   installHooks,
-  readSettings,
-  removeHooks,
-  writeSettings,
+  removeOldCodexBlock,
+  uninstallHooks,
   type HookScope,
   type HookTarget,
 } from '../hook-config.js';
@@ -43,20 +39,6 @@ function attempt(action: () => void): void {
     console.error(chalk.red(`  ${(error as Error).message}`));
     process.exitCode = 1;
   }
-}
-
-/** Older versions wrote a block in `.codex/config.toml` that names tools that no longer exist. */
-function removeOldCodexBlock(): string | null {
-  const file = join(process.cwd(), '.codex', 'config.toml');
-  if (!existsSync(file)) return null;
-  const content = readFileSync(file, 'utf8');
-  const next = content.replace(
-    /\n?# >>> hawkeye codex integration >>>[\s\S]*?# <<< hawkeye codex integration <<<\n?/,
-    '\n',
-  );
-  if (next === content) return null;
-  writeFileSync(file, next.trim() ? `${next.trim()}\n` : '');
-  return file;
 }
 
 const install = new Command('install')
@@ -96,12 +78,9 @@ const uninstall = new Command('uninstall')
   .action((options: Options) =>
     attempt(() => {
       for (const target of targets(options)) {
-        const file = hookFile(target, options.local ? 'local' : options.scope);
-        if (!existsSync(file)) continue;
-        const settings = readSettings(file);
-        const removed = removeHooks(settings);
-        if (removed > 0) writeSettings(file, settings);
-        console.log(`  ${target}: ${removed} hooks removed from ${chalk.cyan(file)}`);
+        const done = uninstallHooks(target, options.local ? 'local' : options.scope);
+        if (done)
+          console.log(`  ${target}: ${done.removed} hooks removed from ${chalk.cyan(done.file)}`);
       }
       if (options.target !== 'claude') removeOldCodexBlock();
     }),

@@ -21,6 +21,7 @@ import {
   Loading,
   Panel,
   Tag,
+  More,
 } from '../../components/ui';
 import { ago, count, moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
@@ -285,9 +286,7 @@ function Passports({ data }: { data: AgentsData }) {
         </p>
       )}
       {now.length === 0 && !data.passportsProblem && (
-        <Empty title="No agent has a passport">
-          Choose “Send an agent”, or type <Code>hawkeye passport issue</Code> in a terminal.
-        </Empty>
+        <Empty title="No agent has a passport">Choose “Send an agent”.</Empty>
       )}
       {[...now, ...(old ? ended : [])].map((passport) => (
         <PassportCard key={passport.id} passport={passport} />
@@ -380,7 +379,7 @@ function Working({ data }: { data: OverviewData }) {
       {data.sessions.length === 0 && others.length === 0 && (
         <Empty title="No agent is working here">
           Sessions appear by themselves once the hooks are installed:{' '}
-          <Code>hawkeye hooks install</Code>
+          <More to="/projects">Check the agents of this project</More>
         </Empty>
       )}
       <ul>

@@ -4,6 +4,7 @@ import { api, type Incident, type MachineData, type Program, type SentinelData }
 import {
   Command,
   Button,
+  ButtonLink,
   ConfirmButton,
   Empty,
   Facts,
@@ -58,9 +59,11 @@ export function Summary({ data: { machine, alerts } }: { data: SentinelData }) {
         {!machine.watch.running && (
           <>
             <p className="text-hawk-text2">
-              To watch while a terminal stays open. It only reads, and needs no administrator right:
+              The monitor watches all the time. It only reads, and needs no administrator right.
             </p>
-            <Command>hawkeye monitor</Command>
+            <ButtonLink to="/settings?part=tools" look="plain">
+              Start the monitor
+            </ButtonLink>
           </>
         )}
         <p className="text-hawk-text2">

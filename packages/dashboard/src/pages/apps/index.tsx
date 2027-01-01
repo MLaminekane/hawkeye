@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { api, type AppSummary } from '../../api';
 import {
   Button,
-  Code,
   ConfirmButton,
   Empty,
   Facts,
@@ -11,6 +10,8 @@ import {
   Loading,
   Panel,
   Tag,
+  Labelled,
+  INPUT,
 } from '../../components/ui';
 import { count, moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
@@ -33,12 +34,13 @@ export function AppsPage() {
           </Empty>
         )}
         {data?.supported && data.apps.length === 0 && (
-          <Empty title="No known agent application">
-            For another one: <Code>hawkeye inspect-app /Applications/Name.app</Code>
-          </Empty>
+          <Empty title="No known agent application">Another application can be read below.</Empty>
         )}
         {data?.supported &&
           data.apps.map((app) => <AppCard key={app.path} app={app} onDone={reload} />)}
+        {data?.supported && data.others.length > 0 && (
+          <Another paths={data.others} onDone={reload} />
+        )}
       </Panel>
       <p className="max-w-3xl text-xs leading-5 text-hawk-text2">
         Read from the files, without starting anything. A host in the list is written in the
@@ -47,6 +49,39 @@ export function AppsPage() {
         yet.
       </p>
     </>
+  );
+}
+
+function Another({ paths, onDone }: { paths: string[]; onDone: () => Promise<void> }) {
+  const { can, run } = useProtection();
+  const [path, setPath] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!can('operator')) return null;
+  const read = async () => {
+    setBusy(true);
+    await run(() => api.inspectApp(path));
+    await onDone();
+    setBusy(false);
+    setPath('');
+  };
+  return (
+    <div className="flex flex-wrap items-end gap-3 border-t border-hawk-border-subtle px-5 py-4">
+      <div className="min-w-0 flex-1 basis-60">
+        <Labelled label="Read another application">
+          <select className={INPUT} value={path} onChange={(event) => setPath(event.target.value)}>
+            <option value="">Choose one</option>
+            {paths.map((item) => (
+              <option key={item} value={item}>
+                {appName(item)}
+              </option>
+            ))}
+          </select>
+        </Labelled>
+      </div>
+      <Button disabled={busy || path === ''} onClick={() => void read()}>
+        {busy ? 'Reading its files' : 'Read it'}
+      </Button>
+    </div>
   );
 }
 

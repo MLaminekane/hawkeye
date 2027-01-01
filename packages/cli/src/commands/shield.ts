@@ -26,6 +26,7 @@ import {
   addIocHash,
   scanPackages,
 } from '@mklamine/hawkeye-core';
+import { hawkeyeHome } from '@mklamine/hawkeye-core/protection';
 
 const o = chalk.hex('#ff5f1f');
 
@@ -42,7 +43,7 @@ function getNpmrcPath(): string {
   return join(homedir(), '.npmrc');
 }
 
-function hasLegacyHook(): boolean {
+export function hasLegacyHook(): boolean {
   const scriptPath = getHookScriptPath();
   if (!existsSync(scriptPath)) return false;
 
@@ -54,7 +55,7 @@ function hasLegacyHook(): boolean {
   return npmrc.includes('hawkeye') && npmrc.includes('preinstall');
 }
 
-function removeLegacyHook(): void {
+export function removeLegacyHook(): void {
   // 1. Remove from .npmrc
   const npmrcPath = getNpmrcPath();
   if (existsSync(npmrcPath)) {
@@ -75,6 +76,32 @@ function removeLegacyHook(): void {
   }
 }
 
+export interface Threat {
+  /** `name@version`, a host, or the SHA-256 of a file. */
+  kind: 'package' | 'domain' | 'hash';
+  value: string;
+  severity: 'critical' | 'high' | 'moderate';
+  description?: string;
+}
+
+/** Adds something bad to the local list, which every install is compared with. */
+export function addThreat({ kind, value, severity, description }: Threat): void {
+  const common = {
+    severity,
+    description: description || 'Manually added IOC',
+    addedAt: new Date().toISOString(),
+  };
+  if (kind === 'package') {
+    const at = value.lastIndexOf('@');
+    if (at <= 0 || at === value.length - 1) throw new Error('Write it as name@version');
+    addIocPackage(
+      { name: value.slice(0, at), versions: [value.slice(at + 1)], ...common },
+      hawkeyeHome(),
+    );
+  } else if (kind === 'domain') addIocDomain({ host: value, type: 'c2', ...common }, hawkeyeHome());
+  else addIocHash({ sha256: value, fileType: 'unknown', ...common }, hawkeyeHome());
+}
+
 // ── Command ──
 
 export const shieldCommand = new Command('shield')
@@ -92,7 +119,7 @@ export const shieldCommand = new Command('shield')
   )
   .addCommand(
     new Command('status').description('Show shield and IOC database status').action(() => {
-      const db = loadIocDatabase();
+      const db = loadIocDatabase(hawkeyeHome());
       const stats = iocStats(db);
 
       console.log('');
@@ -123,7 +150,7 @@ export const shieldCommand = new Command('shield')
       .option('--json', 'Output as JSON')
       .action((opts) => {
         const cwd = process.cwd();
-        const db = loadIocDatabase();
+        const db = loadIocDatabase(hawkeyeHome());
         const result = scanPackages(cwd, db);
 
         if (opts.json) {
@@ -173,7 +200,7 @@ export const shieldCommand = new Command('shield')
       .description('Update IOC database from remote feed')
       .argument('[url]', 'Feed URL (saved for future updates)')
       .action(async (url?: string) => {
-        const feedUrl = url || loadIocDatabase().feedUrl;
+        const feedUrl = url || loadIocDatabase(hawkeyeHome()).feedUrl;
         if (!feedUrl) {
           console.error(chalk.red('No feed URL provided. Usage: hawkeye shield update <url>'));
           console.error(
@@ -183,7 +210,7 @@ export const shieldCommand = new Command('shield')
         }
 
         console.log(`  Updating IOC database from ${chalk.dim(feedUrl)}...`);
-        const result = await updateFromFeed(feedUrl);
+        const result = await updateFromFeed(feedUrl, hawkeyeHome());
 
         if (result.error) {
           console.error(chalk.red(`  Error: ${result.error}`));
@@ -191,7 +218,7 @@ export const shieldCommand = new Command('shield')
         }
 
         console.log(`  ${chalk.green('✔')} Added ${result.added} new IOC(s).`);
-        const stats = iocStats(loadIocDatabase());
+        const stats = iocStats(loadIocDatabase(hawkeyeHome()));
         console.log(
           `  Database now has ${stats.totalPackages} packages, ${stats.totalDomains} domains, ${stats.totalHashes} hashes.`,
         );
@@ -205,58 +232,34 @@ export const shieldCommand = new Command('shield')
       .option('--hash <sha256>', 'Add a malicious file hash')
       .option('--severity <level>', 'Severity: critical, high, moderate', 'critical')
       .option('--description <text>', 'Description of the threat')
-      .action((opts) => {
-        const severity = opts.severity as 'critical' | 'high' | 'moderate';
-        const description = opts.description || 'Manually added IOC';
-        const now = new Date().toISOString();
-        let added = false;
-
-        if (opts.package) {
-          const atIdx = opts.package.lastIndexOf('@');
-          if (atIdx <= 0) {
-            console.error(chalk.red('Invalid format. Use: --package name@version'));
+      .action(
+        (opts: {
+          package?: string;
+          domain?: string;
+          hash?: string;
+          severity: Threat['severity'];
+          description?: string;
+        }) => {
+          const { severity, description } = opts;
+          let added = false;
+          try {
+            for (const kind of ['package', 'domain', 'hash'] as const) {
+              const value = opts[kind];
+              if (!value) continue;
+              addThreat({ kind, value, severity, ...(description ? { description } : {}) });
+              console.log(
+                `  ${chalk.green('✔')} Added ${kind} IOC: ${o(kind === 'hash' ? `${value.slice(0, 16)}...` : value)}`,
+              );
+              added = true;
+            }
+          } catch (error) {
+            console.error(chalk.red((error as Error).message));
             process.exit(1);
           }
-          const name = opts.package.slice(0, atIdx);
-          const version = opts.package.slice(atIdx + 1);
-          addIocPackage({
-            name,
-            versions: [version],
-            severity,
-            description,
-            addedAt: now,
-          });
-          console.log(`  ${chalk.green('✔')} Added package IOC: ${o(name)}@${o(version)}`);
-          added = true;
-        }
-
-        if (opts.domain) {
-          addIocDomain({
-            host: opts.domain,
-            type: 'c2',
-            severity,
-            description,
-            addedAt: now,
-          });
-          console.log(`  ${chalk.green('✔')} Added domain IOC: ${o(opts.domain)}`);
-          added = true;
-        }
-
-        if (opts.hash) {
-          addIocHash({
-            sha256: opts.hash,
-            severity,
-            description,
-            fileType: 'unknown',
-            addedAt: now,
-          });
-          console.log(`  ${chalk.green('✔')} Added hash IOC: ${o(opts.hash.slice(0, 16))}...`);
-          added = true;
-        }
-
-        if (!added) {
-          console.error('Specify at least one: --package, --domain, or --hash');
-          process.exit(1);
-        }
-      }),
+          if (!added) {
+            console.error('Specify at least one: --package, --domain, or --hash');
+            process.exit(1);
+          }
+        },
+      ),
   );

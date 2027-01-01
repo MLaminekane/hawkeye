@@ -17,7 +17,7 @@ import {
 import { select } from '../commands/journal.js';
 import { loadConfig, type GuardrailRuleSetting } from '../config.js';
 import { loadGuardConfig, type ProjectGuardConfig } from '../guard.js';
-import { approverNames, approvers, checkCode, teamApprovers } from '../governor/approvers.js';
+import { approverNames, approvers } from '../governor/approvers.js';
 import {
   issuePassport,
   listPassports,
@@ -50,6 +50,7 @@ import {
   type RoomFacts,
 } from './control-room.js';
 import { readEvidence } from './evidence.js';
+import { prove } from './prove.js';
 import type { Reply } from './guard-api.js';
 
 const DAY = 24 * 60 * 60_000;
@@ -201,21 +202,8 @@ export class ControlApi {
     private readonly verify: () => ReturnType<GuardStore['verify']>,
   ) {}
 
-  /** Once people are registered, a click that lowers the protection needs their code. */
   private prove(who: Identity, code: unknown): string | null {
-    const { store } = this;
-    const local = approvers(store).map((a) => a.name);
-    const names = local.length > 0 ? local : teamApprovers(store);
-    if (names.length > 0 && !names.includes(who.name))
-      return `${who.name} is not one of the approvers: ${names.join(', ')}`;
-    if (local.length === 0) return null;
-    if (typeof code !== 'string' || !code) return 'Type your approval code';
-    try {
-      checkCode(store, who.name, code);
-      return null;
-    } catch (error) {
-      return (error as Error).message;
-    }
+    return prove(this.store, who, code);
   }
 
   /** The last seven days, counted again only when something was added. */
@@ -345,6 +333,8 @@ export class ControlApi {
       approvals: this.waiting(),
       decisions,
       proofs: readEvidence(),
+      /** What lowers the protection wants the code of the person. */
+      needsCode: approvers(this.store).length > 0,
     });
   }
 

@@ -146,6 +146,32 @@ WantedBy=default.target
   );
 }
 
+const quietly = (steps: string[][]): void => {
+  for (const [command, ...args] of steps)
+    try {
+      execFileSync(command!, args, { stdio: 'ignore' });
+    } catch {
+      // It was not running.
+    }
+};
+
+/** Starts the monitor now and at each login. Returns the file it wrote. */
+export function installService(service = serviceFor()): string {
+  mkdirSync(dirname(service.file), { recursive: true });
+  if (existsSync(service.file)) quietly(service.stop);
+  writeFileSync(service.file, service.content);
+  for (const [command, ...args] of service.start)
+    execFileSync(command!, args, { stdio: ['ignore', 'inherit', 'inherit'] });
+  return service.file;
+}
+
+export function uninstallService(service = serviceFor()): boolean {
+  if (!existsSync(service.file)) return false;
+  quietly(service.stop);
+  rmSync(service.file);
+  return true;
+}
+
 function attempt(action: () => void): void {
   try {
     action();
@@ -165,19 +191,7 @@ export const serviceCommand = new Command('service')
         attempt(() => {
           const service = serviceFor();
           if (print) return console.log(service.content);
-          mkdirSync(dirname(service.file), { recursive: true });
-          if (existsSync(service.file)) {
-            for (const [command, ...args] of service.stop)
-              try {
-                execFileSync(command!, args, { stdio: 'ignore' });
-              } catch {
-                // It was not running.
-              }
-          }
-          writeFileSync(service.file, service.content);
-          for (const [command, ...args] of service.start)
-            execFileSync(command!, args, { stdio: 'inherit' });
-          console.log(`  ${chalk.green('●')} Installed: ${service.file}`);
+          console.log(`  ${chalk.green('●')} Installed: ${installService(service)}`);
           console.log(chalk.dim('  Check it with: hawkeye monitor --status'));
         }),
       ),
@@ -185,18 +199,9 @@ export const serviceCommand = new Command('service')
   .addCommand(
     new Command('uninstall').description('stop the monitor and remove the service').action(() => {
       refuseInsideAgent();
-      attempt(() => {
-        const service = serviceFor();
-        if (!existsSync(service.file)) return console.log('  The service is not installed.');
-        for (const [command, ...args] of service.stop)
-          try {
-            execFileSync(command!, args, { stdio: 'ignore' });
-          } catch {
-            // It was not running.
-          }
-        rmSync(service.file);
-        console.log('  Removed.');
-      });
+      attempt(() =>
+        console.log(uninstallService() ? '  Removed.' : '  The service is not installed.'),
+      );
     }),
   )
   .addCommand(

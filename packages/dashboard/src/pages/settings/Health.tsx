@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, type HealthCheck } from '../../api';
-import { Button, Code, Loading, Panel, Tag } from '../../components/ui';
+import { Button, Loading, Panel, Tag } from '../../components/ui';
 import { count } from '../../protection';
 import { useProtection } from '../../state';
 
@@ -30,7 +30,7 @@ export function Health() {
           <Loading />
         ) : (
           <p className="px-5 py-3 text-sm text-hawk-text2">
-            Tests the hooks, the rules, the journal and the alerts, like <Code>hawkeye doctor</Code>
+            Tests the hooks, the rules, the journal and the alerts.
           </p>
         ))}
       {checks && (

@@ -1,7 +1,7 @@
 /** Journal, reports, applications, state of the machine: what a person checks after the facts. */
 
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { getDefaultConfig } from '../config.js';
@@ -17,7 +17,7 @@ import {
 } from '../guard.js';
 import { monitorAlive } from '../monitor.js';
 import { teamServer, teamState } from '../team/member.js';
-import { machines } from '../team/server.js';
+import { machines, serves } from '../team/server.js';
 import {
   compareApps,
   keepReport,
@@ -72,6 +72,25 @@ export const knownApps = (folders = ['/Applications', join(homedir(), 'Applicati
   folders
     .flatMap((folder) => APPS.map((name) => join(folder, `${name}.app`)))
     .filter((path) => existsSync(path));
+
+/** Every other application, by the name of its folder. Reading one starts nothing. */
+export const otherApps = (
+  folders = ['/Applications', join(homedir(), 'Applications')],
+): string[] => {
+  const known = knownApps(folders);
+  return folders
+    .flatMap((folder) => {
+      try {
+        return readdirSync(folder)
+          .filter((name) => name.endsWith('.app'))
+          .map((name) => join(folder, name));
+      } catch {
+        return [];
+      }
+    })
+    .filter((path) => !known.includes(path))
+    .sort();
+};
 
 /** What the page shows of a report: the whole list of files can be several megabytes. */
 export function summary(report: AppReport) {
@@ -177,7 +196,8 @@ export class ProofApi {
   private apps(): Reply {
     return ok({
       supported: process.platform === 'darwin',
-      apps: knownApps().map((path) => {
+      others: otherApps().filter((path) => !this.reports.has(path)),
+      apps: [...new Set([...knownApps(), ...this.reports.keys()])].map((path) => {
         const read = this.reports.get(path);
         const saved = this.store.get(`app:${path}`);
         const kept = read ? this.reference(read.report) : null;
@@ -194,7 +214,7 @@ export class ProofApi {
   }
 
   private async inspect(path: unknown): Promise<Reply> {
-    if (typeof path !== 'string' || !knownApps().includes(path))
+    if (typeof path !== 'string' || ![...knownApps(), ...otherApps()].includes(path))
       return bad('This application is not in the list');
     const { report, changes } = await ask<{ report: AppReport; changes: AppChange[] }>(
       ['inspect-app', path, '--json'],
@@ -320,6 +340,7 @@ export class ProofApi {
               expires,
             }))
           : null,
+      serves: serves(store),
       model: chosenModel(project),
       suggestedRules: getDefaultConfig().guardrails.filter((rule) => rule.enabled),
     });

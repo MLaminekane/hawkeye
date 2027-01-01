@@ -1,15 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type PolicyData } from '../../api';
-import {
-  Button,
-  Code,
-  ConfirmButton,
-  Empty,
-  INPUT,
-  Labelled,
-  Panel,
-  Tag,
-} from '../../components/ui';
+import { Button, ConfirmButton, Empty, INPUT, Labelled, Panel, Tag } from '../../components/ui';
 import { count } from '../../protection';
 import { ACTIONS, fromLines, newRule, RULE_TYPES, ruleText, toLines, type Rule } from './rules';
 
@@ -186,32 +176,3 @@ function Lines({
 }
 
 /** `.hawkeye/policies.yml`, reviewed with the code. */
-export function PolicyFile() {
-  const [policy, setPolicy] = useState<PolicyData | null>(null);
-  useEffect(() => {
-    void api
-      .getPolicies()
-      .then(setPolicy)
-      .catch(() => {});
-  }, []);
-  if (!policy?.rules?.length) return null;
-  return (
-    <Panel title="Rules shared in the repository">
-      <p className="px-5 pt-3 text-sm text-hawk-text2">
-        From <Code>.hawkeye/policies.yml</Code>. Change them there, so that they are reviewed like
-        code.
-      </p>
-      <ul className="px-5 py-2">
-        {policy.rules.map((rule) => (
-          <li key={rule.name} className="flex flex-wrap items-center gap-3 py-1.5 text-sm">
-            <Tag tone={rule.enabled ? 'good' : 'neutral'}>{rule.enabled ? 'On' : 'Off'}</Tag>
-            <span className="text-hawk-text">{rule.name}</span>
-            <span className="text-hawk-text2">
-              {rule.description ?? RULE_TYPES[rule.type]?.label ?? rule.type}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  );
-}

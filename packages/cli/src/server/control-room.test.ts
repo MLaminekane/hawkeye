@@ -162,7 +162,7 @@ describe('posture', () => {
     expect(item({ shims: [] }, 'governor')).toMatchObject({ state: 'off' });
     expect(item({ alerts: 0 }, 'alerts').state).toBe('off');
     expect(item({}, 'contained')).toMatchObject({ state: 'off' });
-    expect(item({ hooks: [] }, 'hooks').command).toContain('hooks install');
+    expect(item({ hooks: [] }, 'hooks').page).toBe('/projects');
     expect(item({ alerts: 2, outboxFailing: 1 }, 'alerts').state).toBe('problem');
   });
 
@@ -182,9 +182,9 @@ describe('nextStep', () => {
     );
     expect(step({ pending: 2, frozen: order }).title).toBe('Answer 2 requests');
     expect(step({ policy: observing, wouldHold: 4 }).why).toContain('4 commands');
-    expect(step({ approvers: [] }).command).toContain('approvers add');
+    expect(step({ approvers: [] }).page).toContain('part=people');
     // Who answers comes before a policy that asks.
-    expect(step({ approvers: [], policy: observing }).command).toContain('approvers add');
+    expect(step({ approvers: [], policy: observing }).page).toContain('part=people');
     expect(step({}).title).toBe('Nothing to do');
   });
 });

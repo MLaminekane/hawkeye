@@ -13,6 +13,7 @@ import {
 import {
   api,
   hawkeyeWs,
+  placed,
   type SessionData,
   type EventData,
   type DriftSnapshot,
@@ -35,6 +36,7 @@ import { Sign } from '../../components/icons';
 import { DRIFT_CHECK, DRIFT_LEVELS } from '@mklamine/hawkeye-core/drift-levels';
 import { count, moment } from '../../protection';
 import { useLoad, useProtection } from '../../state';
+import { MoreActions } from './More';
 import { costText, NOT_MEASURED, recorded, shortId, usageSource } from '../sessions/measures';
 import { CostBreakdown, EventRow, Fact, FilesChanged } from './components';
 import { isLeftOut } from './details';
@@ -277,7 +279,7 @@ export function SessionDetailPage() {
   const handleExportPDF = async () => {
     setPdfLoading(true);
     try {
-      const res = await fetch(`/api/sessions/${session.id}/export-pdf`);
+      const res = await fetch(`/api/sessions/${session.id}/export-pdf`, { headers: placed() });
       if (!res.ok) throw new Error('PDF export failed');
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -539,6 +541,8 @@ export function SessionDetailPage() {
           <FilesChanged events={events} onOpen={showEvent} />
         </div>
       )}
+
+      <MoreActions session={session} />
 
       <div id="steps" className="scroll-mt-20">
         <Panel

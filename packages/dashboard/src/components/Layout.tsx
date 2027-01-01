@@ -5,7 +5,7 @@ import { LEVELS, moment } from '../protection';
 import { ProtectionContext, useProtection } from '../state';
 import { FreezeButton, HoldBar } from './Freeze';
 import { Icon, type IconName } from './icons';
-import { Code, Failure, Loading, Tag } from './ui';
+import { Code, Failure, Folder, Loading, Tag } from './ui';
 
 interface Page {
   to: string;
@@ -31,6 +31,7 @@ const MENU: { title: string; pages: Page[] }[] = [
     pages: [
       { to: '/apps', label: 'Applications', icon: 'apps' },
       { to: '/sentinel', label: 'This machine', icon: 'machine' },
+      { to: '/packages', label: 'Packages', icon: 'packages' },
       { to: '/intrusion', label: 'Intrusion tests', icon: 'intrusion' },
     ],
   },
@@ -41,7 +42,13 @@ const MENU: { title: string; pages: Page[] }[] = [
       { to: '/compare', label: 'Compare', icon: 'compare' },
     ],
   },
-  { title: 'Setup', pages: [{ to: '/settings', label: 'Settings', icon: 'settings' }] },
+  {
+    title: 'Setup',
+    pages: [
+      { to: '/projects', label: 'Projects', icon: 'projects' },
+      { to: '/settings', label: 'Settings', icon: 'settings' },
+    ],
+  },
 ];
 
 function ThemeButton() {
@@ -73,15 +80,14 @@ function SignIn({ expired }: { expired: boolean }) {
         {expired ? 'This link was already used or is too old' : 'Sign in'}
       </h1>
       <p className="mt-3 text-sm leading-6 text-hawk-text2">
-        In a terminal of this machine, create a link and open it here. It works once, within 10
-        minutes.
+        Somebody already signed in? They make a link in Settings, People. Otherwise make one in a
+        terminal of this machine. It works once, within 10 minutes.
       </p>
       <p className="mt-4">
         <Code>{`hawkeye access link --url ${window.location.origin}`}</Code>
       </p>
       <p className="mt-4 text-sm leading-6 text-hawk-text2">
-        Someone else runs Hawkeye? Ask them for a link. They choose what you may do with{' '}
-        <Code>--role viewer</Code>, <Code>operator</Code> or <Code>admin</Code>.
+        Whoever makes the link chooses what you may do: read, answer, or change the settings.
       </p>
     </main>
   );
@@ -230,6 +236,15 @@ function Shell() {
           </Link>
           <ThemeButton />
         </div>
+        {home && (
+          <Link
+            to="/projects"
+            className="block rounded-[10px] bg-hawk-text/5 px-2.5 py-1.5 text-sm font-medium text-hawk-text hover:bg-hawk-text/10"
+          >
+            <span className="block text-xs font-normal text-hawk-text2">Project</span>
+            <Folder path={home.project} />
+          </Link>
+        )}
         <Menu />
         <div className="mt-auto space-y-4 px-2.5">
           {/* The home page says it in full, just beside. */}
@@ -268,7 +283,12 @@ function Shell() {
               onRetry={() => void reload()}
             />
           )}
-          {message && <Failure message={message} label="Close" onRetry={clearMessage} />}
+          {message && (
+            // The click can be far down the page.
+            <div className="sticky top-3 z-40">
+              <Failure message={message} label="Close" onRetry={clearMessage} />
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

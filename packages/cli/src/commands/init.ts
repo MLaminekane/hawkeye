@@ -1,48 +1,43 @@
 import { Command } from 'commander';
-import { mkdirSync, readFileSync, existsSync, appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import chalk from 'chalk';
 import { Storage } from '@mklamine/hawkeye-core';
 import { getDefaultConfig } from '../config.js';
 
+/** Prepares a project. Says what it wrote, or `null` when it was ready already. */
+export function initProject(folder: string): string[] | null {
+  const state = join(folder, '.hawkeye');
+  if (existsSync(state)) return null;
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'config.json'), JSON.stringify(getDefaultConfig(), null, 2), 'utf-8');
+  new Storage(join(state, 'traces.db')).close();
+  const written = ['Database: traces.db'];
+
+  const ignored = join(folder, '.gitignore');
+  const entry = '\n# Hawkeye\n.hawkeye/\n';
+  if (!existsSync(ignored)) {
+    writeFileSync(ignored, entry.trimStart(), 'utf-8');
+    written.push('Created .gitignore');
+  } else if (!readFileSync(ignored, 'utf-8').includes('.hawkeye')) {
+    appendFileSync(ignored, entry);
+    written.push('Added .hawkeye/ to .gitignore');
+  }
+  return written;
+}
+
 export const initCommand = new Command('init')
   .description('Initialize Hawkeye in the current project')
   .action(() => {
     const cwd = process.cwd();
-    const hawkDir = join(cwd, '.hawkeye');
-    const cfgPath = join(hawkDir, 'config.json');
-
-    if (existsSync(hawkDir)) {
+    const written = initProject(cwd);
+    if (!written) {
       console.log(chalk.yellow('⚠ .hawkeye/ already exists. Skipping.'));
       return;
     }
-
-    // Create directory, config, and database
-    mkdirSync(hawkDir, { recursive: true });
-    writeFileSync(cfgPath, JSON.stringify(getDefaultConfig(), null, 2), 'utf-8');
-
-    const dbPath = join(hawkDir, 'traces.db');
-    const storage = new Storage(dbPath);
-    storage.close();
-    console.log(chalk.dim('  Database: traces.db'));
-
-    // Add to .gitignore
-    const gitignorePath = join(cwd, '.gitignore');
-    const entry = '\n# Hawkeye\n.hawkeye/\n';
-
-    if (existsSync(gitignorePath)) {
-      const content = readFileSync(gitignorePath, 'utf-8');
-      if (!content.includes('.hawkeye')) {
-        appendFileSync(gitignorePath, entry);
-        console.log(chalk.dim('  Added .hawkeye/ to .gitignore'));
-      }
-    } else {
-      writeFileSync(gitignorePath, entry.trimStart(), 'utf-8');
-      console.log(chalk.dim('  Created .gitignore'));
-    }
-
+    for (const line of written) console.log(chalk.dim(`  ${line}`));
     console.log(chalk.green('✓ Hawkeye initialized'));
-    console.log(chalk.dim(`  Config: ${cfgPath}`));
+    console.log(chalk.dim(`  Config: ${join(cwd, '.hawkeye', 'config.json')}`));
     console.log('');
     console.log(
       `  Next: ${chalk.cyan('hawkeye hooks install')}, then ${chalk.cyan('hawkeye doctor')}`,

@@ -255,7 +255,9 @@ A project can make the rules stricter. It cannot weaken them, or send alerts som
 - **This machine**: programs that look wrong, who starts your agents, what is connected outside. Each finding says why, when it is harmless and what to do
 - **Applications**, **Intrusion tests**: what is installed, and what still gets through
 - **Sessions**, **Compare**: replay, files, cost and drift. What nobody measured is written "Not measured", never 0
-- **Settings**: rules, approvals, alerts, local model, team, data
+- **Projects**: add a project, check its agents, work without questions for a time, take back what was allowed
+- **Packages**: dependencies of the project against the list of known bad packages
+- **Settings**: rules, approvals, people, API keys, tools and monitor, alerts, local model, team, data
 
 Sources of every number: [docs/DASHBOARD.md](docs/DASHBOARD.md).
 
@@ -266,7 +268,9 @@ hawkeye access link --name ada --role operator    # signs in one browser, once
 hawkeye access token --name ci --role viewer      # for a script
 ```
 
-Run `hawkeye` without a command for the same things in the terminal.
+What the commands do has a page too. What starts a program or a server stays in a terminal: **Settings > Terminal** lists those commands, each with its reason. What lowers the protection asks for your personal code, once you registered one in **Settings > People**.
+
+Run `hawkeye` without a command for the menu in the terminal.
 
 ## Watch it day and night
 
